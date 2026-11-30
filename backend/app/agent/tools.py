@@ -23,10 +23,11 @@ from typing import Literal
 from langchain.tools import ToolRuntime, tool
 from pydantic import BaseModel
 
+from app.agent.confirmations import Confirmation, Detail, ask_guest
 from app.agent.context import GuestContext
 from app.db.connection import connect
 from app.hotel import repository as repo
-from app.hotel.models import ServiceRequestCreate
+from app.hotel.models import OrderLine, PreferenceCategory, ServiceRequestCreate
 
 Runtime = ToolRuntime[GuestContext]
 
@@ -299,6 +300,177 @@ def search_hotel_knowledge(query: str, runtime: Runtime) -> str:
     ]})
 
 
+def _current_booking(conn, runtime: Runtime):
+    room = _require_room(runtime)
+    booking = repo.get_current_booking_for_room(conn, room)
+    if booking is None:
+        raise ToolInputError("There is no active stay for this room.")
+    return booking
+
+
+# --- Actions that need the guest's confirmation (human-in-the-loop) -----------------------------
+
+@tool(parse_docstring=True)
+def order_room_service(items: list[OrderLine], runtime: Runtime, special_requests: str | None = None) -> str:
+    """Order food or drinks to the guest's room. Use search_menu (room_service_only=true) first to get the
+    menu item ids. The guest confirms the order and price in a dialog – do NOT ask for confirmation in text.
+
+    Args:
+        items: Dishes with menu_item_id and quantity.
+        special_requests: ONLY wishes the guest explicitly stated in this conversation (copy them).
+            Leave empty if the guest said nothing special – never invent wishes or times.
+    """
+    if special_requests and len(special_requests) > 300:
+        raise ToolInputError("special_requests is too long (max 300 characters)")
+    with _db(runtime) as conn:
+        booking = _current_booking(conn, runtime)
+        quote = repo.quote_room_service(conn, items)
+    allergens = sorted({a for line in quote.lines for a in line.allergens})
+    approved = ask_guest(Confirmation(
+        kind="room_service_order", title_de="Room-Service-Bestellung", title_en="Room service order",
+        details=[Detail(label_de=f"{l.quantity}× {l.name_de}", label_en=f"{l.quantity}× {l.name_en}",
+                        value=f"{l.line_total:.2f} EUR") for l in quote.lines]
+        + ([Detail(label_de="Sonderwunsch", label_en="Special request", value=special_requests)]
+           if special_requests else [])
+        + ([Detail(label_de="Allergene", label_en="Allergens", value=", ".join(allergens))] if allergens else []),
+        amount=quote.total,
+        note_de=f"Lieferung in Zimmer {booking.room_number}, ca. 25–35 Minuten. Simulation – nichts wird berechnet.",
+        note_en=f"Delivery to room {booking.room_number}, approx. 25–35 minutes. Simulation – nothing is charged.",
+    ))
+    if not approved:
+        return _json({"status": "cancelled_by_guest", "note": "Nothing was ordered."})
+    with _db(runtime) as conn:
+        order = repo.create_room_service_order(conn, _current_booking(conn, runtime), quote, special_requests)
+    return _json({"status": "placed", "order_id": order.id, "total": order.total, "eta_minutes": "25-35",
+                  "simulated": True})
+
+
+@tool(parse_docstring=True)
+def book_late_checkout(requested_time: str, runtime: Runtime) -> str:
+    """Book a late check-out for the guest's departure day after they asked for it. Checks rules and fee first;
+    the guest confirms in a dialog – do NOT ask for confirmation in text.
+
+    Args:
+        requested_time: Desired check-out time, HH:MM (e.g. "12:00").
+    """
+    with _db(runtime) as conn:
+        booking = _current_booking(conn, runtime)
+        quote = repo.quote_late_checkout(conn, booking, requested_time)
+    if not quote.possible:
+        return _json({"status": "not_possible", "quote": quote})
+    approved = ask_guest(Confirmation(
+        kind="late_checkout", title_de="Später Check-out", title_en="Late check-out",
+        details=[
+            Detail(label_de="Abreisetag", label_en="Departure", value=quote.check_out_date.isoformat()),
+            Detail(label_de="Check-out bis", label_en="Check-out until", value=quote.requested_time),
+            Detail(label_de="Berechnung", label_en="Calculation", value=quote.reason),
+        ],
+        amount=quote.fee,
+        note_de="Die Gebühr erscheint auf Ihrer Zimmerrechnung (Simulation).",
+        note_en="The fee will appear on your room bill (simulation).",
+    ))
+    if not approved:
+        return _json({"status": "cancelled_by_guest", "note": "The booking was not changed."})
+    with _db(runtime) as conn:
+        booking = _current_booking(conn, runtime)
+        quote = repo.quote_late_checkout(conn, booking, requested_time)  # re-check: state may have changed
+        updated = repo.apply_late_checkout(conn, booking, quote)
+    return _json({"status": "booked", "late_checkout_until": updated.late_checkout_until, "fee": quote.fee})
+
+
+@tool(parse_docstring=True)
+def extend_stay(new_check_out: str, runtime: Runtime) -> str:
+    """Extend the guest's stay in the same room until a new departure date. Checks availability and price
+    first; the guest confirms in a dialog – do NOT ask for confirmation in text.
+
+    Args:
+        new_check_out: New departure date, YYYY-MM-DD.
+    """
+    target = _parse_date(new_check_out, "new_check_out")
+    with _db(runtime) as conn:
+        booking = _current_booking(conn, runtime)
+        quote = repo.quote_extension(conn, booking, target)
+    if not quote.possible:
+        return _json({"status": "not_possible", "quote": quote})
+    approved = ask_guest(Confirmation(
+        kind="stay_extension", title_de="Aufenthalt verlängern", title_en="Extend stay",
+        details=[
+            Detail(label_de="Zimmer", label_en="Room", value=quote.room_number),
+            Detail(label_de="Bisherige Abreise", label_en="Current departure", value=quote.current_check_out.isoformat()),
+            Detail(label_de="Neue Abreise", label_en="New departure", value=quote.new_check_out.isoformat()),
+            Detail(label_de="Berechnung", label_en="Calculation", value=quote.reason),
+        ],
+        amount=quote.total,
+        note_de="Zum aktuellen Zimmerpreis (Simulation).", note_en="At your current room rate (simulation).",
+    ))
+    if not approved:
+        return _json({"status": "cancelled_by_guest", "note": "The booking was not changed."})
+    with _db(runtime) as conn:
+        booking = _current_booking(conn, runtime)
+        quote = repo.quote_extension(conn, booking, target)
+        updated = repo.apply_extension(conn, booking, quote)
+    return _json({"status": "extended", "new_check_out": updated.check_out.isoformat(), "total": quote.total})
+
+
+# --- Long-term memory (consent required to store) -----------------------------------------------
+
+CATEGORY_LABELS = {
+    "language": ("Sprache", "Language"), "diet": ("Ernährung", "Diet"), "allergy": ("Allergie", "Allergy"),
+    "room": ("Zimmerwunsch", "Room preference"), "service": ("Service-Wunsch", "Service preference"),
+}
+
+
+@tool(parse_docstring=True)
+def remember_preference(category: PreferenceCategory, value: str, reason: str, runtime: Runtime) -> str:
+    """Remember a lasting preference of the guest for this and future stays (long-term memory), e.g. a diet,
+    an allergy, a preferred language, a quiet room or extra pillows. Only use it when the guest states a
+    lasting preference. The guest is asked for consent in a dialog. Never store contact, payment or ID data.
+
+    Args:
+        category: One of language, diet, allergy, room, service.
+        value: Short preference, e.g. "vegetarian", "nut allergy", "quiet room away from the elevator".
+        reason: One short sentence why remembering this helps the guest.
+    """
+    value = repo.validate_preference_value(value)  # rejects sensitive data before asking
+    with _db(runtime) as conn:
+        booking = _current_booking(conn, runtime)
+    label_de, label_en = CATEGORY_LABELS[category]
+    approved = ask_guest(Confirmation(
+        kind="memory_consent", title_de="Darf ich mir das merken?", title_en="May I remember this?",
+        details=[Detail(label_de=label_de, label_en=label_en, value=value),
+                 Detail(label_de="Wozu", label_en="Why", value=reason[:200])],
+        note_de="Gespeichert für diesen und künftige Aufenthalte. Sie können es jederzeit unter „Ihr Aufenthalt“ löschen.",
+        note_en="Stored for this and future stays. You can delete it at any time under “Your stay”.",
+    ))
+    if not approved:
+        return _json({"status": "not_stored", "note": "The guest declined. Do not ask again in this conversation."})
+    with _db(runtime) as conn:
+        pref = repo.add_preference(conn, booking.guest.id, category, value, reason)
+    return _json({"status": "stored", "preference": {"category": pref.category, "value": pref.value}})
+
+
+@tool(parse_docstring=True)
+def list_my_preferences(runtime: Runtime) -> str:
+    """List what is stored in long-term memory about the guest (their saved preferences)."""
+    with _db(runtime) as conn:
+        booking = _current_booking(conn, runtime)
+        prefs = repo.list_preferences(conn, booking.guest.id)
+    return _json([{"category": p.category, "value": p.value, "since": p.consent_at} for p in prefs])
+
+
+@tool(parse_docstring=True)
+def forget_preference(runtime: Runtime, category: PreferenceCategory | None = None) -> str:
+    """Delete stored preferences of the guest (all, or one category). Deleting needs no confirmation.
+
+    Args:
+        category: Only delete this category; omit to delete everything.
+    """
+    with _db(runtime) as conn:
+        booking = _current_booking(conn, runtime)
+        deleted = repo.delete_preferences(conn, booking.guest.id, category)
+    return _json({"status": "deleted", "count": deleted})
+
+
 HOTEL_TOOLS = [
     search_hotel_knowledge,
     get_hotel_information,
@@ -311,6 +483,12 @@ HOTEL_TOOLS = [
     get_my_service_requests,
     recommend_local_places,
     list_concierge_offers,
+    order_room_service,
+    book_late_checkout,
+    extend_stay,
+    remember_preference,
+    list_my_preferences,
+    forget_preference,
 ]
 
 

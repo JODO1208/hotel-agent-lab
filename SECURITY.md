@@ -29,6 +29,8 @@ Please do **not** open a public issue. Use GitHub's
 | Agent boundaries | Guest room bound via server-side context (the model cannot read other rooms); model/tool call limits; run timeout; tool errors handled; no hidden reasoning exposed |
 | Side effects | Simulated only; state-changing actions are limited to demo service requests |
 | Agent workflow | Emergencies detected by deterministic rules (no LLM); tool allow-list per intent enforced in code; validator blocks ungrounded answers and promised-but-missing actions |
+| Human-in-the-loop | Orders, booking changes and storing preferences pause the workflow via LangGraph `interrupt()`; only the guest's request to `/api/chat/confirm` can resume it (the model cannot approve). No writes happen before approval. Only one confirmation-gated action per step (parallel interrupts could otherwise be resumed in the wrong order). A session is bound to one room; new messages are refused while a decision is pending |
+| Memory / privacy | Long-term memory only with explicit consent, only allow-listed categories (language, diet, allergy, room, service), max. 80 chars, filter rejects contact/payment/ID data (card numbers, phone, e-mail, IBAN, passwords); visible and deletable by the guest at any time; consent timestamp and purpose stored |
 | RAG | Knowledge documents are repository files (trusted); size limit per document; document paths validated; index stored locally and git-ignored. Uploads (planned) will need type/size checks and a review step, because uploaded text can carry prompt-injection content |
 | Error handling | Generic error messages to clients; details only in local logs/traces |
 | Production mode | `APP_ENV=production` disables `/docs`, `/openapi.json` and all lab endpoints (traces, booking lists) |
@@ -41,5 +43,6 @@ Please do **not** open a public issue. Use GitHub's
   admin area are required.
 - **No rate limiting** yet – LLM calls are expensive; add a limiter (or a reverse proxy limit) before exposing the API.
 - **Prompt injection** can still influence the model's wording; it cannot bypass server-side checks
-  (room binding, tool allow-lists, validation, limits). Guest confirmation before bookings/orders (human-in-the-loop interrupts) follows in a later phase.
-- Short-term memory and traces live in process memory and are lost on restart.
+  (room binding, tool allow-lists, validation, limits, human-in-the-loop confirmations).
+- Short-term memory and traces live in process memory and are lost on restart; long-term preferences persist in the local SQLite database (git-ignored).
+- Allergies are health data (a special category under GDPR). This demo stores them only with explicit consent and only fictional guests exist; a real deployment would additionally need a legal basis, retention limits and access control.

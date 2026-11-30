@@ -16,6 +16,7 @@ from collections.abc import AsyncIterator
 from typing import Any
 
 from langchain_core.messages import AIMessage, BaseMessage
+from langgraph.types import Command
 
 from app.agent.context import GuestContext
 from app.agent.trace import Source, TokenUsage, Trace, TraceRecorder, TraceStore
@@ -23,7 +24,7 @@ from app.agent.workflow import NODE_NAMES
 
 log = logging.getLogger("hotel_agent_lab.agent")
 KNOWLEDGE_TOOL = "search_hotel_knowledge"
-BLOCKED_PREFIXES = ("Error: tool '", "Error: tool call limit")
+BLOCKED_PREFIXES = ("Error: tool '", "Error: tool call limit", "Error: only one action")
 ANSWER_NODES = {"agent", "model"}  # "agent" in the workflow, "model" in the simple create_agent loop
 
 
@@ -84,21 +85,56 @@ class AgentRunner:
         self.timeout = timeout_seconds
         self.recursion_limit = recursion_limit
 
-    async def stream(self, message: str, session_id: str, context: GuestContext) -> AsyncIterator[dict]:
-        trace = Trace(session_id=session_id, user_input=message, room_number=context.room_number, model=self.model_name)
+    async def pending_confirmation(self, session_id: str) -> dict | None:
+        """The payload of an interrupt the session is waiting on, if any."""
+        state = await self.workflow.aget_state({"configurable": {"thread_id": session_id}})
+        return state.interrupts[0].value if state.interrupts else None
+
+    async def _pending_interrupt_id(self, session_id: str) -> str | None:
+        state = await self.workflow.aget_state({"configurable": {"thread_id": session_id}})
+        return state.interrupts[0].id if state.interrupts else None
+
+    async def stream(
+        self, message: str | None, session_id: str, context: GuestContext, resume: dict | None = None,
+        resumed_from: str | None = None,
+    ) -> AsyncIterator[dict]:
+        """Run one guest message – or, with `resume`, continue a run paused for confirmation."""
+        if resume is not None:
+            label = "✓ confirmed" if resume.get("approved") else "✗ cancelled"
+            # Address the decision to one specific interrupt: if the model started several confirmation-gated
+            # tools in parallel, the guest decides them one after another.
+            interrupt_id = await self._pending_interrupt_id(session_id)
+            graph_input: Any = Command(resume={interrupt_id: resume} if interrupt_id else resume)
+        else:
+            label, graph_input = message or "", {"messages": [{"role": "user", "content": message}]}
+        trace = Trace(session_id=session_id, user_input=label, room_number=context.room_number, model=self.model_name,
+                      resumed_from=resumed_from)
         self.traces.add(trace)
+        if resume is not None and resumed_from:
+            paused = self.traces.get(resumed_from)
+            if paused is not None and paused.status == "waiting" and paused.session_id == session_id:
+                paused.status = "ok"
+                paused.validation = f"guest {'confirmed' if resume.get('approved') else 'declined'} → continued in {trace.id}"
         rec = TraceRecorder(trace)
         config = {"configurable": {"thread_id": session_id}, "recursion_limit": self.recursion_limit}
-        yield {"type": "run_started", "trace_id": trace.id, "session_id": session_id, "model": self.model_name}
+        yield {"type": "run_started", "trace_id": trace.id, "session_id": session_id, "model": self.model_name,
+               "resumed": resume is not None}
 
         try:
             async with asyncio.timeout(self.timeout):
-                async for ev in self.workflow.astream_events(
-                    {"messages": [{"role": "user", "content": message}]},
-                    config=config, context=context, version="v2",
-                ):
+                async for ev in self.workflow.astream_events(graph_input, config=config, context=context, version="v2"):
                     for out in self._handle_event(ev, rec):
                         yield out
+            state = await self.workflow.aget_state(config)
+            trace.intent = trace.intent or state.values.get("intent")  # a resumed run skips classification
+            pending = state.interrupts[0].value if state.interrupts else None
+            if pending is not None:
+                # The graph is paused inside a tool and waits for the guest (human-in-the-loop).
+                trace.confirmation = pending
+                rec.finish("waiting")
+                yield {"type": "confirmation_required", "trace_id": trace.id, "confirmation": pending,
+                       "intent": trace.intent}
+                return
             final = await self._final_answer(config)
             rec.finish("ok", final_answer=final)
             yield {"type": "final", "trace_id": trace.id, "answer": final, "duration_ms": trace.duration_ms,
@@ -177,7 +213,11 @@ class AgentRunner:
                      "status": "error" if failed else "ok"}]
 
         if kind == "on_tool_error":
-            err = str(data.get("error"))
+            error = data.get("error")
+            if type(error).__name__ in ("GraphInterrupt", "NodeInterrupt"):  # paused for confirmation, not a failure
+                rec.end_step(run_id, output="waiting for the guest's confirmation", status="waiting")
+                return [{"type": "tool_waiting", "step_id": run_id, "name": name}]
+            err = str(error)
             rec.end_step(run_id, error=err)
             return [{"type": "tool_end", "step_id": run_id, "name": name, "output": err, "status": "error"}]
 

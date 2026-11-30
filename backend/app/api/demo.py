@@ -14,7 +14,7 @@ from pydantic import BaseModel
 
 from app.api.deps import get_db
 from app.hotel import repository as repo
-from app.hotel.models import ServiceRequest
+from app.hotel.models import BookingChange, GuestPreference, RoomServiceOrder, ServiceRequest
 
 lab_router = APIRouter(prefix="/demo", tags=["lab"])
 Db = Annotated[sqlite3.Connection, Depends(get_db)]
@@ -43,6 +43,9 @@ class StayOverview(BaseModel):
     breakfast_included: bool
     check_out_time: str
     service_requests: list[ServiceRequest]
+    orders: list[RoomServiceOrder]
+    booking_changes: list[BookingChange]
+    preferences: list[GuestPreference]  # long-term memory, visible to the guest
 
 
 @lab_router.get("/guests", response_model=list[DemoGuest])
@@ -68,4 +71,30 @@ def stay_overview(conn: Db, room_number: Room):
         nights=booking.nights, breakfast_included=booking.breakfast_included,
         check_out_time=booking.late_checkout_until or repo.get_hotel_info(conn).check_out_until,
         service_requests=repo.list_service_requests(conn, room_number=room_number),
+        orders=repo.list_room_service_orders(conn, room_number),
+        booking_changes=repo.list_booking_changes(conn, booking.id),
+        preferences=repo.list_preferences(conn, booking.guest.id),
     )
+
+
+def _guest_id(conn, room_number: str) -> int:
+    booking = repo.get_current_booking_for_room(conn, room_number)
+    if booking is None:
+        raise HTTPException(status_code=404, detail="No in-house guest in this room")
+    return booking.guest.id
+
+
+@lab_router.get("/rooms/{room_number}/memories", response_model=list[GuestPreference])
+def memories(conn: Db, room_number: Room):
+    return repo.list_preferences(conn, _guest_id(conn, room_number))
+
+
+@lab_router.delete("/rooms/{room_number}/memories/{preference_id}", status_code=204)
+def forget_one(conn: Db, room_number: Room, preference_id: Annotated[int, Path(ge=1)]):
+    if not repo.delete_preference(conn, _guest_id(conn, room_number), preference_id):
+        raise HTTPException(status_code=404, detail="Unknown memory")
+
+
+@lab_router.delete("/rooms/{room_number}/memories", status_code=204)
+def forget_all(conn: Db, room_number: Room):
+    repo.delete_preferences(conn, _guest_id(conn, room_number))

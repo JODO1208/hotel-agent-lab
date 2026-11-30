@@ -53,6 +53,8 @@ from app.hotel.models import ServiceRequestCreate
 
 log = logging.getLogger("hotel_agent_lab.workflow")
 TOOLS_BY_NAME = {t.name: t for t in HOTEL_TOOLS}
+# Tools that pause the workflow with interrupt() until the guest decides
+CONFIRMATION_TOOLS = {"order_room_service", "book_late_checkout", "extend_stay", "remember_preference"}
 NODE_NAMES = ("safety_check", "classify_intent", "agent", "tools", "validate", "escalate")
 
 
@@ -93,6 +95,22 @@ def _create_fallback_ticket(ctx: GuestContext, intent: str, state: "HotelState")
         ))
     finally:
         conn.close()
+
+
+def _guest_memory(ctx: GuestContext) -> str:
+    """Long-term memory for the prompt: the guest's saved preferences (stored with consent)."""
+    if not ctx.room_number:
+        return ""
+    conn = connect(ctx.db_path)
+    try:
+        booking = repo.get_current_booking_for_room(conn, ctx.room_number)
+        prefs = repo.list_preferences(conn, booking.guest.id) if booking else []
+    finally:
+        conn.close()
+    if not prefs:
+        return ""
+    items = "; ".join(f"{p.category}: {p.value}" for p in prefs)
+    return f"\nSaved guest preferences (long-term memory, stored with consent – take them into account): {items}."
 
 
 def _guest_name(ctx: GuestContext) -> str | None:
@@ -149,6 +167,7 @@ def build_workflow(
         system = render_system_prompt(ctx.today.isoformat(), ctx.today.strftime("%A"), ctx.room_number,
                                       _guest_name(ctx))
         language = "German" if state.get("language") == "de" else "English"
+        system += _guest_memory(ctx)
         system += f"\nCurrent task ({intent}): {INTENT_GUIDES.get(intent, '')}\nAnswer in {language}."
         if state.get("validation_feedback"):
             system += f"\nImportant correction: {state['validation_feedback']}"
@@ -223,6 +242,16 @@ def build_workflow(
         if name not in TOOLSETS.get(intent, []):
             return ToolMessage(content=f"Error: tool '{name}' is not available for this request.",
                                tool_call_id=request.tool_call["id"], name=name, status="error")
+        # Only ONE confirmation-gated action per step: parallel interrupts inside one node are resumed by
+        # position, and threads make that order non-deterministic – a decision could hit the wrong action.
+        if name in CONFIRMATION_TOOLS:
+            last_ai = next((m for m in reversed(messages) if isinstance(m, AIMessage)), None)
+            gated = [tc["id"] for tc in (last_ai.tool_calls if last_ai else []) if tc["name"] in CONFIRMATION_TOOLS]
+            if gated and request.tool_call["id"] != gated[0]:
+                return ToolMessage(
+                    content="Error: only one action needing the guest's confirmation at a time. "
+                            "Call this tool again after the guest has decided on the first one.",
+                    tool_call_id=request.tool_call["id"], name=name, status="error")
         if len(_tool_messages_this_turn(messages)) >= settings.agent_max_tool_calls:
             return ToolMessage(content="Error: tool call limit reached. Answer with what you have.",
                                tool_call_id=request.tool_call["id"], name=name, status="error")

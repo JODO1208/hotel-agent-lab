@@ -142,6 +142,28 @@ CREATE TABLE IF NOT EXISTS room_service_order_items (
     PRIMARY KEY (order_id, menu_item_id)
 );
 
+-- Audit log of confirmed booking changes (late check-out, extension) – every change is traceable
+CREATE TABLE IF NOT EXISTS booking_changes (
+    id                  INTEGER PRIMARY KEY,
+    booking_id          INTEGER NOT NULL REFERENCES bookings(id),
+    change              TEXT NOT NULL CHECK (change IN ('late_checkout', 'extension')),
+    details             TEXT NOT NULL,   -- JSON
+    amount              REAL NOT NULL DEFAULT 0,
+    created_at          TEXT NOT NULL
+);
+
+-- Long-term memory: guest preferences, stored only with the guest's consent.
+-- Categories are a fixed allow-list; free-form personal data is not stored.
+CREATE TABLE IF NOT EXISTS guest_preferences (
+    id                  INTEGER PRIMARY KEY,
+    guest_id            INTEGER NOT NULL REFERENCES guests(id),
+    category            TEXT NOT NULL CHECK (category IN ('language', 'diet', 'allergy', 'room', 'service')),
+    value               TEXT NOT NULL,
+    reason              TEXT NOT NULL,   -- why the agent wanted to remember it (shown to the guest)
+    consent_at          TEXT NOT NULL,
+    UNIQUE (guest_id, category, value)
+);
+
 CREATE TABLE IF NOT EXISTS concierge_offers (
     id                  INTEGER PRIMARY KEY,
     category            TEXT NOT NULL,   -- transport | tour | activity | wellness

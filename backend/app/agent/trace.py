@@ -31,7 +31,7 @@ class TraceStep(BaseModel):
     id: str
     type: Literal["node", "model_call", "tool_call"]
     name: str
-    status: Literal["running", "ok", "error"] = "running"
+    status: Literal["running", "ok", "error", "waiting"] = "running"
     started_at: str = Field(default_factory=_now)
     duration_ms: float | None = None
     input: Any = None
@@ -53,7 +53,7 @@ class Trace(BaseModel):
     user_input: str
     room_number: str | None
     model: str
-    status: Literal["running", "ok", "error", "timeout"] = "running"
+    status: Literal["running", "ok", "error", "timeout", "waiting"] = "running"
     started_at: str = Field(default_factory=_now)
     ended_at: str | None = None
     duration_ms: float | None = None
@@ -70,6 +70,9 @@ class Trace(BaseModel):
     route: list[str] = Field(default_factory=list)  # executed nodes in order
     validation: str | None = None
     sources: list[Source] = Field(default_factory=list)
+    # Human-in-the-loop (Version 3)
+    confirmation: dict | None = None  # payload shown to the guest while the run is paused
+    resumed_from: str | None = None  # trace id of the paused run this one continues
 
 
 class TraceRecorder:
@@ -88,13 +91,14 @@ class TraceRecorder:
             self.trace.iterations += 1
         return step
 
-    def end_step(self, step_id: str, output: Any = None, tokens: TokenUsage | None = None, error: str | None = None):
+    def end_step(self, step_id: str, output: Any = None, tokens: TokenUsage | None = None, error: str | None = None,
+                 status: str | None = None):
         step = next((s for s in self.trace.steps if s.id == step_id), None)
         if step is None:
             return None
         step.duration_ms = round((time.perf_counter() - self._step_t0.pop(step_id, time.perf_counter())) * 1000, 1)
         step.output = output
-        step.status = "error" if error else "ok"
+        step.status = status or ("error" if error else "ok")
         step.error = error
         if tokens:
             step.tokens = tokens
@@ -109,8 +113,10 @@ class TraceRecorder:
         self.trace.error = error
         self.trace.ended_at = _now()
         self.trace.duration_ms = round((time.perf_counter() - self._t0) * 1000, 1)
-        for step in self.trace.steps:  # close steps that never ended (timeout/error)
-            if step.status == "running":
+        for step in self.trace.steps:  # close steps that never ended (timeout/error/pause)
+            if step.status == "running" and status == "waiting":
+                step.status = "waiting"
+            elif step.status == "running":
                 step.status = "error"
                 step.error = step.error or "not completed"
         return self.trace

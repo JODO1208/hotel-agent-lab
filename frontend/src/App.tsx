@@ -1,10 +1,14 @@
 import { AlertTriangle } from 'lucide-react'
-import { useCallback, useEffect, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
+import { ExplainDrawer } from './components/ExplainDrawer'
 import { type View, Header } from './components/Header'
 import { GuestView } from './guest/GuestView'
-import { LabView } from './lab/LabView'
 import { api, type DemoGuest, type Facility, type Health, type StayOverview } from './lib/api'
+import type { ExplainTopic } from './lib/explain'
 import { type Lang, t } from './lib/i18n'
+
+// The AI Lab (incl. React Flow) is only loaded when opened – guests never download it.
+const LabView = lazy(() => import('./lab/LabView').then((m) => ({ default: m.LabView })))
 
 function readStored<T extends string>(key: string, allowed: readonly T[], fallback: T): T {
   try {
@@ -33,6 +37,11 @@ export default function App() {
   const [stay, setStay] = useState<StayOverview | null>(null)
   const [facilities, setFacilities] = useState<Facility[]>([])
   const [traceId, setTraceId] = useState<string | null>(null)
+  const [labLoaded, setLabLoaded] = useState(() => location.hash === '#lab')
+  const [learning, setLearning] = useState(() => readStored('lumen.learning', ['on', 'off'] as const, 'off') === 'on')
+  const [explainTopic, setExplainTopic] = useState<ExplainTopic | null>(null)
+  const [sessionId, setSessionId] = useState<string | null>(null)
+  const closeExplain = useCallback(() => setExplainTopic(null), [])
   const s = t(lang)
 
   useEffect(() => {
@@ -61,6 +70,7 @@ export default function App() {
 
   const changeView = (v: View) => {
     setView(v)
+    if (v === 'lab') setLabLoaded(true)
     history.replaceState(null, '', v === 'lab' ? '#lab' : '#')
   }
 
@@ -68,6 +78,11 @@ export default function App() {
     setLang(l)
     store('lumen.lang', l)
     document.documentElement.lang = l
+  }
+
+  const changeLearning = (on: boolean) => {
+    setLearning(on)
+    store('lumen.learning', on ? 'on' : 'off')
   }
 
   const openTrace = (id: string) => {
@@ -88,6 +103,8 @@ export default function App() {
         room={room}
         onRoom={setRoom}
         health={health}
+        learning={learning}
+        onLearning={changeLearning}
       />
       {(backendDown || modelDown) && (
         <div role="alert" className="flex items-center justify-center gap-2 bg-alert-soft px-4 py-2 text-sm text-alert">
@@ -95,8 +112,9 @@ export default function App() {
           {backendDown ? s.backendDown : s.modelDown}
         </div>
       )}
+      {/* Both areas stay mounted (the inactive one is hidden), so switching never loses the chat or a running stream. */}
       <main className="min-h-0 flex-1">
-        {view === 'guest' ? (
+        <div className={view === 'guest' ? 'h-full' : 'hidden'}>
           <GuestView
             lang={lang}
             room={room}
@@ -104,11 +122,27 @@ export default function App() {
             facilities={facilities}
             refreshStay={refreshStay}
             onOpenTrace={openTrace}
+            learning={learning}
+            onExplain={setExplainTopic}
+            onSession={setSessionId}
           />
-        ) : (
-          <LabView selectedId={traceId} onSelect={setTraceId} />
+        </div>
+        {labLoaded && (
+          <div className={view === 'lab' ? 'h-full' : 'hidden'}>
+            <Suspense fallback={<p className="p-6 text-sm text-muted">AI Lab wird geladen …</p>}>
+              <LabView
+                selectedId={traceId}
+                onSelect={setTraceId}
+                sessionId={sessionId}
+                room={room}
+                learning={learning}
+                onExplain={setExplainTopic}
+              />
+            </Suspense>
+          </div>
         )}
       </main>
+      <ExplainDrawer topic={explainTopic} onClose={closeExplain} />
     </div>
   )
 }

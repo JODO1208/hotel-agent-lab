@@ -1,9 +1,12 @@
 """Chat and trace endpoints.
 
 POST /api/chat streams Server-Sent Events (SSE): one `data: {...}` line per
-event (run_started, model_start, token, model_end, tool_start, tool_end,
-final, error). The frontend renders tokens for the guest and the other
-events for the trace view.
+event (run_started, node_start/end, intent, model_start, token, model_end,
+tool_start, tool_end, confirmation_required, final, error).
+
+Human-in-the-loop: if a tool needs the guest's approval, the stream ends with
+`confirmation_required`. The guest's decision goes to POST /api/chat/confirm,
+which resumes the paused workflow and streams the rest of the run.
 """
 
 import json
@@ -39,6 +42,38 @@ def get_trace_store(request: Request) -> TraceStore:
     return request.app.state.traces
 
 
+class ConfirmRequest(BaseModel):
+    session_id: str = Field(pattern=r"^[A-Za-z0-9_-]{1,64}$")
+    room_number: str | None = Field(default=None, pattern=r"^[0-9]{3}$")
+    approved: bool
+    trace_id: str | None = Field(default=None, pattern=r"^[a-f0-9]{12}$")
+
+
+def _bind_session(request: Request, session_id: str, room_number: str | None) -> None:
+    """A session belongs to one room. Switching rooms within a session is refused, so a paused action of
+    one guest can never be confirmed or continued in the context of another room."""
+    rooms: dict[str, str | None] = request.app.state.session_rooms
+    if session_id in rooms and rooms[session_id] != room_number:
+        raise HTTPException(status_code=409, detail="This session belongs to another room. Start a new conversation.")
+    rooms[session_id] = room_number
+
+
+def _context(request: Request, settings: Settings, room_number: str | None) -> GuestContext:
+    return GuestContext(
+        db_path=str(settings.database_path), today=hotel_today(settings), room_number=room_number,
+        knowledge=request.app.state.knowledge, rag_top_k=settings.rag_top_k, rag_min_score=settings.rag_min_score,
+    )
+
+
+def _sse(stream) -> StreamingResponse:
+    async def events():
+        async for event in stream:
+            yield f"data: {json.dumps(event, ensure_ascii=False, default=str)}\n\n"
+
+    return StreamingResponse(events(), media_type="text/event-stream",
+                             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+
 def hotel_today(settings: Settings) -> date:
     return date.fromisoformat(settings.hotel_today) if settings.hotel_today else date.today()
 
@@ -51,25 +86,61 @@ async def chat(
     settings: Settings = Depends(get_settings),
 ):
     session_id = body.session_id or uuid.uuid4().hex
-    context = GuestContext(
-        db_path=str(settings.database_path), today=hotel_today(settings), room_number=body.room_number,
-        knowledge=request.app.state.knowledge, rag_top_k=settings.rag_top_k, rag_min_score=settings.rag_min_score,
-    )
+    _bind_session(request, session_id, body.room_number)
+    if await runner.pending_confirmation(session_id) is not None:
+        raise HTTPException(status_code=409, detail="Please confirm or cancel the pending action first.")
+    return _sse(runner.stream(body.message, session_id, _context(request, settings, body.room_number)))
 
-    async def events():
-        async for event in runner.stream(body.message, session_id, context):
-            yield f"data: {json.dumps(event, ensure_ascii=False, default=str)}\n\n"
 
-    return StreamingResponse(events(), media_type="text/event-stream",
-                             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+@router.post("/chat/confirm")
+async def confirm(
+    body: ConfirmRequest,
+    request: Request,
+    runner: AgentRunner = Depends(get_runner),
+    settings: Settings = Depends(get_settings),
+):
+    """The guest's decision on a pending action. Only this endpoint can resume a paused workflow."""
+    _bind_session(request, body.session_id, body.room_number)
+    if await runner.pending_confirmation(body.session_id) is None:
+        raise HTTPException(status_code=409, detail="There is no pending action in this session.")
+    context = _context(request, settings, body.room_number)
+    return _sse(runner.stream(None, body.session_id, context, resume={"approved": body.approved},
+                              resumed_from=body.trace_id))
 
 
 @router.delete("/chat/sessions/{session_id}", status_code=204)
 async def reset_session(
     request: Request, session_id: Annotated[str, Path(pattern=r"^[A-Za-z0-9_-]{1,64}$")]
 ):
-    """Forget the conversation (short-term memory) of a session."""
+    """Forget the conversation (short-term memory) of a session – including a pending action."""
     await request.app.state.checkpointer.adelete_thread(session_id)
+    request.app.state.session_rooms.pop(session_id, None)
+
+
+@lab_router.get("/chat/sessions/{session_id}/state")
+async def session_state(
+    request: Request, session_id: Annotated[str, Path(pattern=r"^[A-Za-z0-9_-]{1,64}$")]
+):
+    """The workflow state saved by the checkpointer (= short-term memory) – for the AI Lab."""
+    state = await request.app.state.runner.workflow.aget_state({"configurable": {"thread_id": session_id}})
+    values = state.values or {}
+    messages = []
+    for m in values.get("messages", []):
+        content = m.content if isinstance(m.content, str) else str(m.content)
+        messages.append({
+            "type": m.type, "name": getattr(m, "name", None), "content": content[:600],
+            "tool_calls": [{"name": tc["name"], "args": tc["args"]} for tc in getattr(m, "tool_calls", []) or []],
+        })
+    return {
+        "session_id": session_id,
+        "exists": bool(values),
+        "next": list(state.next or []),
+        "pending_confirmation": state.interrupts[0].value if state.interrupts else None,
+        "fields": {k: values.get(k) for k in ("intent", "language", "intent_summary", "intent_source",
+                                              "model_calls", "retried", "validation")},
+        "message_count": len(messages),
+        "messages": messages,
+    }
 
 
 @lab_router.get("/traces", response_model=list[Trace])

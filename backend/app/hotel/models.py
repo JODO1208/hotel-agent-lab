@@ -101,6 +101,69 @@ class LateCheckoutQuote(BaseModel):
     reason: str
 
 
+class OrderLine(BaseModel):
+    menu_item_id: int = Field(ge=1)
+    quantity: int = Field(ge=1, le=10)
+
+
+class QuotedLine(BaseModel):
+    menu_item_id: int
+    name_de: str
+    name_en: str
+    quantity: int
+    unit_price: float
+    line_total: float
+    allergens: list[str]
+
+
+class RoomServiceQuote(BaseModel):
+    lines: list[QuotedLine]
+    total: float
+
+
+class RoomServiceOrder(BaseModel):
+    id: int
+    room_number: str
+    status: str
+    special_requests: str | None
+    total: float
+    created_at: str
+    lines: list[QuotedLine]
+
+
+class ExtensionQuote(BaseModel):
+    confirmation_code: str
+    room_number: str
+    current_check_out: date
+    new_check_out: date
+    extra_nights: int
+    rate_per_night: float
+    total: float
+    possible: bool
+    reason: str
+
+
+class BookingChange(BaseModel):
+    id: int
+    booking_id: int
+    change: str
+    details: dict
+    amount: float
+    created_at: str
+
+
+PreferenceCategory = Literal["language", "diet", "allergy", "room", "service"]
+
+
+class GuestPreference(BaseModel):
+    id: int
+    guest_id: int
+    category: PreferenceCategory
+    value: str
+    reason: str
+    consent_at: str
+
+
 class Facility(BaseModel):
     code: str
     name: str
