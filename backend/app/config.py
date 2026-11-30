@@ -27,8 +27,19 @@ class Settings(BaseSettings):
     llm_provider: str = "ollama"
     llm_model: str = "qwen3:8B"
     ollama_base_url: str = "http://localhost:11434"
+    llm_temperature: float = 0.2
+    # qwen3 can "think" before answering. Off = faster, and no hidden reasoning to leak.
+    llm_reasoning: bool = False
     embedding_provider: str = "ollama"
     embedding_model: str = "qwen3-embedding:0.6b"
+
+    # Safety limits for one agent run
+    agent_max_model_calls: int = 8
+    agent_max_tool_calls: int = 12
+    agent_timeout_seconds: float = 120.0
+
+    # Simulated "today" for the hotel (empty = real date). Handy for demos and tests.
+    hotel_today: str | None = None
 
     cors_origins: list[str] = ["http://localhost:5173"]
 

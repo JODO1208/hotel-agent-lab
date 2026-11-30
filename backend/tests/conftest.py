@@ -1,3 +1,4 @@
+import json
 from datetime import date
 
 import pytest
@@ -7,6 +8,7 @@ from app.config import Settings, get_settings
 from app.db.connection import connect
 from app.db.seed import build_database
 from app.main import create_app
+from tests.fake_model import answer, scripted
 
 # Fixed simulated "today" so tests are deterministic.
 REF = date(2026, 12, 1)
@@ -27,9 +29,32 @@ def conn(db_path):
 
 
 @pytest.fixture
-def client(db_path):
-    settings = Settings(database_path=db_path, _env_file=None)
-    app = create_app(settings)
-    app.dependency_overrides[get_settings] = lambda: settings
-    with TestClient(app) as c:
-        yield c
+def settings(db_path):
+    return Settings(database_path=db_path, hotel_today=REF.isoformat(), _env_file=None)
+
+
+@pytest.fixture
+def make_client(settings):
+    """Build a TestClient whose agent uses the given scripted model."""
+    clients = []
+
+    def _make(model=None):
+        app = create_app(settings, chat_model=model or scripted(answer("Hello!")))
+        app.dependency_overrides[get_settings] = lambda: settings
+        client = TestClient(app)
+        client.__enter__()
+        clients.append(client)
+        return client
+
+    yield _make
+    for c in clients:
+        c.__exit__(None, None, None)
+
+
+@pytest.fixture
+def client(make_client):
+    return make_client()
+
+
+def sse_events(response) -> list[dict]:
+    return [json.loads(line[len("data: "):]) for line in response.text.splitlines() if line.startswith("data: ")]

@@ -17,6 +17,7 @@ from app.hotel.models import (
     Facility,
     Guest,
     HotelInfo,
+    LateCheckoutQuote,
     LocalPlace,
     MenuItem,
     Policy,
@@ -184,6 +185,57 @@ def get_current_booking_for_room(conn: sqlite3.Connection, room_number: str) -> 
         _BOOKING_SELECT + " WHERE b.room_number = ? AND b.status = 'checked_in'", (room_number,)
     ).fetchone()
     return _booking(row) if row else None
+
+
+def _minutes(hhmm: str) -> int:
+    h, m = hhmm.split(":")
+    return int(h) * 60 + int(m)
+
+
+def quote_late_checkout(conn: sqlite3.Connection, booking: Booking, requested_time: str) -> LateCheckoutQuote:
+    """Check whether a late check-out until `requested_time` (HH:MM) is possible and what it costs.
+
+    Rules (from the `policies` table):
+    - latest possible time is `late_check_out_latest`; if another guest arrives in the same
+      room on the departure day, only the regular check-out time is possible
+    - fee per started hour after the regular time; gold members are free until
+      `late_check_out_free_gold_until`
+    """
+    try:
+        requested = _minutes(requested_time)
+    except ValueError as exc:
+        raise ValueError(f"requested_time must be HH:MM, got '{requested_time}'") from exc
+    regular = get_policy(conn, "check_out_until").value
+    latest = get_policy(conn, "late_check_out_latest").value
+    fee_per_hour = float(get_policy(conn, "late_check_out_fee_per_hour").value)
+    gold_free_until = get_policy(conn, "late_check_out_free_gold_until").value
+
+    next_arrival = conn.execute(
+        f"SELECT 1 FROM bookings WHERE room_number = ? AND check_in = ? AND id != ? "
+        f"AND status IN ({','.join('?' * len(ACTIVE_BOOKING_STATES))})",
+        (booking.room_number, booking.check_out.isoformat(), booking.id, *ACTIVE_BOOKING_STATES),
+    ).fetchone()
+    latest_possible = regular if next_arrival else latest
+
+    base = dict(confirmation_code=booking.confirmation_code, check_out_date=booking.check_out,
+                regular_check_out=regular, requested_time=requested_time, latest_possible=latest_possible)
+    if booking.status != "checked_in":
+        return LateCheckoutQuote(**base, possible=False, fee=0, reason="Late check-out is only possible during an active stay.")
+    if requested <= _minutes(regular):
+        return LateCheckoutQuote(**base, possible=True, fee=0, reason="Requested time is within the regular check-out time.")
+    if requested > _minutes(latest_possible):
+        reason = ("The room is booked by the next guest on the departure day."
+                  if next_arrival else f"Late check-out is possible until {latest} at the latest.")
+        return LateCheckoutQuote(**base, possible=False, fee=0, reason=reason)
+
+    free_until = _minutes(gold_free_until) if booking.guest.loyalty_tier == "gold" else _minutes(regular)
+    paid_minutes = max(0, requested - max(free_until, _minutes(regular)))
+    started_hours = -(-paid_minutes // 60)  # ceil
+    fee = started_hours * fee_per_hour
+    reason = f"{started_hours} started hour(s) × {fee_per_hour:.0f} EUR"
+    if booking.guest.loyalty_tier == "gold":
+        reason += f"; free for gold members until {gold_free_until}"
+    return LateCheckoutQuote(**base, possible=True, fee=fee, reason=reason)
 
 
 # --- Facilities & dining ----------------------------------------------------

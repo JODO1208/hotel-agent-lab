@@ -1,0 +1,121 @@
+"""Execution traces: what happened during one agent run.
+
+A trace is a list of steps (model calls and tool calls) with timings, inputs,
+outputs and token usage. It records *observable* behaviour only – the model's
+requested tool calls and its answers – never hidden reasoning.
+
+Traces are kept in memory (last N runs). The shape is deliberately plain so it
+can later be persisted, evaluated or exported (e.g. to LangSmith/OpenTelemetry).
+"""
+
+import time
+import uuid
+from collections import OrderedDict
+from datetime import datetime, timezone
+from typing import Any, Literal
+
+from pydantic import BaseModel, Field
+
+
+def _now() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="milliseconds")
+
+
+class TokenUsage(BaseModel):
+    input_tokens: int = 0
+    output_tokens: int = 0
+    total_tokens: int = 0
+
+
+class TraceStep(BaseModel):
+    id: str
+    type: Literal["model_call", "tool_call"]
+    name: str
+    status: Literal["running", "ok", "error"] = "running"
+    started_at: str = Field(default_factory=_now)
+    duration_ms: float | None = None
+    input: Any = None
+    output: Any = None
+    tokens: TokenUsage | None = None
+    error: str | None = None
+
+
+class Trace(BaseModel):
+    id: str = Field(default_factory=lambda: uuid.uuid4().hex[:12])
+    session_id: str
+    user_input: str
+    room_number: str | None
+    model: str
+    status: Literal["running", "ok", "error", "timeout"] = "running"
+    started_at: str = Field(default_factory=_now)
+    ended_at: str | None = None
+    duration_ms: float | None = None
+    iterations: int = 0  # number of model calls
+    tokens: TokenUsage = Field(default_factory=TokenUsage)
+    steps: list[TraceStep] = Field(default_factory=list)
+    final_answer: str | None = None
+    error: str | None = None
+
+
+class TraceRecorder:
+    """Builds one Trace from agent events; keeps monotonic timers per step."""
+
+    def __init__(self, trace: Trace):
+        self.trace = trace
+        self._t0 = time.perf_counter()
+        self._step_t0: dict[str, float] = {}
+
+    def start_step(self, step_id: str, type_: str, name: str, input_: Any = None) -> TraceStep:
+        step = TraceStep(id=step_id, type=type_, name=name, input=input_)
+        self._step_t0[step_id] = time.perf_counter()
+        self.trace.steps.append(step)
+        if type_ == "model_call":
+            self.trace.iterations += 1
+        return step
+
+    def end_step(self, step_id: str, output: Any = None, tokens: TokenUsage | None = None, error: str | None = None):
+        step = next((s for s in self.trace.steps if s.id == step_id), None)
+        if step is None:
+            return None
+        step.duration_ms = round((time.perf_counter() - self._step_t0.pop(step_id, time.perf_counter())) * 1000, 1)
+        step.output = output
+        step.status = "error" if error else "ok"
+        step.error = error
+        if tokens:
+            step.tokens = tokens
+            self.trace.tokens.input_tokens += tokens.input_tokens
+            self.trace.tokens.output_tokens += tokens.output_tokens
+            self.trace.tokens.total_tokens += tokens.total_tokens
+        return step
+
+    def finish(self, status: str, final_answer: str | None = None, error: str | None = None) -> Trace:
+        self.trace.status = status
+        self.trace.final_answer = final_answer
+        self.trace.error = error
+        self.trace.ended_at = _now()
+        self.trace.duration_ms = round((time.perf_counter() - self._t0) * 1000, 1)
+        for step in self.trace.steps:  # close steps that never ended (timeout/error)
+            if step.status == "running":
+                step.status = "error"
+                step.error = step.error or "not completed"
+        return self.trace
+
+
+class TraceStore:
+    """In-memory ring buffer of the most recent traces."""
+
+    def __init__(self, max_traces: int = 200):
+        self._traces: OrderedDict[str, Trace] = OrderedDict()
+        self._max = max_traces
+
+    def add(self, trace: Trace) -> None:
+        self._traces[trace.id] = trace
+        while len(self._traces) > self._max:
+            self._traces.popitem(last=False)
+
+    def get(self, trace_id: str) -> Trace | None:
+        return self._traces.get(trace_id)
+
+    def list(self, session_id: str | None = None, limit: int = 50) -> list[Trace]:
+        traces = [t for t in reversed(self._traces.values()) if session_id is None or t.session_id == session_id]
+        return traces[:limit]
