@@ -5,6 +5,33 @@ Neueste Einträge oben.
 
 ---
 
+## 2026-11-30 – MVP 2: Der erste Agent
+
+**Was gebaut wurde**
+- Agent mit `create_agent` (LangChain 1.5, intern ein LangGraph-Graph) und 10 Hotel-Tools.
+- `POST /api/chat` mit Streaming (Server-Sent Events), Gesprächsgedächtnis pro Session, Execution Traces unter `/api/traces`.
+- Terminal-Chat `python -m app.cli`, 42 Tests (davon 7 Agent-Tests mit einem Fake-Modell nach Skript).
+
+**Konzepte**
+- **Tool Calling:** Das Modell bekommt pro Tool Name, Beschreibung und JSON-Schema. Statt Text antwortet es mit `{"name": ..., "args": ...}`. LangChain führt die Funktion aus und gibt das Ergebnis als `ToolMessage` zurück. Dann entscheidet das Modell erneut: weiteres Tool oder fertige Antwort. Diese Schleife ist der **Agent**.
+- **Docstrings sind Prompts:** Die Tool-Beschreibung ist der Text, mit dem das Modell entscheidet. Eine präzisere Beschreibung der Prioritäten („Klimaanlage = high, nicht urgent“) hat das Verhalten sofort korrigiert.
+- **Middleware:** Hängt sich in die Agent-Schleife ein. Wir nutzen sie für den dynamischen System-Prompt (Datum, Gastname), Limits für Modell- und Tool-Aufrufe (= maximale Iterationen) und die Behandlung von Tool-Fehlern.
+- **Kontext statt Argument:** Die Zimmernummer kommt aus dem `GuestContext` der App, nicht vom Modell. So kann ein Gast den Agenten nicht dazu bringen, fremde Buchungen zu lesen. Das ist eine Sicherheitsgrenze, die nicht vom Prompt abhängt.
+- **Checkpointer = Kurzzeitgedächtnis:** LangGraph speichert den Zustand (die Nachrichten) pro `thread_id`. Eine Folgefrage („Und wie ist der Status?“) funktioniert deshalb ohne erneute Angaben. Mit `DELETE /api/chat/sessions/{id}` wird der Verlauf gelöscht.
+- **Streaming-Events:** `astream_events` liefert Tokens, Tool-Starts und -Ergebnisse. Daraus entstehen gleichzeitig die Chat-Ausgabe und der Trace.
+- **Tests ohne LLM:** Ein Fake-Modell liefert vorgegebene Tool-Aufrufe. Damit sind Schleife, Tools, Streaming und Traces deterministisch testbar. Die Antwortqualität des echten Modells ist eine andere Frage und gehört in die Evaluation (Version 4).
+
+**Beobachtungen mit qwen3:8B** (lokal, ~4–8 s pro Antwort)
+1. *„Kann ich eine Stunde später auschecken?“* – Im ersten Versuch hat das Modell **gar kein Tool** aufgerufen und eine Zusage erfunden. Ein schärferer Prompt („Du weißt nichts über dieses Hotel …“) führte zu Tool-Aufrufen. Die Regeln zum späten Check-out wurden trotzdem erfunden (30 € statt 20 €).
+2. Ein zusätzliches Tool `check_late_checkout` wurde vom Modell ignoriert. Funktioniert hat erst, die berechneten Optionen direkt in `get_my_booking` mitzuliefern. **Lehre: Tools so schneiden, dass das Modell mit einem Aufruf alles hat, was es für die Aufgabe braucht.** Rest-Fehler: Es nennt die Option für 14:00 statt für 12:00 Uhr. Die Zahlen stimmen, aber die Auswahl passt nicht zur Frage.
+3. Denkmodus (`reasoning=True`): etwa 4× langsamer, antwortete auf Englisch, nicht genauer. Bleibt aus.
+4. Ungültiges Argument (`category: "dinner"`) → Fehler → das Modell hat sich im nächsten Schritt selbst korrigiert. Die Fehlerbehandlung zahlt sich aus.
+5. Haustier-Frage: richtige Daten, widersprüchliche Formulierung („Leider nicht … ein Hund bis 15 kg ist erlaubt“).
+
+→ Diese Fälle werden die ersten **Evaluations-Testfälle**. Sie begründen außerdem den kontrollierten LangGraph-Workflow (Intent → Router → Validierung) in Version 2.
+
+---
+
 ## 2026-11-30 – MVP 1: Backend-Gerüst und Hotel-Simulation
 
 **Was gebaut wurde**

@@ -9,11 +9,17 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from langchain_core.language_models import BaseChatModel
+from langgraph.checkpoint.memory import InMemorySaver
 
-from app.api import health, hotel
+from app.agent.agent import build_agent
+from app.agent.runner import AgentRunner
+from app.agent.trace import TraceStore
+from app.api import chat, health, hotel
 from app.config import Settings, get_settings
 from app.db.connection import connect, is_initialized
 from app.db.seed import build_database
+from app.llm.providers import get_chat_model
 
 log = logging.getLogger("hotel_agent_lab")
 
@@ -32,23 +38,30 @@ def ensure_database(settings: Settings) -> None:
     build_database(path)
 
 
-def create_app(settings: Settings | None = None) -> FastAPI:
+def create_app(settings: Settings | None = None, chat_model: BaseChatModel | None = None) -> FastAPI:
+    """`chat_model` can be injected (tests use a fake model instead of Ollama)."""
     settings = settings or get_settings()
 
     @asynccontextmanager
-    async def lifespan(_: FastAPI):
+    async def lifespan(app: FastAPI):
         ensure_database(settings)
+        # Short-term memory: conversation state per session (thread_id), kept in RAM.
+        app.state.checkpointer = InMemorySaver()
+        app.state.traces = TraceStore()
+        agent = build_agent(chat_model or get_chat_model(settings), settings, app.state.checkpointer)
+        app.state.runner = AgentRunner(agent, app.state.traces, settings.llm_model, settings.agent_timeout_seconds)
         yield
 
-    app = FastAPI(title=settings.app_name, version="0.1.0", lifespan=lifespan)
+    app = FastAPI(title=settings.app_name, version="0.2.0", lifespan=lifespan)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origins,
-        allow_methods=["GET", "POST"],
+        allow_methods=["GET", "POST", "DELETE"],
         allow_headers=["*"],
     )
     app.include_router(health.router, prefix="/api")
     app.include_router(hotel.router, prefix="/api")
+    app.include_router(chat.router, prefix="/api")
     return app
 
 

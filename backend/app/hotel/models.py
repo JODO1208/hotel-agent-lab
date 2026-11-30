@@ -88,6 +88,19 @@ class Booking(BaseModel):
     notes: str | None
 
 
+class LateCheckoutQuote(BaseModel):
+    """Result of checking a late check-out wish. Nothing is changed – this only prepares the decision."""
+
+    confirmation_code: str
+    check_out_date: date
+    regular_check_out: str
+    requested_time: str
+    possible: bool
+    latest_possible: str
+    fee: float
+    reason: str
+
+
 class Facility(BaseModel):
     code: str
     name: str

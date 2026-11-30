@@ -1,35 +1,53 @@
-# Architecture (draft)
+# Architecture
 
-This document grows with the project. Current state: **Phase 0 – planning only.**
+Current state: **MVP 2 – first agent** (backend only, no web UI yet).
 
-## Target request flow (Version 2+)
+## Today: generic tool-calling loop (`create_agent`)
+
+```
+POST /api/chat ──▶ AgentRunner ──▶ create_agent graph (LangGraph)
+  {message,             │            ┌──────────────┐  tool calls  ┌───────────┐
+   session_id,          │            │  model node  │─────────────▶│ tools node│
+   room_number}         │            │ (qwen3:8B)   │◀─────────────│ 10 tools  │
+                        │            └──────┬───────┘   results    └─────┬─────┘
+                        │                   │ no tool calls              │
+                        │                   ▼                            ▼
+                        │                  END                  repository.py ─▶ SQLite
+                        │
+                        ├──▶ SSE events to the client (token, tool_start, tool_end, final, error)
+                        └──▶ TraceStore (steps, timings, tokens)  ──▶ GET /api/traces
+```
+
+| Piece | File | Role |
+|---|---|---|
+| Provider | `app/llm/providers.py` | Returns a LangChain `BaseChatModel` (Ollama today) |
+| Prompt | `app/agent/prompts.py` | Role, rules, boundaries – no facts |
+| Context | `app/agent/context.py` | Guest room, date, DB path – set by the app, not the model |
+| Tools | `app/agent/tools.py` | Thin wrappers around `app/hotel/repository.py` |
+| Agent | `app/agent/agent.py` | `create_agent` + middleware (dynamic prompt, limits, tool errors) |
+| Runner | `app/agent/runner.py` | `astream_events` → UI events + trace, timeout, error handling |
+| Memory | `InMemorySaver` | Conversation per `session_id` (thread), lost on restart |
+
+### Safety boundaries
+- **Room from context:** booking and service tools read the room from `GuestContext`; the model cannot query other rooms.
+- **Limits:** max model calls and tool calls per run (middleware), overall timeout (runner).
+- **Tool errors:** expected errors (invalid input, not found) go back to the model as error messages; unexpected errors end the run and are traced.
+- **No real side effects:** service requests are rows in the demo database. Booking changes and orders are not exposed as tools yet.
+- **No hidden reasoning:** qwen3's thinking mode is off; traces show only tool calls, outputs and answers.
+
+## Next: controlled LangGraph workflow (Version 2)
 
 ```
 User message
   → Intent recognition (structured output)
   → Context analysis (short-term memory, guest/booking context)
   → Router: knowledge (RAG) | database tool | action tool | escalation
-  → Tool call (validated input, timeout, max iterations)
+  → Tool call (validated input)
   → Result validation
   → Need another step? → loop back to router
-  → Confirmation required? → ask guest before executing
+  → Confirmation required? → interrupt, ask guest before executing
   → Final response (with sources)
 ```
 
-Every node writes a trace event (start/end time, input, output, model, tokens, errors) that the AI Lab renders as a live graph.
-
-## Components
-
-| Component | Responsibility |
-|---|---|
-| `backend/app` | FastAPI API, LangGraph workflow, tools, providers, RAG pipeline |
-| `frontend` | Guest Experience and AI Lab (React Flow graph, traces, Learning Mode) |
-| `data/knowledge_base` | Fictional hotel documents (source for RAG) |
-| SQLite (generated) | Rooms, guests, bookings, menu, service requests |
-| Chroma (generated) | Embeddings of knowledge-base chunks |
-
-## Safety boundaries
-
-- State-changing tools (bookings, orders, service requests) require explicit guest confirmation.
-- Everything is simulated; no external side effects.
-- API keys live only in the backend `.env`, never in the frontend or repo.
+Why: MVP 2 showed that an 8B model in a generic loop sometimes skips tools or picks the wrong data
+(see LEARNING_LOG). Explicit routing and validation nodes make that behaviour controllable and observable.

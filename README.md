@@ -40,9 +40,12 @@ The stack will be verified against current stable versions before implementation
 hotel-agent-lab/
 ├── backend/            # FastAPI app, LangGraph agent, tools, RAG, tests
 │   ├── app/
-│   │   ├── api/        # REST endpoints (health, hotel data)
+│   │   ├── agent/      # agent, tools, prompt, runner (streaming), traces
+│   │   ├── api/        # REST endpoints (health, hotel data, chat, traces)
+│   │   ├── llm/        # model providers (Ollama)
 │   │   ├── db/         # schema.sql, connection, demo seed
 │   │   ├── hotel/      # Pydantic models + repository (business logic)
+│   │   ├── cli.py      # terminal chat
 │   │   ├── config.py   # settings from .env
 │   │   └── main.py     # FastAPI app
 │   └── tests/
@@ -60,9 +63,10 @@ hotel-agent-lab/
 - [ ] **MVP**
   - [x] FastAPI backend skeleton with health check & config via `.env`
   - [x] SQLite hotel simulation (rooms, guests, bookings, menu, services) with demo seed data
-  - [x] Read-only hotel API + tests (22 passing)
-  - [ ] Ollama LLM integration behind a provider interface
-  - [ ] Simple agent with a few working tools (booking lookup, menu search, housekeeping request)
+  - [x] Read-only hotel API + tests
+  - [x] Ollama LLM integration behind a provider interface
+  - [x] Agent (`create_agent`) with 10 hotel tools, call limits, timeout and tool error handling
+  - [x] `POST /api/chat` with SSE streaming, session memory, execution traces (`/api/traces`), terminal chat
   - [ ] React guest chat with streaming and tool-call display
   - [ ] Basic execution-trace view
 - [ ] **Version 2** – LangGraph workflow, intent routing, more hotel tools, RAG knowledge base with source citations
@@ -94,6 +98,22 @@ python3.12 -m venv .venv
 .venv/bin/python -m app.db.seed          # optional: the app also creates the DB on first start
 .venv/bin/uvicorn app.main:app --reload --port 8010
 ```
+
+Chat with the agent in the terminal (shows tool calls live; `/trace` prints the last run):
+
+```bash
+.venv/bin/python -m app.cli --room 102
+```
+
+Or via HTTP – `POST /api/chat` streams Server-Sent Events (`token`, `tool_start`, `tool_end`, `final`, …):
+
+```bash
+curl -N -X POST localhost:8010/api/chat -H 'content-type: application/json' \
+  -d '{"message": "Ich hätte gerne zwei zusätzliche Kissen.", "room_number": "208", "session_id": "demo"}'
+curl localhost:8010/api/traces?session_id=demo     # execution trace: steps, timings, tokens
+```
+
+`room_number` simulates a logged-in guest; in-house rooms include 101, 102, 110, 208, 209, 301, 407.
 
 Open http://localhost:8010/docs for the interactive API, or check `GET /api/health`:
 
