@@ -1,0 +1,57 @@
+# --- Secrets & local config ---
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+secrets/
+
+# --- Python ---
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+dist/
+build/
+
+# --- Node / Frontend ---
+node_modules/
+frontend/dist/
+.vite/
+*.tsbuildinfo
+npm-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# --- Local data (generated, never committed) ---
+*.db
+*.sqlite
+*.sqlite3
+data/chroma/
+data/vectorstore/
+data/uploads/
+data/runtime/
+traces/
+logs/
+*.log
+
+# --- Model files ---
+*.gguf
+*.bin
+*.safetensors
+
+# --- OS / Editor ---
+.DS_Store
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.swp
+
+# --- Claude Code local settings ---
+.claude/settings.local.json

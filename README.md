@@ -1,0 +1,81 @@
+# 🏨 Hotel Agent Lab
+
+> An interactive AI Agent laboratory featuring an autonomous hotel receptionist, LangChain, LangGraph, RAG, tool calling, memory and AI workflow visualization.
+
+**Hotel Agent Lab** simulates a modern boutique hotel whose front desk and concierge are run by an AI agent. Guests talk to the agent in natural language (German & English); the agent understands requests, looks up knowledge, picks tools, prepares actions, asks for confirmation and escalates critical cases to a human.
+
+At the same time, the project is a **learning platform**: an *AI Lab* cockpit makes visible what happens inside the agent — intents, routing, workflow nodes, tool calls, retrieval, memory and evaluation.
+
+> ⚠️ Everything is simulated. No real bookings, orders, payments or external services are triggered. All guests and data are fictional.
+
+---
+
+## Vision
+
+| Area | What it shows |
+|---|---|
+| **Guest Experience** | Elegant hotel chat with branding, quick actions, confirmations and service-request status |
+| **AI Lab** | Live agent graph, execution traces, tool inputs/outputs, RAG pipeline, memory inspector |
+| **Learning Mode** | Optional explanations of the concept currently in use (tool calling, RAG, embeddings, nodes, state …) |
+| **Evaluation** | Test suites comparing models, prompts, retrieval strategies and agent versions |
+
+The agent never exposes hidden chain-of-thought. The Lab shows status, decisions, tool executions and short, high-level rationales.
+
+## Planned tech stack
+
+| Layer | Technology |
+|---|---|
+| Frontend | React · TypeScript · Vite · Tailwind CSS · React Flow |
+| Backend | Python · FastAPI · Pydantic |
+| Agents | LangChain · LangGraph |
+| Data | SQLite (hotel data) · Chroma (vector store) |
+| Models | Ollama (local, default) · optional cloud providers · swappable embeddings |
+| Infra | Git · GitHub · `.env` config · pytest / Vitest · Docker (optional) |
+
+The stack will be verified against current stable versions before implementation starts. Architecture decisions are recorded in [`LEARNING_LOG.md`](LEARNING_LOG.md).
+
+## Project structure
+
+```
+hotel-agent-lab/
+├── backend/            # FastAPI app, LangGraph agent, tools, RAG, tests
+│   ├── app/
+│   └── tests/
+├── frontend/           # React + Vite: Guest Experience & AI Lab
+├── data/
+│   └── knowledge_base/ # Fictional hotel documents for RAG
+├── docs/               # Architecture & concept documentation
+├── LEARNING_LOG.md     # Concepts, decisions and lessons learned
+└── README.md
+```
+
+## Roadmap
+
+- [x] **Phase 0 – Repository setup**: public repo, structure, README, license, `.gitignore`
+- [ ] **MVP**
+  - [ ] FastAPI backend skeleton with health check & config via `.env`
+  - [ ] SQLite hotel simulation (rooms, guests, bookings, menu, services) with demo seed data
+  - [ ] Ollama LLM integration behind a provider interface
+  - [ ] Simple agent with a few working tools (booking lookup, menu search, housekeeping request)
+  - [ ] React guest chat with streaming and tool-call display
+  - [ ] Basic execution-trace view
+- [ ] **Version 2** – LangGraph workflow, intent routing, more hotel tools, RAG knowledge base with source citations
+- [ ] **Version 3** – Short- & long-term memory, Learning Mode, live workflow graph & agent state view
+- [ ] **Version 4** – Evaluation dashboard, benchmarking, model & prompt comparison
+- [ ] **Version 5** – Multi-agent system, specialised hotel agents, voice receptionist, more languages, optional external APIs
+
+## Principles
+
+- Modular, testable, runnable after every phase
+- No real hotel or guest data, no real transactions
+- No secrets in the repository — configuration via local `.env` (never committed)
+- Confirmation before every state-changing action; escalation for critical cases
+- Transparent agents: observable state instead of hidden reasoning
+
+## Getting started
+
+Setup instructions will follow with the MVP.
+
+## License
+
+[MIT](LICENSE)
