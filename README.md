@@ -27,8 +27,8 @@ The agent never exposes hidden chain-of-thought. The Lab shows status, decisions
 |---|---|
 | Frontend | React 19 · TypeScript · Vite · Tailwind CSS 4 · react-markdown (React Flow planned) |
 | Backend | Python · FastAPI · Pydantic |
-| Agents | LangChain · LangGraph |
-| Data | SQLite (hotel data) · Chroma (vector store) |
+| Agents | LangChain · LangGraph (custom `StateGraph` workflow) |
+| Data | SQLite (hotel data) · FAISS + JSON (vector store, see [LEARNING_LOG](LEARNING_LOG.md) for FAISS vs. Chroma) |
 | Models | Ollama (local, default) · optional cloud providers · swappable embeddings |
 | Infra | Git · GitHub · `.env` config · pytest / Vitest · Docker (optional) |
 
@@ -40,7 +40,8 @@ Versions were checked against current stable releases when each phase started. A
 hotel-agent-lab/
 ├── backend/            # FastAPI app, LangGraph agent, tools, RAG, tests
 │   ├── app/
-│   │   ├── agent/      # agent, tools, prompt, runner (streaming), traces
+│   │   ├── agent/      # workflow (LangGraph), intents, tools, prompt, runner (streaming), traces
+│   │   ├── rag/        # chunking, FAISS vector store, knowledge base (ingest + search)
 │   │   ├── api/        # REST endpoints (health, hotel data, chat, traces)
 │   │   ├── llm/        # model providers (Ollama)
 │   │   ├── db/         # schema.sql, connection, demo seed
@@ -52,10 +53,10 @@ hotel-agent-lab/
 ├── frontend/           # React + Vite + Tailwind: Guest Experience & AI Lab
 │   └── src/
 │       ├── guest/      # chat, stay panel, useChat (SSE)
-│       ├── lab/        # trace list + trace detail
+│       ├── lab/        # traces, workflow route, RAG playground
 │       └── lib/        # API client, SSE parser, i18n
 ├── data/
-│   └── knowledge_base/ # Fictional hotel documents for RAG
+│   └── knowledge_base/ # 10 fictional hotel documents (Markdown) for RAG
 ├── docs/               # Architecture & concept documentation
 ├── .github/            # CI (tests, secret scan), Dependabot
 ├── LEARNING_LOG.md     # Concepts, decisions and lessons learned
@@ -76,7 +77,12 @@ hotel-agent-lab/
   - [x] React guest experience: branding, quick actions, streaming answers, tool steps, stay & request status (DE/EN)
   - [x] AI Lab: execution-trace view with step waterfall, tool inputs/outputs and Learning Mode notes
   - [x] Security baseline: CI secret scan (gitleaks), Dependabot, security headers, input validation, production lockdown
-- [ ] **Version 2** – LangGraph workflow, intent routing, more hotel tools, RAG knowledge base with source citations
+- [x] **Version 2**
+  - [x] RAG knowledge base: 10 fictional hotel documents → Markdown-aware chunking → `qwen3-embedding` → FAISS, source citations in answers
+  - [x] Consistency test: facts in the documents must match the database
+  - [x] Custom LangGraph workflow: safety check (rules) → intent classifier (structured output) → agent with intent-specific tools → validation → answer; emergency branch
+  - [x] Tool allow-list per intent enforced in code; ungrounded answers and promised-but-missing actions caught by the validator
+  - [x] AI Lab: workflow route (executed/skipped nodes), intent & validation, RAG playground with scores and threshold
 - [ ] **Version 3** – Short- & long-term memory, Learning Mode, live workflow graph & agent state view
 - [ ] **Version 4** – Evaluation dashboard, benchmarking, model & prompt comparison
 - [ ] **Version 5** – Multi-agent system, specialised hotel agents, voice receptionist, more languages, optional external APIs
@@ -114,7 +120,11 @@ npm run dev                                # http://127.0.0.1:5180
 ```
 
 The web app has two areas: **Rezeption** (guest chat – pick a fictional in-house guest at the top) and
-**AI Lab** (every agent run as a trace: model calls, tool calls with inputs/outputs, timings, tokens).
+**AI Lab** (every agent run as a trace: workflow route, intent, model and tool calls with inputs/outputs,
+timings, tokens, retrieved sources – plus a RAG playground to try searches and inspect chunks).
+
+On first start the backend builds the RAG index from `data/knowledge_base/` with the embedding model
+(~2 s) and stores it in `data/vectorstore/` (git-ignored). It is rebuilt automatically when a document changes.
 
 Chat with the agent in the terminal (shows tool calls live; `/trace` prints the last run):
 

@@ -40,6 +40,23 @@ class Settings(BaseSettings):
     embedding_provider: str = "ollama"
     embedding_model: str = "qwen3-embedding:0.6b"
 
+    # Qwen3-Embedding is asymmetric: queries get an instruction prefix, documents don't.
+    embedding_query_instruction: str = (
+        "Instruct: Given a hotel guest's question, retrieve hotel information passages that answer it\nQuery: "
+    )
+
+    # RAG
+    knowledge_base_dir: Path = REPO_ROOT / "data" / "knowledge_base"
+    vector_store_dir: Path = REPO_ROOT / "data" / "vectorstore"
+    rag_chunk_size: int = 700
+    rag_chunk_overlap: int = 100
+    rag_top_k: int = 4
+    # Calibrated for qwen3-embedding + query instruction: relevant hits ~0.5–0.7, off-topic ~0.4
+    rag_min_score: float = 0.45
+
+    # "workflow" = LangGraph workflow with intent routing (V2); "simple" = MVP create_agent loop (for comparison)
+    agent_mode: Literal["workflow", "simple"] = "workflow"
+
     # Safety limits for one agent run
     agent_max_model_calls: int = 8
     agent_max_tool_calls: int = 12

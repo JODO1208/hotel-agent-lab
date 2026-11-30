@@ -4,7 +4,7 @@ from fastapi.testclient import TestClient
 
 from app.config import Settings, get_settings
 from app.main import create_app
-from tests.fake_model import answer, scripted
+from tests.fake_model import HashingEmbeddings, answer, scripted
 
 
 def test_security_headers_on_api(client):
@@ -28,8 +28,9 @@ def test_chat_input_validation(client):
 
 
 def test_production_hides_docs_and_lab_endpoints(db_path):
-    settings = Settings(database_path=db_path, app_env="production", _env_file=None)
-    app = create_app(settings, chat_model=scripted(answer("hi")))
+    settings = Settings(database_path=db_path, app_env="production", vector_store_dir=db_path.parent / "vs",
+                        _env_file=None)
+    app = create_app(settings, chat_model=scripted(answer("hi")), embeddings=HashingEmbeddings())
     app.dependency_overrides[get_settings] = lambda: settings
     with TestClient(app) as client:
         assert client.get("/docs").status_code == 404
@@ -37,6 +38,7 @@ def test_production_hides_docs_and_lab_endpoints(db_path):
         assert client.get("/api/bookings").status_code == 404
         assert client.get("/api/traces").status_code == 404
         assert client.get("/api/demo/guests").status_code == 404
+        assert client.get("/api/rag/status").status_code == 404
         assert client.get("/api/hotel").status_code == 200  # public hotel info stays available
 
 

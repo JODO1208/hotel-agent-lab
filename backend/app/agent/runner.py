@@ -1,10 +1,12 @@
-"""Runs the agent for one guest message and turns LangGraph events into
+"""Runs the hotel workflow for one guest message and turns LangGraph events into
 (a) a stream of UI events and (b) an execution trace.
 
 Learning note – streaming:
 `astream_events` emits an event whenever a part of the graph starts, streams
-or ends: chat model tokens, tool starts/ends, node boundaries. We pick the
-events relevant for the guest (tokens) and for the AI Lab (model/tool steps).
+or ends: workflow nodes, chat model tokens, tool calls. Every event carries
+metadata with the node it belongs to (`langgraph_node`). We use that to stream
+only the answer tokens of the `agent` node to the guest – the intent
+classifier's JSON output is internal and only shows up in the trace.
 """
 
 import asyncio
@@ -16,9 +18,13 @@ from typing import Any
 from langchain_core.messages import AIMessage, BaseMessage
 
 from app.agent.context import GuestContext
-from app.agent.trace import TokenUsage, Trace, TraceRecorder, TraceStore
+from app.agent.trace import Source, TokenUsage, Trace, TraceRecorder, TraceStore
+from app.agent.workflow import NODE_NAMES
 
 log = logging.getLogger("hotel_agent_lab.agent")
+KNOWLEDGE_TOOL = "search_hotel_knowledge"
+BLOCKED_PREFIXES = ("Error: tool '", "Error: tool call limit")
+ANSWER_NODES = {"agent", "model"}  # "agent" in the workflow, "model" in the simple create_agent loop
 
 
 def _maybe_json(value: Any) -> Any:
@@ -51,23 +57,43 @@ def _text(content: Any) -> str:
     return ""
 
 
+def _node_summary(node: str, output: Any) -> Any:
+    """A compact, readable output for workflow nodes (no message dumps)."""
+    if not isinstance(output, dict):
+        return None
+    if node in ("safety_check", "classify_intent"):
+        return {k: output.get(k) for k in ("intent", "language", "intent_summary", "intent_source") if k in output}
+    if node in ("validate", "escalate"):
+        return {"validation": output.get("validation")}
+    if node == "agent":
+        msgs = output.get("messages") or []
+        last = msgs[-1] if msgs else None
+        calls = [tc["name"] for tc in getattr(last, "tool_calls", []) or []]
+        return {"decision": f"call tools: {', '.join(calls)}" if calls else "answer"}
+    if node == "tools":
+        return {"tool_results": len(output.get("messages") or [])}
+    return None
+
+
 class AgentRunner:
-    def __init__(self, agent, trace_store: TraceStore, model_name: str, timeout_seconds: float):
-        self.agent = agent
+    def __init__(self, workflow, trace_store: TraceStore, model_name: str, timeout_seconds: float,
+                 recursion_limit: int = 40):
+        self.workflow = workflow
         self.traces = trace_store
         self.model_name = model_name
         self.timeout = timeout_seconds
+        self.recursion_limit = recursion_limit
 
     async def stream(self, message: str, session_id: str, context: GuestContext) -> AsyncIterator[dict]:
         trace = Trace(session_id=session_id, user_input=message, room_number=context.room_number, model=self.model_name)
         self.traces.add(trace)
         rec = TraceRecorder(trace)
-        config = {"configurable": {"thread_id": session_id}}
+        config = {"configurable": {"thread_id": session_id}, "recursion_limit": self.recursion_limit}
         yield {"type": "run_started", "trace_id": trace.id, "session_id": session_id, "model": self.model_name}
 
         try:
             async with asyncio.timeout(self.timeout):
-                async for ev in self.agent.astream_events(
+                async for ev in self.workflow.astream_events(
                     {"messages": [{"role": "user", "content": message}]},
                     config=config, context=context, version="v2",
                 ):
@@ -76,7 +102,8 @@ class AgentRunner:
             final = await self._final_answer(config)
             rec.finish("ok", final_answer=final)
             yield {"type": "final", "trace_id": trace.id, "answer": final, "duration_ms": trace.duration_ms,
-                   "iterations": trace.iterations, "tokens": trace.tokens.model_dump()}
+                   "iterations": trace.iterations, "tokens": trace.tokens.model_dump(),
+                   "intent": trace.intent, "sources": [s.model_dump() for s in trace.sources]}
         except TimeoutError:
             rec.finish("timeout", error=f"Agent run exceeded {self.timeout:.0f}s")
             yield {"type": "error", "trace_id": trace.id, "message": "The agent took too long to respond."}
@@ -88,14 +115,39 @@ class AgentRunner:
     def _handle_event(self, ev: dict, rec: TraceRecorder) -> list[dict]:
         kind, run_id, name = ev["event"], ev["run_id"], ev.get("name", "")
         data = ev.get("data", {})
+        node = (ev.get("metadata") or {}).get("langgraph_node")
+
+        # Workflow nodes: the chain event whose name equals the node it runs in
+        if kind in ("on_chain_start", "on_chain_end") and name in NODE_NAMES and node == name:
+            if kind == "on_chain_start":
+                rec.trace.route.append(name)
+                rec.start_step(run_id, "node", name, node=name)
+                return [{"type": "node_start", "step_id": run_id, "node": name}]
+            summary = _node_summary(name, data.get("output"))
+            rec.end_step(run_id, output=summary)
+            events: list[dict] = [{"type": "node_end", "step_id": run_id, "node": name, "output": summary}]
+            if name in ("safety_check", "classify_intent") and isinstance(summary, dict) and summary.get("intent"):
+                rec.trace.intent = summary["intent"]
+                rec.trace.language = summary.get("language")
+                rec.trace.intent_summary = summary.get("intent_summary")
+                rec.trace.intent_source = summary.get("intent_source")
+                events.append({"type": "intent", "intent": summary["intent"], "language": summary.get("language"),
+                               "summary": summary.get("intent_summary"), "source": summary.get("intent_source")})
+            if name in ("validate", "escalate") and isinstance(summary, dict):
+                rec.trace.validation = summary.get("validation")
+            if name == "tools":
+                events.extend(self._blocked_tool_calls(data.get("output"), rec))
+            return events
 
         if kind == "on_chat_model_start":
             messages = data.get("input", {}).get("messages", [[]])
             count = len(messages[0]) if messages and isinstance(messages[0], list) else None
-            rec.start_step(run_id, "model_call", self.model_name, {"messages_in_context": count})
-            return [{"type": "model_start", "step_id": run_id, "iteration": rec.trace.iterations}]
+            rec.start_step(run_id, "model_call", self.model_name, {"messages_in_context": count}, node=node)
+            return [{"type": "model_start", "step_id": run_id, "node": node, "iteration": rec.trace.iterations}]
 
         if kind == "on_chat_model_stream":
+            if node not in ANSWER_NODES:  # classifier output is internal
+                return []
             text = _text(getattr(data.get("chunk"), "content", ""))
             return [{"type": "token", "step_id": run_id, "text": text}] if text else []
 
@@ -105,18 +157,22 @@ class AgentRunner:
             tokens = _tokens(msg)
             rec.end_step(run_id, output={"content": _text(getattr(msg, "content", "")), "tool_calls": tool_calls},
                          tokens=tokens)
-            return [{"type": "model_end", "step_id": run_id, "tool_calls": tool_calls,
+            return [{"type": "model_end", "step_id": run_id, "node": node, "tool_calls": tool_calls,
                      "tokens": tokens.model_dump() if tokens else None}]
 
         if kind == "on_tool_start":
             args = {k: v for k, v in (data.get("input") or {}).items() if k != "runtime"}
-            rec.start_step(run_id, "tool_call", name, args)
+            rec.start_step(run_id, "tool_call", name, args, node=node)
             return [{"type": "tool_start", "step_id": run_id, "name": name, "input": args}]
 
         if kind == "on_tool_end":
             output = _maybe_json(data.get("output"))
             failed = isinstance(output, str) and output.startswith("Error:")
             rec.end_step(run_id, output=output, error=output if failed else None)
+            if name == KNOWLEDGE_TOOL and isinstance(output, dict):
+                for r in output.get("results", []):
+                    if not any(s.source == r["source"] and s.section == r["section"] for s in rec.trace.sources):
+                        rec.trace.sources.append(Source(source=r["source"], section=r["section"], score=r["score"]))
             return [{"type": "tool_end", "step_id": run_id, "name": name, "output": output,
                      "status": "error" if failed else "ok"}]
 
@@ -127,8 +183,23 @@ class AgentRunner:
 
         return []
 
+    @staticmethod
+    def _blocked_tool_calls(output: Any, rec: TraceRecorder) -> list[dict]:
+        """Tool calls rejected by the workflow's guard never start, so they emit no tool events.
+        Surface them explicitly – a blocked call is exactly what the AI Lab should show."""
+        events = []
+        for msg in (output or {}).get("messages", []) if isinstance(output, dict) else []:
+            content = str(getattr(msg, "content", ""))
+            if getattr(msg, "status", None) == "error" and content.startswith(BLOCKED_PREFIXES):
+                step_id = f"blocked-{msg.tool_call_id}"
+                rec.start_step(step_id, "tool_call", msg.name or "unknown", None, node="tools")
+                rec.end_step(step_id, output=content, error=content)
+                events.append({"type": "tool_end", "step_id": step_id, "name": msg.name, "output": content,
+                               "status": "error", "blocked": True})
+        return events
+
     async def _final_answer(self, config: dict) -> str:
-        state = await self.agent.aget_state(config)
+        state = await self.workflow.aget_state(config)
         for msg in reversed(state.values.get("messages", [])):
             if isinstance(msg, AIMessage) and not msg.tool_calls:
                 return _text(msg.content)

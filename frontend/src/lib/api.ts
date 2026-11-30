@@ -72,7 +72,8 @@ export interface TokenUsage {
 
 export interface TraceStep {
   id: string
-  type: 'model_call' | 'tool_call'
+  type: 'node' | 'model_call' | 'tool_call'
+  node: string | null
   name: string
   status: 'running' | 'ok' | 'error'
   started_at: string
@@ -98,16 +99,76 @@ export interface Trace {
   steps: TraceStep[]
   final_answer: string | null
   error: string | null
+  intent: string | null
+  intent_source: 'rules' | 'llm' | 'fallback' | null
+  language: string | null
+  intent_summary: string | null
+  route: string[]
+  validation: string | null
+  sources: Source[]
+}
+
+export interface Source {
+  source: string
+  section: string
+  score: number
+}
+
+export interface RetrievedChunk extends Source {
+  id: string
+  title: string
+  content: string
+}
+
+export interface RagSearch {
+  query: string
+  results: RetrievedChunk[]
+  below_threshold: RetrievedChunk[]
+  min_score: number
+  embed_ms: number
+  search_ms: number
+}
+
+export interface RagStatus {
+  ready: boolean
+  report: {
+    documents: number
+    chunks: number
+    embedding_model: string
+    dimension: number
+    load_ms: number
+    chunk_ms: number
+    embed_ms: number
+    store_ms: number
+    built_at: string
+  } | null
+  documents: { source: string; title: string; chunks: number; sections: string[] }[]
+  top_k: number
+  min_score: number
+  query_instruction: string
+  error: string | null
 }
 
 export type AgentEvent =
   | { type: 'run_started'; trace_id: string; session_id: string; model: string }
-  | { type: 'model_start'; step_id: string; iteration: number }
+  | { type: 'node_start'; step_id: string; node: string }
+  | { type: 'node_end'; step_id: string; node: string; output: unknown }
+  | { type: 'intent'; intent: string; language: string; summary: string; source: string }
+  | { type: 'model_start'; step_id: string; node: string | null; iteration: number }
   | { type: 'token'; step_id: string; text: string }
   | { type: 'model_end'; step_id: string; tool_calls: { name: string; args: unknown }[]; tokens: TokenUsage | null }
   | { type: 'tool_start'; step_id: string; name: string; input: unknown }
-  | { type: 'tool_end'; step_id: string; name: string; output: unknown; status: 'ok' | 'error' }
-  | { type: 'final'; trace_id: string; answer: string; duration_ms: number; iterations: number; tokens: TokenUsage }
+  | { type: 'tool_end'; step_id: string; name: string; output: unknown; status: 'ok' | 'error'; blocked?: boolean }
+  | {
+      type: 'final'
+      trace_id: string
+      answer: string
+      duration_ms: number
+      iterations: number
+      tokens: TokenUsage
+      intent: string | null
+      sources: Source[]
+    }
   | { type: 'error'; trace_id?: string; message: string }
 
 // ---- HTTP helpers ------------------------------------------------------------
@@ -135,6 +196,12 @@ export const api = {
   traces: (sessionId?: string) =>
     getJson<Trace[]>(`/traces${sessionId ? `?session_id=${encodeURIComponent(sessionId)}` : ''}`),
   trace: (id: string) => getJson<Trace>(`/traces/${encodeURIComponent(id)}`),
+  ragStatus: () => getJson<RagStatus>('/rag/status'),
+  ragSearch: (q: string, k = 5) => getJson<RagSearch>(`/rag/search?q=${encodeURIComponent(q)}&k=${k}`),
+  ragChunks: (source: string) =>
+    getJson<{ id: string; section: string; content: string; chars: number }[]>(
+      `/rag/documents/${encodeURIComponent(source)}/chunks`,
+    ),
   resetSession: async (sessionId: string) => {
     await fetch(`/api/chat/sessions/${encodeURIComponent(sessionId)}`, { method: 'DELETE' })
   },

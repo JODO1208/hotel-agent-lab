@@ -1,61 +1,61 @@
 # Architecture
 
-Current state: **MVP complete** – agent backend + React frontend (guest experience and AI Lab trace view).
+Current state: **Version 2** – LangGraph workflow with intent routing, RAG knowledge base, React frontend
+(guest experience + AI Lab).
 
 ```
 Browser (React, :5180)  ──/api (Vite proxy)──▶  FastAPI (:8010)  ──▶  Ollama (:11434)
-  Rezeption: chat via POST /api/chat (SSE)          agent + tools ──▶ SQLite
-  AI Lab:    GET /api/traces (polling)               traces (memory)
+  Rezeption: POST /api/chat (SSE)                   workflow + tools ──▶ SQLite (hotel data)
+  AI Lab:    /api/traces, /api/rag/*                knowledge base   ──▶ FAISS index (data/vectorstore)
 ```
 
 The browser never holds keys and never calls a model directly. See [SECURITY.md](../SECURITY.md).
 
-## Today: generic tool-calling loop (`create_agent`)
+## Agent workflow (`app/agent/workflow.py`)
 
 ```
-POST /api/chat ──▶ AgentRunner ──▶ create_agent graph (LangGraph)
-  {message,             │            ┌──────────────┐  tool calls  ┌───────────┐
-   session_id,          │            │  model node  │─────────────▶│ tools node│
-   room_number}         │            │ (qwen3:8B)   │◀─────────────│ 10 tools  │
-                        │            └──────┬───────┘   results    └─────┬─────┘
-                        │                   │ no tool calls              │
-                        │                   ▼                            ▼
-                        │                  END                  repository.py ─▶ SQLite
-                        │
-                        ├──▶ SSE events to the client (token, tool_start, tool_end, final, error)
-                        └──▶ TraceStore (steps, timings, tokens)  ──▶ GET /api/traces
+START → safety_check ──(emergency, rules)──────────────────────▶ escalate → END
+             │
+             ▼
+      classify_intent ──(emergency, LLM)───────────────────────▶ escalate
+             │  structured output: intent, language, summary
+             ▼
+           agent ◀──────────── tools ◀──(tool calls)──┐
+             │   only the tools of the intent          │  allow-list + limit enforced
+             └──(answer)──▶ validate ──(ok)──▶ END      │  in a ToolNode wrapper
+                               │
+                               └──(retry once)──▶ agent
 ```
 
-| Piece | File | Role |
+| Node | Kind | Job |
 |---|---|---|
-| Provider | `app/llm/providers.py` | Returns a LangChain `BaseChatModel` (Ollama today) |
-| Prompt | `app/agent/prompts.py` | Role, rules, boundaries – no facts |
-| Context | `app/agent/context.py` | Guest room, date, DB path – set by the app, not the model |
-| Tools | `app/agent/tools.py` | Thin wrappers around `app/hotel/repository.py` |
-| Agent | `app/agent/agent.py` | `create_agent` + middleware (dynamic prompt, limits, tool errors) |
-| Runner | `app/agent/runner.py` | `astream_events` → UI events + trace, timeout, error handling |
-| Memory | `InMemorySaver` | Conversation per `session_id` (thread), lost on restart |
+| `safety_check` | deterministic | Regex rules for emergencies (fire, smoke, injury, gas, flooding …); resets per-run counters |
+| `classify_intent` | LLM, structured output | `IntentResult(intent, language, summary)`; falls back to keyword rules if the LLM fails |
+| `agent` | LLM + tools | System prompt + intent guide + only that intent's tools; answers in the detected language |
+| `tools` | `ToolNode` | Runs tool calls; a wrapper blocks tools outside the intent and enforces the per-run limit |
+| `validate` | deterministic | Empty answer → retry. Action intents without a created request → retry, then the workflow creates the ticket itself. Fact intents without any tool result (and not a question) → retry |
+| `escalate` | deterministic | Urgent front-desk ticket + fixed bilingual safety message |
 
-### Safety boundaries
-- **Room from context:** booking and service tools read the room from `GuestContext`; the model cannot query other rooms.
-- **Limits:** max model calls and tool calls per run (middleware), overall timeout (runner).
-- **Tool errors:** expected errors (invalid input, not found) go back to the model as error messages; unexpected errors end the run and are traced.
-- **No real side effects:** service requests are rows in the demo database. Booking changes and orders are not exposed as tools yet.
-- **No hidden reasoning:** qwen3's thinking mode is off; traces show only tool calls, outputs and answers.
+Intents, tool sets and guides live in `app/agent/intents.py`. `AGENT_MODE=simple` switches back to the
+MVP `create_agent` loop for comparison.
 
-## Next: controlled LangGraph workflow (Version 2)
+## RAG pipeline (`app/rag/`)
 
 ```
-User message
-  → Intent recognition (structured output)
-  → Context analysis (short-term memory, guest/booking context)
-  → Router: knowledge (RAG) | database tool | action tool | escalation
-  → Tool call (validated input)
-  → Result validation
-  → Need another step? → loop back to router
-  → Confirmation required? → interrupt, ask guest before executing
-  → Final response (with sources)
+ingest (startup / on change)                     retrieve (per question)
+data/knowledge_base/*.md                          question
+  → load (strip disclaimer, size limit)             → instruction prefix + embed (qwen3-embedding)
+  → split by ## headings, then ≤700 chars           → FAISS inner product (= cosine) top-k
+  → prefix "Title › Section"                        → filter score ≥ 0.45
+  → embed (qwen3-embedding, 1024 dims)              → tool result: text + source + section + score
+  → FAISS IndexFlatIP + chunks.json + manifest      → agent answers from passages, UI shows sources
 ```
 
-Why: MVP 2 showed that an 8B model in a generic loop sometimes skips tools or picks the wrong data
-(see LEARNING_LOG). Explicit routing and validation nodes make that behaviour controllable and observable.
+The manifest stores a fingerprint (document hashes, embedding model, chunk settings); any change triggers a
+rebuild. A test checks that numbers in the documents match the database (`test_knowledge_consistency.py`).
+
+## Tracing
+
+`AgentRunner` consumes `astream_events` and builds both the SSE stream and the trace: workflow nodes, model
+calls (per node), tool calls (incl. blocked ones), intent, route, validation result, retrieved sources,
+tokens and timings. Only tokens from the `agent` node are streamed to the guest.

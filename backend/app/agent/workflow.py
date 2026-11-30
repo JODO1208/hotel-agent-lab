@@ -1,0 +1,305 @@
+"""The hotel agent as an explicit LangGraph workflow (Version 2).
+
+    START → safety_check ──(emergency)──────────────────────────▶ escalate → END
+                 │
+                 ▼
+          classify_intent ──(emergency)─────────────────────────▶ escalate
+                 │
+                 ▼
+               agent ◀──────────── tools ◀──(tool calls)──┐
+                 │                                        │
+                 └──(answer)──▶ validate ──(ok)──▶ END     │
+                                   │                      │
+                                   └──(retry once)──▶ agent
+
+Learning note – LangGraph concepts used here
+- **State**: a typed dict shared by all nodes (messages, intent, counters …).
+  Each node returns only the fields it changes; LangGraph merges them.
+- **Node**: a function `state -> partial state`. Deterministic nodes (safety_check,
+  validate, escalate) and LLM nodes (classify_intent, agent) are mixed freely.
+- **Conditional edge**: a function that looks at the state and names the next node.
+  That is the router – plain Python you can test and trace.
+- **Checkpointer**: saves the state per `thread_id` → conversation memory.
+"""
+
+import logging
+from datetime import datetime
+from typing import Any
+
+from langchain_core.language_models import BaseChatModel
+from langchain_core.messages import AIMessage, HumanMessage, RemoveMessage, SystemMessage, ToolMessage
+from langgraph.checkpoint.base import BaseCheckpointSaver
+from langgraph.graph import END, START, MessagesState, StateGraph
+from langgraph.prebuilt import ToolNode
+from langgraph.prebuilt.tool_node import ToolCallRequest
+from langgraph.runtime import Runtime
+
+from app.agent.context import GuestContext
+from app.agent.intents import (
+    GROUNDED_INTENTS,
+    INTENT_GUIDES,
+    TOOLSETS,
+    IntentResult,
+    classifier_prompt,
+    classify_by_rules,
+    detect_emergency,
+)
+from app.agent.prompts import render_system_prompt
+from app.agent.tools import HOTEL_TOOLS, ToolInputError, tool_error_message
+from app.config import Settings
+from app.db.connection import connect
+from app.hotel import repository as repo
+from app.hotel.models import ServiceRequestCreate
+
+log = logging.getLogger("hotel_agent_lab.workflow")
+TOOLS_BY_NAME = {t.name: t for t in HOTEL_TOOLS}
+NODE_NAMES = ("safety_check", "classify_intent", "agent", "tools", "validate", "escalate")
+
+
+class HotelState(MessagesState):
+    intent: str | None
+    language: str | None
+    intent_summary: str | None
+    intent_source: str | None  # "rules" | "llm" | "fallback"
+    model_calls: int
+    retried: bool
+    validation_feedback: str | None
+    validation: str | None
+
+
+def _last_human_index(messages) -> int:
+    return max((i for i, m in enumerate(messages) if isinstance(m, HumanMessage)), default=-1)
+
+
+def _tool_messages_this_turn(messages) -> list[ToolMessage]:
+    return [m for m in messages[_last_human_index(messages) + 1:] if isinstance(m, ToolMessage)]
+
+
+# Intents that must end with a service request, and the department that gets it.
+ACTION_DEPARTMENTS = {"housekeeping": "housekeeping", "maintenance": "maintenance", "complaint": "front_desk"}
+
+
+def _create_fallback_ticket(ctx: GuestContext, intent: str, state: "HotelState"):
+    guest_text = str(state["messages"][_last_human_index(state["messages"])].content)[:400]
+    conn = connect(ctx.db_path)
+    try:
+        booking = repo.get_current_booking_for_room(conn, ctx.room_number)
+        return repo.create_service_request(conn, ServiceRequestCreate(
+            room_number=ctx.room_number, department=ACTION_DEPARTMENTS[intent],
+            category="complaint" if intent == "complaint" else "guest_request",
+            description=f"(created by workflow) {guest_text}",
+            priority="high" if intent == "complaint" else "normal",
+            booking_id=booking.id if booking else None,
+        ))
+    finally:
+        conn.close()
+
+
+def _guest_name(ctx: GuestContext) -> str | None:
+    if not ctx.room_number:
+        return None
+    conn = connect(ctx.db_path)
+    try:
+        booking = repo.get_current_booking_for_room(conn, ctx.room_number)
+    finally:
+        conn.close()
+    return f"{booking.guest.first_name} {booking.guest.last_name}" if booking else None
+
+
+def build_workflow(
+    model: BaseChatModel,
+    settings: Settings,
+    checkpointer: BaseCheckpointSaver | None = None,
+    classifier_model: BaseChatModel | None = None,
+):
+    classifier = (classifier_model or model).with_structured_output(IntentResult, method="json_schema") \
+        if hasattr(classifier_model or model, "with_structured_output") else None
+
+    # --- nodes ------------------------------------------------------------------------
+
+    def safety_check(state: HotelState) -> dict:
+        """Deterministic: obvious emergencies skip the LLM entirely."""
+        text = state["messages"][-1].content if state["messages"] else ""
+        reset = {"model_calls": 0, "retried": False, "validation_feedback": None, "validation": None}
+        if detect_emergency(str(text)):
+            r = classify_by_rules(str(text))
+            return {**reset, "intent": "emergency", "language": r.language,
+                    "intent_summary": "Emergency keywords detected", "intent_source": "rules"}
+        return {**reset, "intent": None}
+
+    async def classify_intent(state: HotelState) -> dict:
+        recent = [m for m in state["messages"] if isinstance(m, (HumanMessage, AIMessage)) and m.content][-5:]
+        text = str(state["messages"][-1].content)
+        try:
+            if classifier is None:
+                raise RuntimeError("model has no structured output support")
+            result: IntentResult = await classifier.ainvoke([SystemMessage(classifier_prompt()), *recent])
+            source = "llm"
+        except Exception as exc:  # noqa: BLE001 – classification must never break the run
+            log.warning("Intent classifier failed, using keyword rules: %s", exc)
+            result, source = classify_by_rules(text), "fallback"
+        return {"intent": result.intent, "language": result.language,
+                "intent_summary": result.summary, "intent_source": source}
+
+    async def agent(state: HotelState, runtime: Runtime[GuestContext]) -> dict:
+        ctx, intent = runtime.context, state.get("intent") or "hotel_info"
+        if state.get("model_calls", 0) >= settings.agent_max_model_calls:
+            return {"messages": [AIMessage(content=_handover_text(state.get("language")))]}
+
+        system = render_system_prompt(ctx.today.isoformat(), ctx.today.strftime("%A"), ctx.room_number,
+                                      _guest_name(ctx))
+        language = "German" if state.get("language") == "de" else "English"
+        system += f"\nCurrent task ({intent}): {INTENT_GUIDES.get(intent, '')}\nAnswer in {language}."
+        if state.get("validation_feedback"):
+            system += f"\nImportant correction: {state['validation_feedback']}"
+
+        tools = [TOOLS_BY_NAME[n] for n in TOOLSETS.get(intent, [])]
+        bound = model.bind_tools(tools) if tools else model
+        response = await bound.ainvoke([SystemMessage(system), *state["messages"]])
+        return {"messages": [response], "model_calls": state.get("model_calls", 0) + 1}
+
+    def validate(state: HotelState, runtime: Runtime[GuestContext]) -> dict:
+        """Deterministic quality gate before the answer reaches the guest.
+
+        1. Empty answer → retry.
+        2. Action intents (housekeeping, maintenance, complaint): a request must exist. If the model only
+           *promises* it, retry once; if it still did not act, the workflow creates the ticket itself.
+        3. Fact intents: the answer must be grounded in a tool result (or be a clarifying question).
+        """
+        last = state["messages"][-1]
+        answer = str(last.content).strip()
+        intent = state.get("intent")
+        tool_msgs = _tool_messages_this_turn(state["messages"])
+        is_question = answer.rstrip().endswith("?")
+        created = any(m.name == "create_service_request" and m.status != "error" for m in tool_msgs)
+        problem = None
+        if not answer:
+            problem = "Your answer was empty. Answer the guest."
+        elif intent in ACTION_DEPARTMENTS and runtime.context.room_number and not created and not is_question:
+            problem = ("You did not create the request. Call create_service_request now with the guest's issue, "
+                       "then confirm it briefly. Never promise an action you did not perform.")
+        elif intent in GROUNDED_INTENTS and not tool_msgs and not is_question:
+            problem = ("You answered without using a tool. Hotel facts must come from tools – "
+                       "call the matching tool first, or ask the guest a clarifying question.")
+
+        if problem and not state.get("retried"):
+            return {"messages": [RemoveMessage(id=last.id)], "retried": True,
+                    "validation_feedback": problem, "validation": f"retry: {problem}"}
+        if problem and intent in ACTION_DEPARTMENTS and answer and not created and runtime.context.room_number:
+            ticket = _create_fallback_ticket(runtime.context, intent, state)
+            note = (f"\n\n_Ich habe Ihr Anliegen an das Team weitergeleitet (Anfrage #{ticket.id})._"
+                    if state.get("language") == "de"
+                    else f"\n\n_I have forwarded your request to the team (request #{ticket.id})._")
+            return {"messages": [RemoveMessage(id=last.id), AIMessage(content=answer + note)],
+                    "validation": f"fallback ticket #{ticket.id} created by workflow", "validation_feedback": None}
+        return {"validation": "ok" if not problem else f"accepted after retry: {problem}",
+                "validation_feedback": None}
+
+    def escalate(state: HotelState, runtime: Runtime[GuestContext]) -> dict:
+        """Deterministic emergency path: urgent ticket for the front desk + fixed safety message."""
+        ctx = runtime.context
+        ticket = None
+        if ctx.room_number:
+            conn = connect(ctx.db_path)
+            try:
+                booking = repo.get_current_booking_for_room(conn, ctx.room_number)
+                ticket = repo.create_service_request(conn, ServiceRequestCreate(
+                    room_number=ctx.room_number, department="front_desk", category="emergency",
+                    description=f"EMERGENCY reported by guest: {str(state['messages'][-1].content)[:300]}",
+                    priority="urgent", booking_id=booking.id if booking else None,
+                ))
+            finally:
+                conn.close()
+        return {"messages": [AIMessage(content=_emergency_text(state.get("language"), ticket is not None))],
+                "validation": f"escalated (ticket {ticket.id})" if ticket else "escalated (no room)"}
+
+    # --- tool guard --------------------------------------------------------------------
+
+    async def guard_tool_call(request: ToolCallRequest, execute):
+        """Enforce the intent's tool allow-list and the per-run tool limit in code, not in the prompt."""
+        intent = (request.state or {}).get("intent") or "hotel_info"
+        name = request.tool_call["name"]
+        messages = (request.state or {}).get("messages", [])
+        if name not in TOOLSETS.get(intent, []):
+            return ToolMessage(content=f"Error: tool '{name}' is not available for this request.",
+                               tool_call_id=request.tool_call["id"], name=name, status="error")
+        if len(_tool_messages_this_turn(messages)) >= settings.agent_max_tool_calls:
+            return ToolMessage(content="Error: tool call limit reached. Answer with what you have.",
+                               tool_call_id=request.tool_call["id"], name=name, status="error")
+        return await execute(request)
+
+    def handle_tool_error(exc: Exception) -> str:
+        message = tool_error_message(exc)
+        if message is None:
+            raise exc
+        return message
+
+    tool_node = ToolNode(HOTEL_TOOLS, handle_tool_errors=handle_tool_error, awrap_tool_call=guard_tool_call)
+
+    # --- edges (the router) ------------------------------------------------------------
+
+    def after_safety(state: HotelState) -> str:
+        return "escalate" if state.get("intent") == "emergency" else "classify_intent"
+
+    def after_classify(state: HotelState) -> str:
+        return "escalate" if state.get("intent") == "emergency" else "agent"
+
+    def after_agent(state: HotelState) -> str:
+        last = state["messages"][-1]
+        return "tools" if isinstance(last, AIMessage) and last.tool_calls else "validate"
+
+    def after_validate(state: HotelState) -> str:
+        return "agent" if str(state.get("validation") or "").startswith("retry") else END
+
+    graph = StateGraph(HotelState, context_schema=GuestContext)
+    graph.add_node("safety_check", safety_check)
+    graph.add_node("classify_intent", classify_intent)
+    graph.add_node("agent", agent)
+    graph.add_node("tools", tool_node)
+    graph.add_node("validate", validate)
+    graph.add_node("escalate", escalate)
+    graph.add_edge(START, "safety_check")
+    graph.add_conditional_edges("safety_check", after_safety, ["escalate", "classify_intent"])
+    graph.add_conditional_edges("classify_intent", after_classify, ["escalate", "agent"])
+    graph.add_conditional_edges("agent", after_agent, ["tools", "validate"])
+    graph.add_edge("tools", "agent")
+    graph.add_conditional_edges("validate", after_validate, ["agent", END])
+    graph.add_edge("escalate", END)
+    return graph.compile(checkpointer=checkpointer, name="hotel_workflow")
+
+
+def _handover_text(language: str | None) -> str:
+    if language == "de":
+        return "Das konnte ich leider nicht vollständig klären. Ich habe Ihr Anliegen notiert – die Rezeption hilft Ihnen gern persönlich weiter (Durchwahl 0)."
+    return "I couldn't fully resolve this, sorry. The front desk will gladly help you in person (dial 0)."
+
+
+def _emergency_text(language: str | None, ticket: bool) -> str:
+    if language == "de":
+        msg = ("**Bitte bringen Sie sich in Sicherheit.** Rufen Sie sofort die Rezeption an (**Durchwahl 0**, rund um die Uhr) "
+               "oder den Notruf **112**. Bei Feuer oder Rauch: Zimmer verlassen, Tür schließen, Treppenhaus benutzen – nicht den Aufzug.")
+        return msg + ("\n\nIch habe die Rezeption bereits mit höchster Priorität informiert." if ticket else "")
+    msg = ("**Please get yourself to safety.** Call the front desk immediately (**dial 0**, 24/7) or emergency services "
+           "**112**. In case of fire or smoke: leave the room, close the door, use the stairs – not the lift.")
+    return msg + ("\n\nI have already alerted the front desk with the highest priority." if ticket else "")
+
+
+def recursion_limit(settings: Settings) -> int:
+    # each model call can add agent+tools+validate steps; keep a hard ceiling for the graph
+    return settings.agent_max_model_calls * 3 + 10
+
+
+def describe_graph() -> dict[str, Any]:
+    """Static graph description for the AI Lab (nodes + edges)."""
+    return {
+        "nodes": list(NODE_NAMES),
+        "edges": [
+            ["__start__", "safety_check"], ["safety_check", "classify_intent"], ["safety_check", "escalate"],
+            ["classify_intent", "agent"], ["classify_intent", "escalate"], ["agent", "tools"], ["tools", "agent"],
+            ["agent", "validate"], ["validate", "agent"], ["validate", "__end__"], ["escalate", "__end__"],
+        ],
+        "generated_at": datetime.now().isoformat(timespec="seconds"),
+    }
+
+
+__all__ = ["build_workflow", "HotelState", "NODE_NAMES", "recursion_limit", "describe_graph", "ToolInputError"]

@@ -29,6 +29,7 @@ const strings = {
     backendDown: 'Das Backend ist nicht erreichbar. Läuft der Server auf Port 8010?',
     modelDown: 'Das Sprachmodell ist nicht erreichbar. Läuft Ollama?',
     simulation: 'Simulation · alle Daten sind fiktiv',
+    sources: 'Quellen',
     status: { open: 'Offen', in_progress: 'In Arbeit', done: 'Erledigt', cancelled: 'Storniert' },
     quick: [
       { label: 'Check-out & Late Check-out', prompt: 'Wann ist mein Check-out und kann ich später auschecken?' },
@@ -67,6 +68,7 @@ const strings = {
     backendDown: 'The backend is not reachable. Is the server running on port 8010?',
     modelDown: 'The language model is not reachable. Is Ollama running?',
     simulation: 'Simulation · all data is fictional',
+    sources: 'Sources',
     status: { open: 'Open', in_progress: 'In progress', done: 'Done', cancelled: 'Cancelled' },
     quick: [
       { label: 'Check-out & late check-out', prompt: 'When is my check-out and can I check out later?' },
@@ -87,6 +89,7 @@ export function t(lang: Lang): Strings {
 
 /** Human-friendly labels for tool names, shown to guests instead of function names. */
 const toolLabels: Record<string, { de: string; en: string }> = {
+  search_hotel_knowledge: { de: 'Wissensdatenbank durchsucht', en: 'Searched the knowledge base' },
   get_hotel_information: { de: 'Hotelinformationen geprüft', en: 'Checked hotel information' },
   check_room_availability: { de: 'Verfügbarkeit geprüft', en: 'Checked availability' },
   get_my_booking: { de: 'Buchung abgerufen', en: 'Looked up your booking' },
@@ -97,6 +100,29 @@ const toolLabels: Record<string, { de: string; en: string }> = {
   get_my_service_requests: { de: 'Anfragen abgerufen', en: 'Checked your requests' },
   recommend_local_places: { de: 'Empfehlungen gesucht', en: 'Found recommendations' },
   list_concierge_offers: { de: 'Concierge-Angebote geprüft', en: 'Checked concierge offers' },
+}
+
+const intentLabels: Record<string, { de: string; en: string }> = {
+  hotel_info: { de: 'Hotelinformation', en: 'Hotel information' },
+  my_stay: { de: 'Ihr Aufenthalt', en: 'Your stay' },
+  availability: { de: 'Verfügbarkeit', en: 'Availability' },
+  dining: { de: 'Restaurant', en: 'Dining' },
+  housekeeping: { de: 'Housekeeping', en: 'Housekeeping' },
+  maintenance: { de: 'Technik', en: 'Maintenance' },
+  concierge: { de: 'Concierge', en: 'Concierge' },
+  complaint: { de: 'Anliegen', en: 'Concern' },
+  emergency: { de: 'Notfall', en: 'Emergency' },
+  smalltalk: { de: 'Gespräch', en: 'Conversation' },
+}
+
+export function intentLabel(intent: string, lang: Lang): string {
+  return intentLabels[intent]?.[lang] ?? intent
+}
+
+/** "haustiere.md" -> "Haustiere" */
+export function documentLabel(source: string): string {
+  const base = source.replace(/\.md$/, '').replace(/-/g, ' ')
+  return base.charAt(0).toUpperCase() + base.slice(1)
 }
 
 export function toolLabel(name: string, lang: Lang): string {

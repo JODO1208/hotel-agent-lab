@@ -9,9 +9,14 @@ booking – a simple but important agent security pattern.
 from dataclasses import dataclass
 from datetime import date
 
+from app.rag.knowledge_base import KnowledgeBase
+
 
 @dataclass(frozen=True)
 class GuestContext:
     db_path: str
     today: date
     room_number: str | None = None
+    knowledge: KnowledgeBase | None = None
+    rag_top_k: int = 4
+    rag_min_score: float = 0.45

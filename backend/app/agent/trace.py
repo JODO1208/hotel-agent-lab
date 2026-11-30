@@ -29,7 +29,7 @@ class TokenUsage(BaseModel):
 
 class TraceStep(BaseModel):
     id: str
-    type: Literal["model_call", "tool_call"]
+    type: Literal["node", "model_call", "tool_call"]
     name: str
     status: Literal["running", "ok", "error"] = "running"
     started_at: str = Field(default_factory=_now)
@@ -38,6 +38,13 @@ class TraceStep(BaseModel):
     output: Any = None
     tokens: TokenUsage | None = None
     error: str | None = None
+    node: str | None = None  # workflow node this step ran in
+
+
+class Source(BaseModel):
+    source: str
+    section: str
+    score: float
 
 
 class Trace(BaseModel):
@@ -55,6 +62,14 @@ class Trace(BaseModel):
     steps: list[TraceStep] = Field(default_factory=list)
     final_answer: str | None = None
     error: str | None = None
+    # Workflow (Version 2)
+    intent: str | None = None
+    intent_source: str | None = None
+    language: str | None = None
+    intent_summary: str | None = None
+    route: list[str] = Field(default_factory=list)  # executed nodes in order
+    validation: str | None = None
+    sources: list[Source] = Field(default_factory=list)
 
 
 class TraceRecorder:
@@ -65,8 +80,8 @@ class TraceRecorder:
         self._t0 = time.perf_counter()
         self._step_t0: dict[str, float] = {}
 
-    def start_step(self, step_id: str, type_: str, name: str, input_: Any = None) -> TraceStep:
-        step = TraceStep(id=step_id, type=type_, name=name, input=input_)
+    def start_step(self, step_id: str, type_: str, name: str, input_: Any = None, node: str | None = None) -> TraceStep:
+        step = TraceStep(id=step_id, type=type_, name=name, input=input_, node=node)
         self._step_t0[step_id] = time.perf_counter()
         self.trace.steps.append(step)
         if type_ == "model_call":

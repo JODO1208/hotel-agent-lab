@@ -46,12 +46,15 @@ def hotel_today(settings: Settings) -> date:
 @router.post("/chat")
 async def chat(
     body: ChatRequest,
+    request: Request,
     runner: AgentRunner = Depends(get_runner),
     settings: Settings = Depends(get_settings),
 ):
     session_id = body.session_id or uuid.uuid4().hex
-    context = GuestContext(db_path=str(settings.database_path), today=hotel_today(settings),
-                           room_number=body.room_number)
+    context = GuestContext(
+        db_path=str(settings.database_path), today=hotel_today(settings), room_number=body.room_number,
+        knowledge=request.app.state.knowledge, rag_top_k=settings.rag_top_k, rag_min_score=settings.rag_min_score,
+    )
 
     async def events():
         async for event in runner.stream(body.message, session_id, context):

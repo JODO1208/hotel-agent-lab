@@ -4,22 +4,22 @@ Run:  uvicorn app.main:app --reload --port 8010   (from the backend/ folder)
 Docs: http://localhost:8010/docs
 """
 
+import asyncio
 import logging
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from langchain_core.embeddings import Embeddings
 from langchain_core.language_models import BaseChatModel
 from langgraph.checkpoint.memory import InMemorySaver
 
-from app.agent.agent import build_agent
-from app.agent.runner import AgentRunner
 from app.agent.trace import TraceStore
-from app.api import chat, demo, health, hotel
+from app.api import chat, demo, health, hotel, rag
 from app.config import Settings, get_settings
 from app.db.connection import connect, is_initialized
 from app.db.seed import build_database
-from app.llm.providers import get_chat_model
+from app.services import build_services
 
 log = logging.getLogger("hotel_agent_lab")
 
@@ -46,8 +46,12 @@ def ensure_database(settings: Settings) -> None:
     build_database(path)
 
 
-def create_app(settings: Settings | None = None, chat_model: BaseChatModel | None = None) -> FastAPI:
-    """`chat_model` can be injected (tests use a fake model instead of Ollama)."""
+def create_app(
+    settings: Settings | None = None,
+    chat_model: BaseChatModel | None = None,
+    embeddings: Embeddings | None = None,
+) -> FastAPI:
+    """`chat_model` and `embeddings` can be injected (tests use fakes instead of Ollama)."""
     settings = settings or get_settings()
 
     @asynccontextmanager
@@ -56,14 +60,20 @@ def create_app(settings: Settings | None = None, chat_model: BaseChatModel | Non
         # Short-term memory: conversation state per session (thread_id), kept in RAM.
         app.state.checkpointer = InMemorySaver()
         app.state.traces = TraceStore()
-        agent = build_agent(chat_model or get_chat_model(settings), settings, app.state.checkpointer)
-        app.state.runner = AgentRunner(agent, app.state.traces, settings.llm_model, settings.agent_timeout_seconds)
+        app.state.settings = settings
+        # Building the RAG index calls the embedding model – run it off the event loop.
+        services = await asyncio.to_thread(
+            build_services, settings, app.state.checkpointer, app.state.traces, chat_model, embeddings
+        )
+        app.state.runner = services.runner
+        app.state.knowledge = services.knowledge
+        app.state.knowledge_error = services.knowledge_error
         yield
 
     production = settings.app_env == "production"
     app = FastAPI(
         title=settings.app_name,
-        version="0.2.0",
+        version="0.3.0",
         lifespan=lifespan,
         # Interactive docs reveal the whole API surface – development only.
         docs_url=None if production else "/docs",
@@ -94,6 +104,7 @@ def create_app(settings: Settings | None = None, chat_model: BaseChatModel | Non
         app.include_router(hotel.lab_router, prefix="/api")
         app.include_router(chat.lab_router, prefix="/api")
         app.include_router(demo.lab_router, prefix="/api")
+        app.include_router(rag.lab_router, prefix="/api")
     return app
 
 
