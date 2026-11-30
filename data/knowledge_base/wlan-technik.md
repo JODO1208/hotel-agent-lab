@@ -1,0 +1,25 @@
+# WLAN und Technik
+
+Fiktives Demo-Dokument der Maison Lumen, Altenbrück.
+
+## WLAN
+
+Das WLAN ist im gesamten Haus **kostenlos**. Netzwerk: **„Lumen-Guest“**, kein Passwort nötig – nach dem Verbinden bestätigen Sie einmalig die Nutzungsbedingungen. Die Bandbreite reicht für Videokonferenzen und Streaming. Für Geschäftsreisende gibt es im Business-Corner der Lobby einen Drucker.
+
+## Probleme mit dem WLAN
+
+1. WLAN am Gerät aus- und wieder einschalten.
+2. Das Netzwerk „Lumen-Guest“ vergessen und neu verbinden; die Anmeldeseite öffnet sich dann erneut.
+3. Funktioniert es weiterhin nicht, erstellt die digitale Rezeption einen Auftrag für die Technik.
+
+## Fernseher
+
+Der Smart-TV schaltet sich mit der Fernbedienung ein (rote Taste). Streaming-Apps finden Sie unter „Apps“. Bleibt der Bildschirm schwarz, prüfen Sie, ob die Eingangsquelle auf „HDMI 1“ steht.
+
+## Licht und Strom
+
+Der Strom im Zimmer wird über den Kartenhalter neben der Tür aktiviert – stecken Sie Ihre Zimmerkarte hinein. Steckdosen mit USB-A und USB-C finden Sie am Bett und am Schreibtisch.
+
+## Technischer Service
+
+Unsere Haustechnik ist täglich von 07:00 bis 22:00 Uhr im Haus und nachts in Rufbereitschaft. Dringende Probleme (Wasser, Strom, Heizung, Klimaanlage) bearbeiten wir in der Regel innerhalb von 30 Minuten.

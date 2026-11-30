@@ -1,7 +1,7 @@
 [project]
 name = "hotel-agent-lab-backend"
-version = "0.2.0"
-description = "Backend of Hotel Agent Lab: FastAPI, simulated hotel data and (soon) the LangGraph agent."
+version = "0.3.0"
+description = "Backend of Hotel Agent Lab: FastAPI, simulated hotel data, LangGraph workflow and RAG."
 requires-python = ">=3.11"
 license = "MIT"
 dependencies = [
@@ -12,6 +12,9 @@ dependencies = [
     "httpx>=0.29",
     "langchain>=1.5",
     "langchain-ollama>=1.2",
+    "langchain-text-splitters>=1.2",
+    "faiss-cpu>=1.16",
+    "numpy>=2.0",
 ]
 
 [project.optional-dependencies]

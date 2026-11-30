@@ -8,7 +8,7 @@ from app.config import Settings, get_settings
 from app.db.connection import connect
 from app.db.seed import build_database
 from app.main import create_app
-from tests.fake_model import answer, scripted
+from tests.fake_model import HashingEmbeddings, answer, scripted
 
 # Fixed simulated "today" so tests are deterministic.
 REF = date(2026, 12, 1)
@@ -30,7 +30,10 @@ def conn(db_path):
 
 @pytest.fixture
 def settings(db_path):
-    return Settings(database_path=db_path, hotel_today=REF.isoformat(), _env_file=None)
+    # Own vector store dir per test: tests never touch the real index in data/vectorstore.
+    # The hashing fake has no query instruction and lower absolute scores, hence the lower threshold.
+    return Settings(database_path=db_path, hotel_today=REF.isoformat(), vector_store_dir=db_path.parent / "vs",
+                    embedding_query_instruction="", rag_min_score=0.1, _env_file=None)
 
 
 @pytest.fixture
@@ -39,7 +42,7 @@ def make_client(settings):
     clients = []
 
     def _make(model=None):
-        app = create_app(settings, chat_model=model or scripted(answer("Hello!")))
+        app = create_app(settings, chat_model=model or scripted(answer("Hello!")), embeddings=HashingEmbeddings())
         app.dependency_overrides[get_settings] = lambda: settings
         client = TestClient(app)
         client.__enter__()

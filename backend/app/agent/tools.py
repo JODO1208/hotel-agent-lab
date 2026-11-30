@@ -130,8 +130,14 @@ def get_my_booking(runtime: Runtime) -> str:
             for q in (repo.quote_late_checkout(conn, booking, t).model_dump(mode="json")
                       for t in ("12:00", "13:00", "14:00"))
         ] if booking.status == "checked_in" else []
+        early = {
+            "earliest": repo.get_policy(conn, "early_check_in_earliest").value,
+            "fee_eur": float(repo.get_policy(conn, "early_check_in_fee").value),
+            "condition": "only if the room is already cleaned; not guaranteed",
+        } if booking.status == "confirmed" else None
     data = booking.model_dump(mode="json", exclude={"guest": {"email", "id"}})
     data["late_checkout_options"] = late_options
+    data["early_check_in"] = early or "not applicable – the guest is already checked in"
     data["room_type_name"] = room_type.name_en
     data["amenities"] = room_type.amenities
     data["regular_check_in_time"] = hotel.check_in_from
@@ -270,7 +276,31 @@ def list_concierge_offers(
         return _json(repo.list_concierge_offers(conn, category))
 
 
+@tool(parse_docstring=True)
+def search_hotel_knowledge(query: str, runtime: Runtime) -> str:
+    """Search the hotel's knowledge base (FAQ, house rules, check-in/out rules, breakfast, spa, parking,
+    pets, room amenities, Wi-Fi/technology, area recommendations). Use it for any question about hotel
+    rules, services or how something works. Answer only from the returned passages and mention the source.
+
+    Args:
+        query: The guest's question as a short, self-contained search query (any language).
+    """
+    kb = runtime.context.knowledge
+    if kb is None or not kb.ready:
+        raise ToolInputError("The knowledge base is currently unavailable.")
+    try:
+        result = kb.search(query, k=runtime.context.rag_top_k, min_score=runtime.context.rag_min_score)
+    except Exception as exc:  # embedding model down etc. – let the agent react instead of crashing
+        raise ToolInputError("The knowledge search is temporarily unavailable.") from exc
+    if not result.results:
+        return _json({"results": [], "note": "No relevant passage found. Do not guess – say you don't know."})
+    return _json({"results": [
+        {"source": r.source, "section": r.section, "score": r.score, "text": r.content} for r in result.results
+    ]})
+
+
 HOTEL_TOOLS = [
+    search_hotel_knowledge,
     get_hotel_information,
     check_room_availability,
     get_my_booking,
@@ -285,7 +315,15 @@ HOTEL_TOOLS = [
 
 
 def tool_error_message(exc: Exception, _request=None) -> str | None:
-    """Turn expected tool errors into a message the model can react to (instead of crashing the run)."""
-    if isinstance(exc, (ToolInputError, repo.NotFoundError, ValueError)):
+    """Turn expected tool errors into a message the model can react to (instead of crashing the run).
+
+    Includes invalid arguments from the model (e.g. category="taxi" where only "transport" is allowed):
+    the model gets the validation message and can correct itself in the next step.
+    """
+    from langgraph.prebuilt.tool_node import ToolInvocationError
+
+    if isinstance(exc, ToolInvocationError):
+        return f"Error: {exc}"  # already names the tool, the invalid field and asks the model to fix it
+    if isinstance(exc, (ToolInputError, repo.NotFoundError, ValueError)):  # incl. pydantic ValidationError
         return f"Error: {exc}"
     return None

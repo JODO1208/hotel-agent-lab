@@ -1,7 +1,7 @@
-import { AlertCircle, Check, ChevronRight, Loader2, X } from 'lucide-react'
+import { AlertCircle, BookOpen, Check, ChevronRight, Loader2, ShieldAlert, X } from 'lucide-react'
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
-import { type Lang, t, toolLabel } from '../lib/i18n'
+import { documentLabel, intentLabel, type Lang, t, toolLabel } from '../lib/i18n'
 import type { ChatMessage } from './useChat'
 
 interface Props {
@@ -33,6 +33,16 @@ export function MessageBubble({ message, lang, onOpenTrace }: Props) {
         L
       </div>
       <div className="min-w-0 max-w-[85%] flex-1 sm:max-w-[80%]">
+        {message.intent && (
+          <p
+            className={`mb-1.5 inline-flex items-center gap-1 text-[11px] tracking-wider uppercase ${
+              message.intent === 'emergency' ? 'font-semibold text-alert' : 'text-brass'
+            }`}
+          >
+            {message.intent === 'emergency' && <ShieldAlert className="size-3.5" aria-hidden />}
+            {intentLabel(message.intent, lang)}
+          </p>
+        )}
         {message.steps.length > 0 && (
           <ul className="mb-2 flex flex-wrap gap-1.5" aria-label={s.steps}>
             {message.steps.map((step) => (
@@ -70,6 +80,18 @@ export function MessageBubble({ message, lang, onOpenTrace }: Props) {
           </div>
         )}
 
+        {message.sources && message.sources.length > 0 && (
+          <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs text-muted">
+            <BookOpen className="size-3.5 text-river" aria-hidden />
+            <span>{s.sources}:</span>
+            {dedupe(message.sources).map((src) => (
+              <span key={`${src.source}-${src.section}`} className="rounded-md bg-river-soft px-2 py-0.5 text-river">
+                {documentLabel(src.source)} › {src.section}
+              </span>
+            ))}
+          </div>
+        )}
+
         {message.traceId && message.status !== 'streaming' && (
           <button
             type="button"
@@ -84,4 +106,18 @@ export function MessageBubble({ message, lang, onOpenTrace }: Props) {
       </div>
     </div>
   )
+}
+
+/** Show each document section once, best score first, at most four. */
+function dedupe(sources: NonNullable<ChatMessage['sources']>) {
+  const seen = new Set<string>()
+  return [...sources]
+    .sort((a, b) => b.score - a.score)
+    .filter((s) => {
+      const key = `${s.source}#${s.section}`
+      if (seen.has(key)) return false
+      seen.add(key)
+      return true
+    })
+    .slice(0, 4)
 }

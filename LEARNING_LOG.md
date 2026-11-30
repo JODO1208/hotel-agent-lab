@@ -5,6 +5,55 @@ Neueste Einträge oben.
 
 ---
 
+## 2026-12-01 – Version 2: LangGraph-Workflow und RAG
+
+### RAG – Wissensdatenbank
+- 10 fiktive Hotel-Dokumente (Markdown). Sie enthalten auch Wissen, das nicht in der Datenbank steht: Hausordnung, Fundsachen, Barrierefreiheit, E-Auto-Laden.
+- **FAISS statt Chroma:** Chroma hätte 31 Abhängigkeiten mitgebracht (u. a. Kubernetes-Client, gRPC, ONNX-Runtime, OpenTelemetry), FAISS nur 2. Für ein öffentliches Repo ist eine kleinere Angriffsfläche ein echtes Argument. Der eigene Store (FAISS-Index + JSON mit den Chunks, ca. 100 Zeilen) zeigt außerdem, was ein Vector Store eigentlich ist.
+- **Chunking:** erst nach `##`-Überschriften, dann nach Länge (≤ 700 Zeichen, 100 Überlappung). Jeder Chunk bekommt „Titel › Abschnitt“ vorangestellt (*contextual header*), sonst weiß „25 EUR pro Nacht“ nicht, dass es um Hunde geht. Ergebnis: 52 Chunks.
+- **Asymmetrische Embeddings:** Qwen3-Embedding erwartet bei *Fragen* ein Instruktions-Präfix, bei *Dokumenten* keins. Gemessen:
+
+  | Frage | ohne Präfix | mit Präfix |
+  |---|---|---|
+  | Darf ich meinen Hund mitbringen? | 0,52 | 0,69 |
+  | Wo kann ich mein E-Auto laden? | 0,41 | 0,63 |
+  | Can I smoke on the balcony? (EN → DE-Dokument) | 0,44 | 0,60 |
+  | Was kostet ein Flug nach Paris? (themenfremd) | 0,29 | 0,41 |
+
+  Das Präfix hebt **alle** Scores. Deshalb muss der Schwellwert pro Setup kalibriert werden; 0,35 hätte die Paris-Frage durchgelassen. Gewählt: **0,45**.
+- **Sprachübergreifend:** Englische Fragen finden deutsche Dokumente, weil das Embedding-Modell mehrsprachig ist.
+- **Ein Fakt, zwei Orte:** Gebühren und Uhrzeiten stehen in SQLite (für Tools) und im Fließtext (für RAG). Ein Konsistenztest vergleicht beide, sonst würden die Antworten je nach Quelle widersprüchlich.
+- **Veralteter Index** ist ein klassischer, stiller RAG-Fehler. Ein Manifest mit Dokument-Hashes, Modell und Chunk-Einstellungen erzwingt einen Neubau, sobald sich etwas ändert.
+
+### LangGraph-Workflow statt generischer Schleife
+- **Graph:** `safety_check → classify_intent → agent ⇄ tools → validate`, dazu `escalate` als Notfallzweig.
+- **Intent zuerst:** Strukturierte Ausgabe (`with_structured_output(IntentResult)`) liefert Intent, Sprache und eine Zusammenfassung in einem Satz. Danach bekommt der Agent nur 2–4 passende Tools statt 11.
+- **Erlaubnisliste im Code:** Ein Wrapper am `ToolNode` blockiert Tools, die nicht zum Intent gehören. Blockierte Aufrufe erscheinen ausdrücklich im Trace.
+- **Notfälle ohne LLM:** Regex-Regeln erkennen Feuer, Rauch, Verletzungen usw. in 0 ms. Gegenbeispiele sind getestet: „Kann ich rauchen?“, „fire exit“, „fireplace“ und „Frau Brandt“ lösen nichts aus.
+- **Validierungsknoten** (deterministisch): Wurde eine Faktenfrage ohne Tool beantwortet, geht es einmal zurück zum Agenten. Die verworfene Antwort wird per `RemoveMessage` aus dem Gedächtnis entfernt.
+- **Fallbacks:** Scheitert der Klassifizierer, greifen Schlüsselwort-Regeln.
+
+### Vorher/Nachher mit qwen3:8B (MVP 2 → V2)
+| Frage | MVP 2 | Version 2 |
+|---|---|---|
+| Eine Stunde später auschecken? | kein Tool / erfundene 30 € / falsche Option (14 Uhr) | **12:00 Uhr, 20 €** ✔ |
+| Hund mitbringen? | richtige Daten, widersprüchlich formuliert | korrekt, **mit Quelle** ✔ |
+| Rauch im Flur | normaler LLM-Lauf | **sofortige Eskalation**, dringendes Ticket ✔ |
+| Taxi zum Flughafen | – | ungültiges Argument → **Selbstkorrektur** → Angebot 45 € ✔ |
+| Lärm-Beschwerde | – | Modell *versprach* ein Ticket, legte keins an → **Workflow legt es an** ✔ |
+
+### Bugs, die erst der Live-Test gezeigt hat
+1. **Ungültige Tool-Argumente brachten den Lauf zum Absturz:** `create_agent` fängt `ToolInvocationError` automatisch ab, mein eigener `ToolNode`-Fehler-Handler kannte ihn nicht. Lehre: Wer eine Abstraktion ersetzt, muss auch ihre stillen Garantien ersetzen.
+2. **„Versprochen, aber nicht getan“:** Kleine Modelle formulieren gern „Wir erstellen sofort eine Anfrage“, ohne das Tool aufzurufen. Prompts allein reichten nicht. Erst die **deterministische Garantie im Workflow** löst das zuverlässig.
+3. **Früher Check-in:** Das Modell sagte „nicht möglich“, obwohl die Regel 12:00 Uhr gegen 30 € erlaubt. Gelöst wie beim späten Check-out: Die Buchungsabfrage liefert die Regel gleich mit.
+
+### Offene Beobachtungen → Evaluation (Version 4)
+- **„Is there a pool?“:** „no pool“ ist richtig, aber das Modell dichtet „small indoor swimming area“ dazu (aus „Tauchbecken“). RAG verhindert also keine Ausschmückungen beim Formulieren.
+- **Retrieval-Rauschen:** Bei der Hunde-Frage lag auch „Hausordnung › Rauchen“ knapp über der Schwelle und erschien als Quelle.
+- **Latenz:** 5–14 s pro Antwort lokal, die Intent-Erkennung kostet etwa 2,4 s davon. Ein Kandidat für ein kleineres Klassifizierungsmodell.
+
+---
+
 ## 2026-11-30 – MVP 3: Frontend und Sicherheits-Grundlage
 
 **Was gebaut wurde**

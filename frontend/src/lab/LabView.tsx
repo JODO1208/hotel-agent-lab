@@ -1,6 +1,7 @@
-import { RefreshCw } from 'lucide-react'
+import { Activity, BookOpen, RefreshCw } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { api, type Trace } from '../lib/api'
+import { RagView } from './RagView'
 import { TraceDetail } from './TraceDetail'
 
 const statusDot: Record<Trace['status'], string> = {
@@ -10,7 +11,44 @@ const statusDot: Record<Trace['status'], string> = {
   timeout: 'bg-alert',
 }
 
+type LabTab = 'runs' | 'rag'
+
 export function LabView({ selectedId, onSelect }: { selectedId: string | null; onSelect: (id: string) => void }) {
+  const [tab, setTab] = useState<LabTab>('runs')
+  const tabButton = (id: LabTab, label: string, Icon: typeof Activity) => (
+    <button
+      type="button"
+      onClick={() => setTab(id)}
+      aria-current={tab === id ? 'page' : undefined}
+      className={`inline-flex items-center gap-1.5 border-b-2 px-1 pb-2 text-sm ${
+        tab === id ? 'border-river text-ink' : 'border-transparent text-muted hover:text-ink'
+      }`}
+    >
+      <Icon className="size-4" aria-hidden />
+      {label}
+    </button>
+  )
+
+  return (
+    <div className="mx-auto flex h-full max-w-6xl flex-col px-4 sm:px-6">
+      <nav className="flex gap-5 border-b border-line pt-4" aria-label="AI Lab">
+        {tabButton('runs', 'Agent-Läufe', Activity)}
+        {tabButton('rag', 'Wissen (RAG)', BookOpen)}
+      </nav>
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        {tab === 'runs' ? (
+          <RunsPanel selectedId={selectedId} onSelect={onSelect} />
+        ) : (
+          <div className="py-6">
+            <RagView />
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
+function RunsPanel({ selectedId, onSelect }: { selectedId: string | null; onSelect: (id: string) => void }) {
   const [traces, setTraces] = useState<Trace[]>([])
   const [error, setError] = useState<string | null>(null)
 
@@ -36,10 +74,10 @@ export function LabView({ selectedId, onSelect }: { selectedId: string | null; o
   const selected = traces.find((tr) => tr.id === selectedId) ?? traces[0] ?? null
 
   return (
-    <div className="mx-auto grid h-full max-w-6xl grid-cols-1 gap-6 px-4 py-6 sm:px-6 lg:grid-cols-[300px_minmax(0,1fr)]">
+    <div className="grid h-full grid-cols-1 gap-6 py-6 lg:grid-cols-[300px_minmax(0,1fr)]">
       <section className="flex min-h-0 flex-col" aria-labelledby="runs-heading">
         <div className="mb-3 flex items-center justify-between">
-          <h2 id="runs-heading" className="font-serif text-lg">Agent-Läufe</h2>
+          <h2 id="runs-heading" className="font-serif text-lg">Letzte Läufe</h2>
           <button type="button" onClick={() => void load()} aria-label="Refresh" className="rounded-lg p-1.5 text-muted hover:bg-card">
             <RefreshCw className="size-4" aria-hidden />
           </button>
@@ -65,7 +103,8 @@ export function LabView({ selectedId, onSelect }: { selectedId: string | null; o
                 </span>
                 <span className="mt-0.5 block pl-4 font-mono text-[11px] text-muted">
                   {new Date(tr.started_at).toLocaleTimeString()} · {tr.room_number ? `#${tr.room_number}` : '—'} ·{' '}
-                  {tr.duration_ms != null ? `${(tr.duration_ms / 1000).toFixed(1)} s` : '…'} · {tr.steps.filter((st) => st.type === 'tool_call').length} tools
+                  {tr.duration_ms != null ? `${(tr.duration_ms / 1000).toFixed(1)} s` : '…'} · {tr.intent ?? '—'} ·{' '}
+                  {tr.steps.filter((st) => st.type === 'tool_call').length} tools
                 </span>
               </button>
             </li>

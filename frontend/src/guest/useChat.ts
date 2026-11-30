@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState } from 'react'
-import { type AgentEvent, api, newSessionId, streamChat } from '../lib/api'
+import { type AgentEvent, api, newSessionId, type Source, streamChat } from '../lib/api'
 
 export interface ToolStepView {
   id: string
@@ -15,6 +15,8 @@ export interface ChatMessage {
   steps: ToolStepView[]
   traceId?: string
   durationMs?: number
+  intent?: string
+  sources?: Source[]
 }
 
 /**
@@ -51,7 +53,11 @@ export function useChat(roomNumber: string | null, onSettled?: () => void) {
           case 'run_started':
             updateAgent(agentId, (m) => ({ ...m, traceId: ev.trace_id }))
             break
+          case 'intent':
+            updateAgent(agentId, (m) => ({ ...m, intent: ev.intent }))
+            break
           case 'model_start':
+            if (ev.node && ev.node !== 'agent' && ev.node !== 'model') break
             updateAgent(agentId, (m) => ({ ...m, text: '' }))
             break
           case 'token':
@@ -66,11 +72,21 @@ export function useChat(roomNumber: string | null, onSettled?: () => void) {
           case 'tool_end':
             updateAgent(agentId, (m) => ({
               ...m,
-              steps: m.steps.map((s) => (s.id === ev.step_id ? { ...s, status: ev.status } : s)),
+              // blocked tool calls never started, so they are added here
+              steps: m.steps.some((s) => s.id === ev.step_id)
+                ? m.steps.map((s) => (s.id === ev.step_id ? { ...s, status: ev.status } : s))
+                : [...m.steps, { id: ev.step_id, name: ev.name, status: ev.status }],
             }))
             break
           case 'final':
-            updateAgent(agentId, (m) => ({ ...m, text: ev.answer, status: 'done', durationMs: ev.duration_ms }))
+            updateAgent(agentId, (m) => ({
+              ...m,
+              text: ev.answer,
+              status: 'done',
+              durationMs: ev.duration_ms,
+              intent: ev.intent ?? m.intent,
+              sources: ev.sources,
+            }))
             break
           case 'error':
             updateAgent(agentId, (m) => ({ ...m, text: ev.message, status: 'error' }))

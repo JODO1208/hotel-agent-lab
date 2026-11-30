@@ -1,6 +1,9 @@
-import { Bot, ChevronDown, Info, Wrench } from 'lucide-react'
+import { BookOpen, Bot, ChevronDown, GitBranch, Info, ShieldCheck, Wrench } from 'lucide-react'
 import { useState } from 'react'
 import type { Trace, TraceStep } from '../lib/api'
+import { documentLabel } from '../lib/i18n'
+import { NODE_LABELS } from './nodes'
+import { WorkflowRoute } from './WorkflowRoute'
 
 function Stat({ label, value }: { label: string; value: string }) {
   return (
@@ -29,7 +32,11 @@ function StepRow({ step, trace, index }: { step: TraceStep; trace: Trace; index:
   const offset = ((new Date(step.started_at).getTime() - t0) / total) * 100
   const width = Math.max(((step.duration_ms ?? 0) / total) * 100, 0.8)
   const isModel = step.type === 'model_call'
+  const isNode = step.type === 'node'
+  const isClassifier = isModel && step.node === 'classify_intent'
   const toolCalls = isModel ? ((step.output as { tool_calls?: { name: string }[] } | null)?.tool_calls ?? []) : []
+  const label = isNode ? (NODE_LABELS[step.name] ?? step.name) : isModel ? `${step.name} · ${step.node ?? 'model'}` : step.name
+  const nodeNote = isNode ? describeNodeOutput(step) : null
 
   return (
     <li className="border-b border-line last:border-0">
@@ -41,13 +48,21 @@ function StepRow({ step, trace, index }: { step: TraceStep; trace: Trace; index:
       >
         <span className="text-center font-mono text-[11px] text-muted">{index + 1}</span>
         <span className="flex min-w-0 items-center gap-1.5">
-          {isModel ? <Bot className="size-4 shrink-0 text-brass" aria-hidden /> : <Wrench className="size-4 shrink-0 text-river" aria-hidden />}
-          <span className="truncate font-mono text-[13px]">{step.name}</span>
+          {isNode ? (
+            <GitBranch className="size-4 shrink-0 text-muted" aria-hidden />
+          ) : isModel ? (
+            <Bot className="size-4 shrink-0 text-brass" aria-hidden />
+          ) : (
+            <Wrench className="size-4 shrink-0 text-river" aria-hidden />
+          )}
+          <span className={`truncate text-[13px] ${isNode ? 'font-medium' : 'font-mono'}`}>{label}</span>
         </span>
         {/* Waterfall: where in the run this step happened and how long it took */}
         <span className="relative h-2 rounded-full bg-paper" aria-hidden>
           <span
-            className={`absolute top-0 h-2 rounded-full ${step.status === 'error' ? 'bg-alert' : isModel ? 'bg-brass/70' : 'bg-river'}`}
+            className={`absolute top-0 h-2 rounded-full ${
+              step.status === 'error' ? 'bg-alert' : isNode ? 'bg-ink/15' : isModel ? 'bg-brass/70' : 'bg-river'
+            }`}
             style={{ left: `${Math.min(offset, 99)}%`, width: `${Math.min(width, 100 - Math.min(offset, 99))}%` }}
           />
         </span>
@@ -56,12 +71,16 @@ function StepRow({ step, trace, index }: { step: TraceStep; trace: Trace; index:
           <ChevronDown className={`size-3.5 transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden />
         </span>
       </button>
-      {!open && isModel && toolCalls.length > 0 && (
+      {!open && nodeNote && <p className="-mt-1 pb-2 pl-9 text-xs text-muted">{nodeNote}</p>}
+      {!open && isClassifier && step.status === 'ok' && (
+        <p className="-mt-1 pb-2 pl-9 text-xs text-muted">Strukturierte Ausgabe: Intent-Objekt (kein Freitext)</p>
+      )}
+      {!open && isModel && !isClassifier && toolCalls.length > 0 && (
         <p className="-mt-1 pb-2 pl-9 text-xs text-muted">
           Entscheidung: Tool aufrufen → {toolCalls.map((c) => c.name).join(', ')}
         </p>
       )}
-      {!open && isModel && toolCalls.length === 0 && step.status === 'ok' && (
+      {!open && isModel && !isClassifier && toolCalls.length === 0 && step.status === 'ok' && (
         <p className="-mt-1 pb-2 pl-9 text-xs text-muted">Entscheidung: Antwort formulieren</p>
       )}
       {open && (
@@ -80,6 +99,23 @@ function StepRow({ step, trace, index }: { step: TraceStep; trace: Trace; index:
       )}
     </li>
   )
+}
+
+function describeNodeOutput(step: TraceStep): string | null {
+  const out = (step.output ?? {}) as Record<string, string | number | null>
+  switch (step.name) {
+    case 'safety_check':
+      return out.intent === 'emergency' ? 'Notfall erkannt → Eskalation' : 'Kein Notfall → weiter zur Intent-Erkennung'
+    case 'classify_intent':
+      return out.intent ? `Intent: ${out.intent} (${out.intent_source}) – ${out.intent_summary ?? ''}` : null
+    case 'agent':
+      return out.decision ? `Entscheidung: ${out.decision}` : null
+    case 'validate':
+    case 'escalate':
+      return out.validation ? `Ergebnis: ${out.validation}` : null
+    default:
+      return null
+  }
 }
 
 export function TraceDetail({ trace }: { trace: Trace }) {
@@ -101,6 +137,32 @@ export function TraceDetail({ trace }: { trace: Trace }) {
         <Stat label="Tokens" value={trace.tokens.total_tokens.toLocaleString()} />
       </dl>
 
+      <section className="mb-5">
+        <h3 className="mb-2 text-sm font-medium">Workflow-Route</h3>
+        <WorkflowRoute trace={trace} />
+      </section>
+
+      {trace.intent && (
+        <dl className="mb-5 grid gap-3 rounded-xl border border-line p-4 text-sm sm:grid-cols-2">
+          <div>
+            <dt className="text-[11px] tracking-wide text-muted uppercase">Intent</dt>
+            <dd>
+              <span className="font-mono">{trace.intent}</span>
+              <span className="ml-2 rounded bg-paper px-1.5 py-0.5 text-[11px] text-muted">
+                {trace.intent_source === 'rules' ? 'Regel' : trace.intent_source === 'llm' ? 'LLM' : 'Fallback-Regeln'}
+              </span>
+              {trace.intent_summary && <p className="mt-1 text-muted">{trace.intent_summary}</p>}
+            </dd>
+          </div>
+          <div>
+            <dt className="flex items-center gap-1 text-[11px] tracking-wide text-muted uppercase">
+              <ShieldCheck className="size-3.5" aria-hidden /> Validierung
+            </dt>
+            <dd className="mt-0.5">{trace.validation ?? '—'}</dd>
+          </div>
+        </dl>
+      )}
+
       <h3 className="mb-1 text-sm font-medium">Ablauf <span className="font-normal text-muted">· {trace.model}</span></h3>
       <ol>
         {trace.steps.map((step, i) => (
@@ -109,6 +171,24 @@ export function TraceDetail({ trace }: { trace: Trace }) {
       </ol>
 
       {trace.error && <p className="mt-4 rounded-lg bg-alert-soft p-3 font-mono text-xs text-alert">{trace.error}</p>}
+
+      {trace.sources.length > 0 && (
+        <div className="mt-5">
+          <h3 className="mb-1 flex items-center gap-1.5 text-sm font-medium">
+            <BookOpen className="size-4 text-river" aria-hidden /> Abgerufene Quellen (RAG)
+          </h3>
+          <ul className="space-y-1 text-sm">
+            {trace.sources.map((src) => (
+              <li key={`${src.source}-${src.section}`} className="flex items-center gap-3">
+                <span className="w-12 font-mono text-xs tabular-nums text-muted">{src.score.toFixed(2)}</span>
+                <span>
+                  {documentLabel(src.source)} › {src.section}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
 
       {trace.final_answer && (
         <div className="mt-5">
@@ -133,6 +213,20 @@ export function TraceDetail({ trace }: { trace: Trace }) {
           <p>
             <strong className="text-ink">Schleife:</strong> Danach entscheidet das Modell erneut – weiteres Tool oder Antwort. Die Anzahl der
             Modellaufrufe ist begrenzt (max. Iterationen), damit der Agent nicht endlos läuft.
+          </p>
+          <p>
+            <strong className="text-ink">Workflow (LangGraph):</strong> Statt einer einzigen Agent-Schleife durchläuft jede Anfrage
+            einen Graphen aus <em>Knoten</em>. Ein gemeinsamer <em>State</em> (Nachrichten, Intent, Zähler) wird von Knoten zu Knoten
+            weitergereicht. <em>Bedingte Kanten</em> entscheiden per Python-Code, welcher Knoten als Nächstes läuft – das ist der Router.
+            Gestrichelte Knoten oben wurden übersprungen.
+          </p>
+          <p>
+            <strong className="text-ink">Warum Intent zuerst?</strong> Der Agent bekommt danach nur die 2–4 Tools, die zum Anliegen
+            passen. Ein kleines Modell wählt so zuverlässiger – und die Erlaubnisliste wird im Code erzwungen, nicht nur im Prompt.
+          </p>
+          <p>
+            <strong className="text-ink">Validierung:</strong> Ein deterministischer Knoten prüft die Antwort: Stammen Fakten aus einem
+            Tool? Wurde eine zugesagte Anfrage wirklich angelegt? Wenn nicht, geht es einmal zurück zum Agenten.
           </p>
           <p>
             <strong className="text-ink">Tokens:</strong> Der Input wächst mit jedem Schritt, weil Verlauf und Tool-Ergebnisse erneut gesendet

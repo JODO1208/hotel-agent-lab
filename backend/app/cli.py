@@ -14,13 +14,11 @@ from datetime import date
 
 from langgraph.checkpoint.memory import InMemorySaver
 
-from app.agent.agent import build_agent
 from app.agent.context import GuestContext
-from app.agent.runner import AgentRunner
 from app.agent.trace import TraceStore
 from app.config import get_settings
-from app.llm.providers import get_chat_model
 from app.main import ensure_database
+from app.services import build_services
 
 GREY, BOLD, RESET = "\033[90m", "\033[1m", "\033[0m"
 
@@ -30,10 +28,14 @@ async def main(room: str | None) -> None:
     ensure_database(settings)
     checkpointer = InMemorySaver()
     traces = TraceStore()
-    runner = AgentRunner(build_agent(get_chat_model(settings), settings, checkpointer), traces,
-                         settings.llm_model, settings.agent_timeout_seconds)
+    services = build_services(settings, checkpointer, traces)
+    runner = services.runner
+    if services.knowledge_error:
+        print(f"{GREY}{services.knowledge_error}{RESET}")
     today = date.fromisoformat(settings.hotel_today) if settings.hotel_today else date.today()
-    context = GuestContext(db_path=str(settings.database_path), today=today, room_number=room)
+    context = GuestContext(db_path=str(settings.database_path), today=today, room_number=room,
+                           knowledge=services.knowledge, rag_top_k=settings.rag_top_k,
+                           rag_min_score=settings.rag_min_score)
     session = uuid.uuid4().hex
     print(f"{BOLD}Maison Lumen – digital front desk{RESET}  (model {settings.llm_model}, room {room or '–'})")
     print(f"{GREY}/reset · /trace · /quit{RESET}\n")
@@ -55,7 +57,9 @@ async def main(room: str | None) -> None:
             last = traces.list(session, 1)
             if last:
                 t = last[0]
-                print(f"{GREY}{t.status} · {t.duration_ms} ms · {t.iterations} model calls · {t.tokens.total_tokens} tokens")
+                print(f"{GREY}{t.status} · intent {t.intent} ({t.intent_source}) · {t.duration_ms} ms · "
+                      f"{t.iterations} model calls · {t.tokens.total_tokens} tokens")
+                print(f"  route: {' → '.join(t.route)} · validation: {t.validation}")
                 for s in t.steps:
                     print(f"  {s.type:<10} {s.name:<26} {s.duration_ms} ms {s.error or ''}")
                 print(RESET)
@@ -69,6 +73,10 @@ async def main(room: str | None) -> None:
                 print(f"\n{GREY}  → {ev['name']}({json.dumps(ev['input'], ensure_ascii=False)}){RESET}", flush=True)
             elif ev["type"] == "tool_end":
                 print(f"{GREY}  ← {ev['status']}{RESET}\n      ", end="", flush=True)
+            elif ev["type"] == "intent":
+                print(f"{GREY}[{ev['intent']} · {ev['source']}]{RESET} ", end="", flush=True)
+            elif ev["type"] == "final" and ev.get("sources"):
+                print(f"\n{GREY}  Quellen: {', '.join(s['source'] + ' › ' + s['section'] for s in ev['sources'])}{RESET}", end="")
             elif ev["type"] == "error":
                 print(f"\n[error] {ev['message']}", end="")
         print("\n")

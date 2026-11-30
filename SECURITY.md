@@ -28,6 +28,8 @@ Please do **not** open a public issue. Use GitHub's
 | SQL | Parameterised queries only |
 | Agent boundaries | Guest room bound via server-side context (the model cannot read other rooms); model/tool call limits; run timeout; tool errors handled; no hidden reasoning exposed |
 | Side effects | Simulated only; state-changing actions are limited to demo service requests |
+| Agent workflow | Emergencies detected by deterministic rules (no LLM); tool allow-list per intent enforced in code; validator blocks ungrounded answers and promised-but-missing actions |
+| RAG | Knowledge documents are repository files (trusted); size limit per document; document paths validated; index stored locally and git-ignored. Uploads (planned) will need type/size checks and a review step, because uploaded text can carry prompt-injection content |
 | Error handling | Generic error messages to clients; details only in local logs/traces |
 | Production mode | `APP_ENV=production` disables `/docs`, `/openapi.json` and all lab endpoints (traces, booking lists) |
 | Dependencies | Dependabot for pip, npm and GitHub Actions; least-privilege CI permissions |
@@ -39,5 +41,5 @@ Please do **not** open a public issue. Use GitHub's
   admin area are required.
 - **No rate limiting** yet – LLM calls are expensive; add a limiter (or a reverse proxy limit) before exposing the API.
 - **Prompt injection** can still influence the model's wording; it cannot bypass server-side checks
-  (room binding, validation, limits). Confirmation steps for bookings/orders follow with the LangGraph workflow.
+  (room binding, tool allow-lists, validation, limits). Guest confirmation before bookings/orders (human-in-the-loop interrupts) follows in a later phase.
 - Short-term memory and traces live in process memory and are lost on restart.
