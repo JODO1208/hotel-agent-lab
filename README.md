@@ -40,6 +40,11 @@ The stack will be verified against current stable versions before implementation
 hotel-agent-lab/
 ├── backend/            # FastAPI app, LangGraph agent, tools, RAG, tests
 │   ├── app/
+│   │   ├── api/        # REST endpoints (health, hotel data)
+│   │   ├── db/         # schema.sql, connection, demo seed
+│   │   ├── hotel/      # Pydantic models + repository (business logic)
+│   │   ├── config.py   # settings from .env
+│   │   └── main.py     # FastAPI app
 │   └── tests/
 ├── frontend/           # React + Vite: Guest Experience & AI Lab
 ├── data/
@@ -53,8 +58,9 @@ hotel-agent-lab/
 
 - [x] **Phase 0 – Repository setup**: public repo, structure, README, license, `.gitignore`
 - [ ] **MVP**
-  - [ ] FastAPI backend skeleton with health check & config via `.env`
-  - [ ] SQLite hotel simulation (rooms, guests, bookings, menu, services) with demo seed data
+  - [x] FastAPI backend skeleton with health check & config via `.env`
+  - [x] SQLite hotel simulation (rooms, guests, bookings, menu, services) with demo seed data
+  - [x] Read-only hotel API + tests (22 passing)
   - [ ] Ollama LLM integration behind a provider interface
   - [ ] Simple agent with a few working tools (booking lookup, menu search, housekeeping request)
   - [ ] React guest chat with streaming and tool-call display
@@ -74,7 +80,37 @@ hotel-agent-lab/
 
 ## Getting started
 
-Setup instructions will follow with the MVP.
+Requirements: Python ≥ 3.11 (3.12 recommended), [Ollama](https://ollama.com) with a tool-calling model.
+
+```bash
+# 1. Models (defaults, change via .env)
+ollama pull qwen3:8B
+ollama pull qwen3-embedding:0.6b
+
+# 2. Backend
+cd backend
+python3.12 -m venv .venv
+.venv/bin/pip install -e ".[dev]"
+.venv/bin/python -m app.db.seed          # optional: the app also creates the DB on first start
+.venv/bin/uvicorn app.main:app --reload --port 8010
+```
+
+Open http://localhost:8010/docs for the interactive API, or check `GET /api/health`:
+
+```json
+{"status":"ok","database":true,"ollama_reachable":true,
+ "llm":{"provider":"ollama","name":"qwen3:8B","installed":true}, ...}
+```
+
+Run the tests with `.venv/bin/pytest`.
+
+### The simulated hotel
+
+**Maison Lumen**, a fictional boutique hotel on the river Lene in the fictional city of Altenbrück:
+38 rooms in 5 room types, 20 guests, 20 bookings, 28 menu items with allergens, daily specials,
+6 facilities, concierge offers and local places. Booking dates are generated **relative to today**,
+so there are always guests in-house, arriving and departing. Re-run the seed to reset all data.
+Schema: [`backend/app/db/schema.sql`](backend/app/db/schema.sql).
 
 ## License
 
