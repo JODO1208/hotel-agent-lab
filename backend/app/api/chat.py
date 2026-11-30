@@ -9,8 +9,9 @@ events for the trace view.
 import json
 import uuid
 from datetime import date
+from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Path, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
@@ -20,12 +21,14 @@ from app.agent.trace import Trace, TraceStore
 from app.config import Settings, get_settings
 
 router = APIRouter(tags=["agent"])
+# Lab-only: traces contain full tool inputs/outputs. Not mounted in production.
+lab_router = APIRouter(tags=["lab"])
 
 
 class ChatRequest(BaseModel):
     message: str = Field(min_length=1, max_length=2000)
-    session_id: str | None = Field(default=None, max_length=64)
-    room_number: str | None = Field(default=None, max_length=10, description="Simulated logged-in guest room")
+    session_id: str | None = Field(default=None, pattern=r"^[A-Za-z0-9_-]{1,64}$")
+    room_number: str | None = Field(default=None, pattern=r"^[0-9]{3}$", description="Simulated logged-in guest room")
 
 
 def get_runner(request: Request) -> AgentRunner:
@@ -59,17 +62,19 @@ async def chat(
 
 
 @router.delete("/chat/sessions/{session_id}", status_code=204)
-async def reset_session(session_id: str, request: Request):
+async def reset_session(
+    request: Request, session_id: Annotated[str, Path(pattern=r"^[A-Za-z0-9_-]{1,64}$")]
+):
     """Forget the conversation (short-term memory) of a session."""
     await request.app.state.checkpointer.adelete_thread(session_id)
 
 
-@router.get("/traces", response_model=list[Trace])
+@lab_router.get("/traces", response_model=list[Trace])
 def list_traces(session_id: str | None = None, limit: int = 50, store: TraceStore = Depends(get_trace_store)):
     return store.list(session_id, min(limit, 200))
 
 
-@router.get("/traces/{trace_id}", response_model=Trace)
+@lab_router.get("/traces/{trace_id}", response_model=Trace)
 def get_trace(trace_id: str, store: TraceStore = Depends(get_trace_store)):
     trace = store.get(trace_id)
     if trace is None:

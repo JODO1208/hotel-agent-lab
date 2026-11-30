@@ -1,0 +1,81 @@
+import { RefreshCw } from 'lucide-react'
+import { useCallback, useEffect, useState } from 'react'
+import { api, type Trace } from '../lib/api'
+import { TraceDetail } from './TraceDetail'
+
+const statusDot: Record<Trace['status'], string> = {
+  running: 'bg-brass animate-pulse',
+  ok: 'bg-river',
+  error: 'bg-alert',
+  timeout: 'bg-alert',
+}
+
+export function LabView({ selectedId, onSelect }: { selectedId: string | null; onSelect: (id: string) => void }) {
+  const [traces, setTraces] = useState<Trace[]>([])
+  const [error, setError] = useState<string | null>(null)
+
+  const load = useCallback(async () => {
+    try {
+      setTraces(await api.traces())
+      setError(null)
+    } catch {
+      setError('Traces could not be loaded (lab endpoints are only available in development).')
+    }
+  }, [])
+
+  // Poll the backend (an external system) every 3 s; the first poll fires immediately.
+  useEffect(() => {
+    const id = window.setTimeout(function poll() {
+      void load()
+      timer = window.setTimeout(poll, 3000)
+    }, 0)
+    let timer = id
+    return () => window.clearTimeout(timer)
+  }, [load])
+
+  const selected = traces.find((tr) => tr.id === selectedId) ?? traces[0] ?? null
+
+  return (
+    <div className="mx-auto grid h-full max-w-6xl grid-cols-1 gap-6 px-4 py-6 sm:px-6 lg:grid-cols-[300px_minmax(0,1fr)]">
+      <section className="flex min-h-0 flex-col" aria-labelledby="runs-heading">
+        <div className="mb-3 flex items-center justify-between">
+          <h2 id="runs-heading" className="font-serif text-lg">Agent-Läufe</h2>
+          <button type="button" onClick={() => void load()} aria-label="Refresh" className="rounded-lg p-1.5 text-muted hover:bg-card">
+            <RefreshCw className="size-4" aria-hidden />
+          </button>
+        </div>
+        {error && <p className="rounded-lg bg-alert-soft p-3 text-sm text-alert">{error}</p>}
+        {!error && traces.length === 0 && (
+          <p className="text-sm text-muted">Noch keine Läufe. Stelle der Rezeption eine Frage – jeder Lauf erscheint hier.</p>
+        )}
+        <ul className="min-h-0 max-h-[40vh] space-y-1.5 overflow-y-auto lg:max-h-none">
+          {traces.map((tr) => (
+            <li key={tr.id}>
+              <button
+                type="button"
+                onClick={() => onSelect(tr.id)}
+                aria-current={selected?.id === tr.id ? 'true' : undefined}
+                className={`w-full rounded-xl border px-3 py-2.5 text-left transition-colors ${
+                  selected?.id === tr.id ? 'border-river bg-card' : 'border-transparent hover:bg-card'
+                }`}
+              >
+                <span className="flex items-center gap-2">
+                  <span className={`size-2 shrink-0 rounded-full ${statusDot[tr.status]}`} aria-label={tr.status} />
+                  <span className="truncate text-sm">{tr.user_input}</span>
+                </span>
+                <span className="mt-0.5 block pl-4 font-mono text-[11px] text-muted">
+                  {new Date(tr.started_at).toLocaleTimeString()} · {tr.room_number ? `#${tr.room_number}` : '—'} ·{' '}
+                  {tr.duration_ms != null ? `${(tr.duration_ms / 1000).toFixed(1)} s` : '…'} · {tr.steps.filter((st) => st.type === 'tool_call').length} tools
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <section className="min-h-0 overflow-y-auto" aria-label="Trace">
+        {selected ? <TraceDetail trace={selected} /> : null}
+      </section>
+    </div>
+  )
+}

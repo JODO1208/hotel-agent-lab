@@ -6,7 +6,9 @@ fails fast with a clear error instead of surfacing deep inside the agent later.
 
 from functools import lru_cache
 from pathlib import Path
+from typing import Literal
 
+from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
@@ -21,6 +23,11 @@ class Settings(BaseSettings):
     )
 
     app_name: str = "Hotel Agent Lab"
+    # production: no interactive API docs, no lab endpoints unless explicitly enabled
+    app_env: Literal["development", "production"] = "development"
+    # Lab endpoints expose traces and all (fictional) guest data. They have no authentication yet,
+    # so they are only meant for local use.
+    lab_api_enabled: bool | None = None
     database_path: Path = REPO_ROOT / "data" / "runtime" / "hotel.db"
 
     # Models (used from the agent step onwards; reported by /api/health already now)
@@ -41,7 +48,15 @@ class Settings(BaseSettings):
     # Simulated "today" for the hotel (empty = real date). Handy for demos and tests.
     hotel_today: str | None = None
 
-    cors_origins: list[str] = ["http://localhost:5173"]
+    # Optional cloud provider keys – server-side only. SecretStr keeps them out of logs and reprs.
+    openai_api_key: SecretStr | None = None
+    anthropic_api_key: SecretStr | None = None
+
+    cors_origins: list[str] = ["http://localhost:5173", "http://127.0.0.1:5173"]
+
+    @property
+    def lab_enabled(self) -> bool:
+        return self.lab_api_enabled if self.lab_api_enabled is not None else self.app_env == "development"
 
 
 @lru_cache

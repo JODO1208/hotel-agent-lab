@@ -1,0 +1,145 @@
+import { Bot, ChevronDown, Info, Wrench } from 'lucide-react'
+import { useState } from 'react'
+import type { Trace, TraceStep } from '../lib/api'
+
+function Stat({ label, value }: { label: string; value: string }) {
+  return (
+    <div>
+      <dt className="text-[11px] tracking-wide text-muted uppercase">{label}</dt>
+      <dd className="font-mono text-sm tabular-nums">{value}</dd>
+    </div>
+  )
+}
+
+function Json({ value }: { value: unknown }) {
+  return (
+    <pre className="max-h-72 overflow-auto rounded-lg bg-paper p-3 font-mono text-[12px] leading-relaxed whitespace-pre-wrap break-words">
+      {typeof value === 'string' ? value : JSON.stringify(value, null, 2)}
+    </pre>
+  )
+}
+
+function StepRow({ step, trace, index }: { step: TraceStep; trace: Trace; index: number }) {
+  const [open, setOpen] = useState(false)
+  const t0 = new Date(trace.started_at).getTime()
+  // While a run is still going, scale to the end of the latest known step.
+  const total =
+    trace.duration_ms ??
+    Math.max(1, ...trace.steps.map((s) => new Date(s.started_at).getTime() - t0 + (s.duration_ms ?? 0)))
+  const offset = ((new Date(step.started_at).getTime() - t0) / total) * 100
+  const width = Math.max(((step.duration_ms ?? 0) / total) * 100, 0.8)
+  const isModel = step.type === 'model_call'
+  const toolCalls = isModel ? ((step.output as { tool_calls?: { name: string }[] } | null)?.tool_calls ?? []) : []
+
+  return (
+    <li className="border-b border-line last:border-0">
+      <button
+        type="button"
+        onClick={() => setOpen(!open)}
+        aria-expanded={open}
+        className="grid w-full grid-cols-[1.5rem_minmax(0,11rem)_minmax(0,1fr)_4.5rem] items-center gap-3 py-2.5 text-left text-sm hover:bg-paper/60"
+      >
+        <span className="text-center font-mono text-[11px] text-muted">{index + 1}</span>
+        <span className="flex min-w-0 items-center gap-1.5">
+          {isModel ? <Bot className="size-4 shrink-0 text-brass" aria-hidden /> : <Wrench className="size-4 shrink-0 text-river" aria-hidden />}
+          <span className="truncate font-mono text-[13px]">{step.name}</span>
+        </span>
+        {/* Waterfall: where in the run this step happened and how long it took */}
+        <span className="relative h-2 rounded-full bg-paper" aria-hidden>
+          <span
+            className={`absolute top-0 h-2 rounded-full ${step.status === 'error' ? 'bg-alert' : isModel ? 'bg-brass/70' : 'bg-river'}`}
+            style={{ left: `${Math.min(offset, 99)}%`, width: `${Math.min(width, 100 - Math.min(offset, 99))}%` }}
+          />
+        </span>
+        <span className="flex items-center justify-end gap-1 font-mono text-[12px] text-muted tabular-nums">
+          {step.duration_ms != null ? `${step.duration_ms < 1000 ? step.duration_ms.toFixed(0) + ' ms' : (step.duration_ms / 1000).toFixed(1) + ' s'}` : '…'}
+          <ChevronDown className={`size-3.5 transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden />
+        </span>
+      </button>
+      {!open && isModel && toolCalls.length > 0 && (
+        <p className="-mt-1 pb-2 pl-9 text-xs text-muted">
+          Entscheidung: Tool aufrufen → {toolCalls.map((c) => c.name).join(', ')}
+        </p>
+      )}
+      {!open && isModel && toolCalls.length === 0 && step.status === 'ok' && (
+        <p className="-mt-1 pb-2 pl-9 text-xs text-muted">Entscheidung: Antwort formulieren</p>
+      )}
+      {open && (
+        <div className="grid gap-3 pb-4 pl-9 md:grid-cols-2">
+          <div>
+            <p className="mb-1 text-xs font-medium text-muted">Input</p>
+            <Json value={step.input} />
+          </div>
+          <div>
+            <p className="mb-1 text-xs font-medium text-muted">
+              Output{step.tokens ? ` · ${step.tokens.input_tokens} in / ${step.tokens.output_tokens} out tokens` : ''}
+            </p>
+            <Json value={step.error ?? step.output} />
+          </div>
+        </div>
+      )}
+    </li>
+  )
+}
+
+export function TraceDetail({ trace }: { trace: Trace }) {
+  const tools = trace.steps.filter((s) => s.type === 'tool_call').length
+  return (
+    <article className="rounded-2xl border border-line bg-card p-5">
+      <header className="mb-4">
+        <p className="font-mono text-[11px] text-muted">
+          trace {trace.id} · session {trace.session_id.slice(0, 8)} · {trace.room_number ? `room ${trace.room_number}` : 'no room'}
+        </p>
+        <h2 className="mt-1 font-serif text-xl">„{trace.user_input}“</h2>
+      </header>
+
+      <dl className="mb-5 grid grid-cols-2 gap-4 rounded-xl bg-paper p-4 sm:grid-cols-5">
+        <Stat label="Status" value={trace.status} />
+        <Stat label="Dauer" value={trace.duration_ms != null ? `${(trace.duration_ms / 1000).toFixed(2)} s` : '…'} />
+        <Stat label="Modellaufrufe" value={String(trace.iterations)} />
+        <Stat label="Tool-Aufrufe" value={String(tools)} />
+        <Stat label="Tokens" value={trace.tokens.total_tokens.toLocaleString()} />
+      </dl>
+
+      <h3 className="mb-1 text-sm font-medium">Ablauf <span className="font-normal text-muted">· {trace.model}</span></h3>
+      <ol>
+        {trace.steps.map((step, i) => (
+          <StepRow key={step.id} step={step} trace={trace} index={i} />
+        ))}
+      </ol>
+
+      {trace.error && <p className="mt-4 rounded-lg bg-alert-soft p-3 font-mono text-xs text-alert">{trace.error}</p>}
+
+      {trace.final_answer && (
+        <div className="mt-5">
+          <h3 className="mb-1 text-sm font-medium">Finale Antwort</h3>
+          <p className="rounded-lg bg-paper p-3 text-sm whitespace-pre-wrap">{trace.final_answer}</p>
+        </div>
+      )}
+
+      <details className="mt-5 rounded-xl border border-line p-4 text-sm">
+        <summary className="flex cursor-pointer items-center gap-2 font-medium">
+          <Info className="size-4 text-river" aria-hidden /> Was passiert hier? (Learning Mode)
+        </summary>
+        <div className="mt-3 space-y-2 text-muted">
+          <p>
+            <strong className="text-ink">Modellaufruf:</strong> Das Sprachmodell bekommt Systemprompt, Gesprächsverlauf und die
+            Beschreibungen aller Tools. Es antwortet entweder mit Text oder mit einem <em>Tool Call</em> (Name + Argumente als JSON).
+          </p>
+          <p>
+            <strong className="text-ink">Tool-Aufruf:</strong> Unser Python-Code führt die Funktion aus (z. B. eine Datenbankabfrage) und
+            gibt das Ergebnis an das Modell zurück. Fakten kommen so aus der Datenbank, nicht aus dem „Gedächtnis“ des Modells.
+          </p>
+          <p>
+            <strong className="text-ink">Schleife:</strong> Danach entscheidet das Modell erneut – weiteres Tool oder Antwort. Die Anzahl der
+            Modellaufrufe ist begrenzt (max. Iterationen), damit der Agent nicht endlos läuft.
+          </p>
+          <p>
+            <strong className="text-ink">Tokens:</strong> Der Input wächst mit jedem Schritt, weil Verlauf und Tool-Ergebnisse erneut gesendet
+            werden. Deshalb sind kompakte Tool-Ausgaben wichtig.
+          </p>
+        </div>
+      </details>
+    </article>
+  )
+}

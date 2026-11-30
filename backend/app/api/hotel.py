@@ -29,6 +29,8 @@ from app.hotel.models import (
 )
 
 router = APIRouter(tags=["hotel"])
+# Lab-only: lists all (fictional) guest data. Not mounted in production (see Settings.lab_enabled).
+lab_router = APIRouter(tags=["lab"])
 Db = Annotated[sqlite3.Connection, Depends(get_db)]
 
 
@@ -47,7 +49,7 @@ def room_types(conn: Db):
     return repo.list_room_types(conn)
 
 
-@router.get("/rooms", response_model=list[Room])
+@lab_router.get("/rooms", response_model=list[Room])
 def rooms(conn: Db):
     return repo.list_rooms(conn)
 
@@ -60,12 +62,12 @@ def availability(conn: Db, check_in: date, check_out: date, guests: Annotated[in
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
-@router.get("/bookings", response_model=list[Booking])
+@lab_router.get("/bookings", response_model=list[Booking])
 def bookings(conn: Db, last_name: str | None = None, room_number: str | None = None, status: str | None = None):
     return repo.find_bookings(conn, last_name=last_name, room_number=room_number, status=status)
 
 
-@router.get("/bookings/{code}", response_model=Booking)
+@lab_router.get("/bookings/{code}", response_model=Booking)
 def booking(conn: Db, code: str):
     try:
         return repo.get_booking_by_code(conn, code)
@@ -95,7 +97,7 @@ def specials(conn: Db, day: date | None = None):
     return repo.get_daily_specials(conn, day or date.today())
 
 
-@router.get("/service-requests", response_model=list[ServiceRequest])
+@lab_router.get("/service-requests", response_model=list[ServiceRequest])
 def service_requests(conn: Db, room_number: str | None = None, open_only: bool = False):
     return repo.list_service_requests(conn, room_number, open_only)
 
