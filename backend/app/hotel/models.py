@@ -1,0 +1,167 @@
+"""Pydantic models for the simulated hotel.
+
+These models are the contract between the database, the REST API and – from
+the next step on – the agent's tools. When an LLM calls a tool, its output is
+one of these models serialised to JSON, so the shapes here are exactly what
+the model gets to "see".
+"""
+
+from datetime import date
+from typing import Literal
+
+from pydantic import BaseModel, Field
+
+Department = Literal["housekeeping", "maintenance", "room_service", "concierge", "front_desk"]
+Priority = Literal["low", "normal", "high", "urgent"]
+
+
+class HotelInfo(BaseModel):
+    name: str
+    tagline: str
+    address: str
+    city: str
+    phone: str
+    email: str
+    check_in_from: str
+    check_out_until: str
+    currency: str
+
+
+class Policy(BaseModel):
+    key: str
+    value: str
+    description: str
+
+
+class RoomType(BaseModel):
+    code: str
+    name_de: str
+    name_en: str
+    description_de: str
+    description_en: str
+    size_sqm: int
+    max_guests: int
+    base_price: float
+    amenities: list[str]
+
+
+class Room(BaseModel):
+    number: str
+    floor: int
+    room_type_code: str
+    view: str
+    status: Literal["in_service", "out_of_service"]
+    cleaning_status: Literal["clean", "dirty", "in_progress", "inspected"]
+
+
+class AvailabilityResult(BaseModel):
+    room_type: RoomType
+    available_rooms: int
+    nights: int
+    total_price: float
+
+
+class Guest(BaseModel):
+    id: int
+    first_name: str
+    last_name: str
+    email: str
+    language: Literal["de", "en"]
+    loyalty_tier: Literal["none", "silver", "gold"]
+
+
+class Booking(BaseModel):
+    id: int
+    confirmation_code: str
+    guest: Guest
+    room_number: str
+    room_type_code: str
+    check_in: date
+    check_out: date
+    nights: int
+    adults: int
+    children: int
+    status: Literal["confirmed", "checked_in", "checked_out", "cancelled"]
+    rate_per_night: float
+    breakfast_included: bool
+    late_checkout_until: str | None
+    notes: str | None
+
+
+class Facility(BaseModel):
+    code: str
+    name: str
+    category: str
+    location: str
+    opening_hours: dict[str, str]
+    description_de: str
+    description_en: str
+
+
+class MenuItem(BaseModel):
+    id: int
+    category: str
+    name_de: str
+    name_en: str
+    description_de: str
+    description_en: str
+    price: float
+    allergens: list[str]
+    tags: list[str]
+    restaurant: bool
+    room_service: bool
+
+
+class DailySpecial(BaseModel):
+    date: date
+    meal: Literal["lunch", "dinner"]
+    name_de: str
+    name_en: str
+    description_de: str
+    description_en: str
+    price: float
+    allergens: list[str]
+
+
+class ServiceRequest(BaseModel):
+    id: int
+    booking_id: int | None
+    room_number: str
+    department: Department
+    category: str
+    description: str
+    priority: Priority
+    status: Literal["open", "in_progress", "done", "cancelled"]
+    created_at: str
+    updated_at: str
+
+
+class ServiceRequestCreate(BaseModel):
+    room_number: str
+    department: Department
+    category: str = Field(min_length=1, max_length=50)
+    description: str = Field(min_length=1, max_length=500)
+    priority: Priority = "normal"
+    booking_id: int | None = None
+
+
+class ConciergeOffer(BaseModel):
+    id: int
+    category: str
+    name_de: str
+    name_en: str
+    description_de: str
+    description_en: str
+    price: float | None
+    duration_minutes: int | None
+
+
+class LocalPlace(BaseModel):
+    id: int
+    name: str
+    category: str
+    cuisine: str | None
+    price_level: int | None
+    distance_km: float
+    description_de: str
+    description_en: str
