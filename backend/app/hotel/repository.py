@@ -6,12 +6,20 @@ business logic (e.g. what "available" means) lives here, not in prompts.
 """
 
 import json
+import re
 import sqlite3
 from datetime import date, datetime
 
 from app.hotel.models import (
     AvailabilityResult,
     Booking,
+    BookingChange,
+    ExtensionQuote,
+    GuestPreference,
+    OrderLine,
+    QuotedLine,
+    RoomServiceOrder,
+    RoomServiceQuote,
     ConciergeOffer,
     DailySpecial,
     Facility,
@@ -332,3 +340,183 @@ def list_local_places(
     where = f" WHERE {' AND '.join(clauses)}" if clauses else ""
     rows = conn.execute(f"SELECT * FROM local_places{where} ORDER BY distance_km", params)
     return [LocalPlace(**_row(r)) for r in rows]
+
+
+# --- Room service (confirmed by the guest before it is placed) ----------------------------------
+
+MAX_ORDER_LINES = 10
+
+
+def quote_room_service(conn: sqlite3.Connection, lines: list[OrderLine]) -> RoomServiceQuote:
+    """Price an order from the room-service menu. Raises ValueError for invalid items – nothing is stored."""
+    if not lines:
+        raise ValueError("The order is empty")
+    if len(lines) > MAX_ORDER_LINES:
+        raise ValueError(f"At most {MAX_ORDER_LINES} different dishes per order")
+    merged: dict[int, int] = {}
+    for line in lines:
+        merged[line.menu_item_id] = merged.get(line.menu_item_id, 0) + line.quantity
+    quoted = []
+    for item_id, qty in merged.items():
+        row = conn.execute("SELECT * FROM menu_items WHERE id = ?", (item_id,)).fetchone()
+        if row is None:
+            raise ValueError(f"Menu item {item_id} does not exist")
+        item = MenuItem(**_row(row, ("allergens", "tags")))
+        if not item.room_service or not row["available"]:
+            raise ValueError(f"'{item.name_en}' (id {item_id}) cannot be ordered to the room")
+        if qty > 10:
+            raise ValueError("At most 10 portions per dish")
+        quoted.append(QuotedLine(menu_item_id=item.id, name_de=item.name_de, name_en=item.name_en, quantity=qty,
+                                 unit_price=item.price, line_total=round(item.price * qty, 2),
+                                 allergens=item.allergens))
+    return RoomServiceQuote(lines=quoted, total=round(sum(q.line_total for q in quoted), 2))
+
+
+def create_room_service_order(
+    conn: sqlite3.Connection, booking: Booking, quote: RoomServiceQuote, special_requests: str | None
+) -> RoomServiceOrder:
+    now = datetime.now().isoformat(timespec="seconds")
+    cur = conn.execute(
+        "INSERT INTO room_service_orders (booking_id, room_number, status, special_requests, total, created_at) "
+        "VALUES (?, ?, 'placed', ?, ?, ?)",
+        (booking.id, booking.room_number, special_requests, quote.total, now),
+    )
+    conn.executemany(
+        "INSERT INTO room_service_order_items (order_id, menu_item_id, quantity, unit_price) VALUES (?, ?, ?, ?)",
+        [(cur.lastrowid, q.menu_item_id, q.quantity, q.unit_price) for q in quote.lines],
+    )
+    conn.commit()
+    return RoomServiceOrder(id=cur.lastrowid, room_number=booking.room_number, status="placed",
+                            special_requests=special_requests, total=quote.total, created_at=now, lines=quote.lines)
+
+
+def list_room_service_orders(conn: sqlite3.Connection, room_number: str) -> list[RoomServiceOrder]:
+    orders = []
+    for row in conn.execute("SELECT * FROM room_service_orders WHERE room_number = ? ORDER BY created_at DESC",
+                            (room_number,)):
+        lines = [
+            QuotedLine(menu_item_id=r["menu_item_id"], name_de=r["name_de"], name_en=r["name_en"],
+                       quantity=r["quantity"], unit_price=r["unit_price"],
+                       line_total=round(r["unit_price"] * r["quantity"], 2), allergens=json.loads(r["allergens"]))
+            for r in conn.execute(
+                "SELECT oi.*, m.name_de, m.name_en, m.allergens FROM room_service_order_items oi "
+                "JOIN menu_items m ON m.id = oi.menu_item_id WHERE oi.order_id = ?", (row["id"],))
+        ]
+        orders.append(RoomServiceOrder(id=row["id"], room_number=row["room_number"], status=row["status"],
+                                       special_requests=row["special_requests"], total=row["total"],
+                                       created_at=row["created_at"], lines=lines))
+    return orders
+
+
+# --- Booking changes (confirmed by the guest, audit-logged) ---------------------------------------
+
+def _log_change(conn: sqlite3.Connection, booking_id: int, change: str, details: dict, amount: float) -> None:
+    conn.execute(
+        "INSERT INTO booking_changes (booking_id, change, details, amount, created_at) VALUES (?, ?, ?, ?, ?)",
+        (booking_id, change, json.dumps(details), amount, datetime.now().isoformat(timespec="seconds")),
+    )
+
+
+def apply_late_checkout(conn: sqlite3.Connection, booking: Booking, quote: LateCheckoutQuote) -> Booking:
+    if not quote.possible:
+        raise ValueError(quote.reason)
+    conn.execute("UPDATE bookings SET late_checkout_until = ? WHERE id = ?", (quote.requested_time, booking.id))
+    _log_change(conn, booking.id, "late_checkout", {"until": quote.requested_time}, quote.fee)
+    conn.commit()
+    return get_booking_by_code(conn, booking.confirmation_code)
+
+
+def quote_extension(conn: sqlite3.Connection, booking: Booking, new_check_out: date) -> ExtensionQuote:
+    """Can the guest stay in the same room until `new_check_out`? Price = extra nights × current rate."""
+    base = dict(confirmation_code=booking.confirmation_code, room_number=booking.room_number,
+                current_check_out=booking.check_out, new_check_out=new_check_out,
+                rate_per_night=booking.rate_per_night)
+    extra = (new_check_out - booking.check_out).days
+    if booking.status not in ACTIVE_BOOKING_STATES:
+        return ExtensionQuote(**base, extra_nights=0, total=0, possible=False, reason="Booking is not active")
+    if extra <= 0:
+        return ExtensionQuote(**base, extra_nights=0, total=0, possible=False,
+                              reason="The new departure date must be after the current one")
+    if extra > 14:
+        return ExtensionQuote(**base, extra_nights=extra, total=0, possible=False,
+                              reason="Extensions of more than 14 nights are handled by the front desk")
+    clash = conn.execute(
+        f"SELECT 1 FROM bookings WHERE room_number = ? AND id != ? "
+        f"AND status IN ({','.join('?' * len(ACTIVE_BOOKING_STATES))}) AND check_in < ? AND check_out > ?",
+        (booking.room_number, booking.id, *ACTIVE_BOOKING_STATES, new_check_out.isoformat(),
+         booking.check_out.isoformat()),
+    ).fetchone()
+    if clash:
+        return ExtensionQuote(**base, extra_nights=extra, total=0, possible=False,
+                              reason="The room is booked by another guest in this period; the front desk can offer a room change")
+    return ExtensionQuote(**base, extra_nights=extra, total=round(extra * booking.rate_per_night, 2), possible=True,
+                          reason=f"{extra} extra night(s) × {booking.rate_per_night:.0f} EUR")
+
+
+def apply_extension(conn: sqlite3.Connection, booking: Booking, quote: ExtensionQuote) -> Booking:
+    if not quote.possible:
+        raise ValueError(quote.reason)
+    conn.execute("UPDATE bookings SET check_out = ? WHERE id = ?", (quote.new_check_out.isoformat(), booking.id))
+    _log_change(conn, booking.id, "extension",
+                {"from": quote.current_check_out.isoformat(), "to": quote.new_check_out.isoformat()}, quote.total)
+    conn.commit()
+    return get_booking_by_code(conn, booking.confirmation_code)
+
+
+def list_booking_changes(conn: sqlite3.Connection, booking_id: int) -> list[BookingChange]:
+    rows = conn.execute("SELECT * FROM booking_changes WHERE booking_id = ? ORDER BY created_at DESC", (booking_id,))
+    return [BookingChange(**_row(r, ("details",))) for r in rows]
+
+
+# --- Long-term memory: guest preferences (consent required) ---------------------------------------
+
+_SENSITIVE = re.compile(
+    r"\b\d{4}[ -]?\d{4}[ -]?\d{4}[ -]?\d{1,4}\b"  # card-like numbers
+    r"|\+?\d[\d /-]{7,}\d"                        # phone numbers
+    r"|[\w.+-]+@[\w-]+\.[\w.]+"                   # e-mail addresses
+    r"|\b(passwor[dt]|pin|iban|passport|reisepass|ausweis)\b",
+    re.IGNORECASE,
+)
+
+
+def validate_preference_value(value: str) -> str:
+    value = " ".join(value.split())
+    if not 2 <= len(value) <= 80:
+        raise ValueError("A preference must be 2–80 characters long")
+    if _SENSITIVE.search(value):
+        raise ValueError("Contact, payment or identity data must not be stored as a preference")
+    return value
+
+
+def list_preferences(conn: sqlite3.Connection, guest_id: int) -> list[GuestPreference]:
+    rows = conn.execute("SELECT * FROM guest_preferences WHERE guest_id = ? ORDER BY category, id", (guest_id,))
+    return [GuestPreference(**_row(r)) for r in rows]
+
+
+def add_preference(conn: sqlite3.Connection, guest_id: int, category: str, value: str, reason: str) -> GuestPreference:
+    value = validate_preference_value(value)
+    now = datetime.now().isoformat(timespec="seconds")
+    conn.execute(
+        "INSERT INTO guest_preferences (guest_id, category, value, reason, consent_at) VALUES (?, ?, ?, ?, ?) "
+        "ON CONFLICT (guest_id, category, value) DO UPDATE SET reason = excluded.reason, consent_at = excluded.consent_at",
+        (guest_id, category, value, reason[:200], now),
+    )
+    conn.commit()
+    row = conn.execute("SELECT * FROM guest_preferences WHERE guest_id = ? AND category = ? AND value = ?",
+                       (guest_id, category, value)).fetchone()
+    return GuestPreference(**_row(row))
+
+
+def delete_preference(conn: sqlite3.Connection, guest_id: int, preference_id: int) -> bool:
+    cur = conn.execute("DELETE FROM guest_preferences WHERE id = ? AND guest_id = ?", (preference_id, guest_id))
+    conn.commit()
+    return cur.rowcount > 0
+
+
+def delete_preferences(conn: sqlite3.Connection, guest_id: int, category: str | None = None) -> int:
+    if category:
+        cur = conn.execute("DELETE FROM guest_preferences WHERE guest_id = ? AND category = ?", (guest_id, category))
+    else:
+        cur = conn.execute("DELETE FROM guest_preferences WHERE guest_id = ?", (guest_id,))
+    conn.commit()
+    return cur.rowcount

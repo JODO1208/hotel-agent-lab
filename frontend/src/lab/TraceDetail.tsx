@@ -3,7 +3,9 @@ import { useState } from 'react'
 import type { Trace, TraceStep } from '../lib/api'
 import { documentLabel } from '../lib/i18n'
 import { NODE_LABELS } from './nodes'
-import { WorkflowRoute } from './WorkflowRoute'
+import { ExplainButton } from '../components/ExplainDrawer'
+import type { ExplainTopic } from '../lib/explain'
+import { WorkflowGraph } from './WorkflowGraph'
 
 function Stat({ label, value }: { label: string; value: string }) {
   return (
@@ -22,7 +24,7 @@ function Json({ value }: { value: unknown }) {
   )
 }
 
-function StepRow({ step, trace, index }: { step: TraceStep; trace: Trace; index: number }) {
+function StepRow({ step, trace, index, onExplain }: { step: TraceStep; trace: Trace; index: number; onExplain?: (t: ExplainTopic) => void }) {
   const [open, setOpen] = useState(false)
   const t0 = new Date(trace.started_at).getTime()
   // While a run is still going, scale to the end of the latest known step.
@@ -61,7 +63,15 @@ function StepRow({ step, trace, index }: { step: TraceStep; trace: Trace; index:
         <span className="relative h-2 rounded-full bg-paper" aria-hidden>
           <span
             className={`absolute top-0 h-2 rounded-full ${
-              step.status === 'error' ? 'bg-alert' : isNode ? 'bg-ink/15' : isModel ? 'bg-brass/70' : 'bg-river'
+              step.status === 'error'
+                ? 'bg-alert'
+                : step.status === 'waiting'
+                  ? 'bg-brass'
+                  : isNode
+                    ? 'bg-ink/15'
+                    : isModel
+                      ? 'bg-brass/70'
+                      : 'bg-river'
             }`}
             style={{ left: `${Math.min(offset, 99)}%`, width: `${Math.min(width, 100 - Math.min(offset, 99))}%` }}
           />
@@ -71,6 +81,13 @@ function StepRow({ step, trace, index }: { step: TraceStep; trace: Trace; index:
           <ChevronDown className={`size-3.5 transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden />
         </span>
       </button>
+      {onExplain && (
+        <div className="-mt-1 flex justify-end pb-1">
+          <span className="inline-flex items-center gap-1 text-[11px] text-river">
+            Erklären <ExplainButton onClick={() => onExplain({ kind: 'step', step, trace })} />
+          </span>
+        </div>
+      )}
       {!open && nodeNote && <p className="-mt-1 pb-2 pl-9 text-xs text-muted">{nodeNote}</p>}
       {!open && isClassifier && step.status === 'ok' && (
         <p className="-mt-1 pb-2 pl-9 text-xs text-muted">Strukturierte Ausgabe: Intent-Objekt (kein Freitext)</p>
@@ -118,7 +135,7 @@ function describeNodeOutput(step: TraceStep): string | null {
   }
 }
 
-export function TraceDetail({ trace }: { trace: Trace }) {
+export function TraceDetail({ trace, onExplain }: { trace: Trace; onExplain?: (t: ExplainTopic) => void }) {
   const tools = trace.steps.filter((s) => s.type === 'tool_call').length
   return (
     <article className="rounded-2xl border border-line bg-card p-5">
@@ -138,8 +155,17 @@ export function TraceDetail({ trace }: { trace: Trace }) {
       </dl>
 
       <section className="mb-5">
-        <h3 className="mb-2 text-sm font-medium">Workflow-Route</h3>
-        <WorkflowRoute trace={trace} />
+        <h3 className="mb-2 text-sm font-medium">
+          Workflow-Graph{' '}
+          <span className="font-normal text-muted">
+            · {trace.status === 'running' ? 'läuft gerade …' : trace.status === 'waiting' ? 'pausiert – wartet auf Bestätigung' : 'ausgeführte Route'}
+          </span>
+        </h3>
+        <WorkflowGraph trace={trace} />
+        <p className="mt-2 text-[11px] text-muted">
+          {trace.resumed_from && <>Fortsetzung von Trace <span className="font-mono">{trace.resumed_from}</span> · </>}
+          Reihenfolge: <span className="font-mono">{trace.route.map((n) => NODE_LABELS[n] ?? n).join(' → ') || '—'}</span>
+        </p>
       </section>
 
       {trace.intent && (
@@ -166,11 +192,23 @@ export function TraceDetail({ trace }: { trace: Trace }) {
       <h3 className="mb-1 text-sm font-medium">Ablauf <span className="font-normal text-muted">· {trace.model}</span></h3>
       <ol>
         {trace.steps.map((step, i) => (
-          <StepRow key={step.id} step={step} trace={trace} index={i} />
+          <StepRow key={step.id} step={step} trace={trace} index={i} onExplain={onExplain} />
         ))}
       </ol>
 
       {trace.error && <p className="mt-4 rounded-lg bg-alert-soft p-3 font-mono text-xs text-alert">{trace.error}</p>}
+
+      {trace.confirmation && (
+        <div className="mt-5 rounded-xl border-2 border-brass bg-brass-soft/50 p-4 text-sm">
+          <h3 className="mb-1 font-medium">⏸ Human-in-the-Loop: wartet auf den Gast</h3>
+          <p className="mb-2 text-muted">
+            Der Graph ist per <span className="font-mono">interrupt()</span> pausiert. Gezeigt wird dem Gast:
+          </p>
+          <pre className="max-h-48 overflow-auto rounded-lg bg-card p-3 font-mono text-[12px] whitespace-pre-wrap">
+            {JSON.stringify(trace.confirmation, null, 2)}
+          </pre>
+        </div>
+      )}
 
       {trace.sources.length > 0 && (
         <div className="mt-5">

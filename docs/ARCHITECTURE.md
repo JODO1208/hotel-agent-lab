@@ -1,7 +1,7 @@
 # Architecture
 
-Current state: **Version 2** – LangGraph workflow with intent routing, RAG knowledge base, React frontend
-(guest experience + AI Lab).
+Current state: **Version 3** – LangGraph workflow with intent routing, human-in-the-loop confirmations, short- and long-term memory, RAG, React frontend
+(guest experience + AI Lab with live graph and Learning Mode).
 
 ```
 Browser (React, :5180)  ──/api (Vite proxy)──▶  FastAPI (:8010)  ──▶  Ollama (:11434)
@@ -38,6 +38,37 @@ START → safety_check ──(emergency, rules)───────────
 
 Intents, tool sets and guides live in `app/agent/intents.py`. `AGENT_MODE=simple` switches back to the
 MVP `create_agent` loop for comparison.
+
+## Human-in-the-loop (`app/agent/confirmations.py`)
+
+```
+guest: "2 club sandwiches"      agent → tools: order_room_service
+                                  │  1. read + price (no writes)
+                                  │  2. interrupt(payload)  ──▶  graph pauses, state saved (checkpointer)
+SSE: confirmation_required  ◀─────┘
+guest clicks "Confirm"  ──▶ POST /api/chat/confirm  ──▶ Command(resume={interrupt_id: {"approved": true}})
+                                  │  tool runs again from the top, interrupt() now returns the decision
+                                  │  3. write (order / booking change + audit log)
+SSE: tool_end, final        ◀─────┘
+```
+
+Gated tools: `order_room_service`, `book_late_checkout`, `extend_stay`, `remember_preference`. Only one of them
+may run per step (enforced in the tool guard). While a decision is pending, `/api/chat` answers 409; a session
+is bound to one room.
+
+## Memory
+
+| | Short-term | Long-term |
+|---|---|---|
+| What | The conversation state of one session (messages, intent, counters) | Guest preferences: language, diet, allergy, room, service |
+| Where | LangGraph checkpointer (`InMemorySaver`, per `session_id`) | SQLite `guest_preferences` (per guest, survives restarts) |
+| Written by | Every workflow step | `remember_preference` – only after the guest's consent (interrupt) |
+| Read by | Every model call (message history) | `agent` node: added to the system prompt |
+| Visible | AI Lab → State & Gedächtnis (`GET /api/chat/sessions/{id}/state`) | Guest panel „Was ich mir merke“ and AI Lab |
+| Deleted by | „Neues Gespräch“ (`DELETE /api/chat/sessions/{id}`) | Guest (per item or all), or `forget_preference` |
+
+LangGraph also offers a `BaseStore` for long-term memory; we use our own table so memory sits next to the
+guest data, persists without extra packages and can enforce the category allow-list and consent in SQL.
 
 ## RAG pipeline (`app/rag/`)
 

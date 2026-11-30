@@ -50,6 +50,43 @@ export interface ServiceRequest {
   created_at: string
 }
 
+export interface Confirmation {
+  kind: 'room_service_order' | 'late_checkout' | 'stay_extension' | 'memory_consent'
+  title_de: string
+  title_en: string
+  details: { label_de: string; label_en: string; value: string }[]
+  amount: number | null
+  note_de: string | null
+  note_en: string | null
+}
+
+export interface Preference {
+  id: number
+  category: 'language' | 'diet' | 'allergy' | 'room' | 'service'
+  value: string
+  reason: string
+  consent_at: string
+}
+
+export interface OrderSummary {
+  id: number
+  status: string
+  total: number
+  created_at: string
+  special_requests: string | null
+  lines: { menu_item_id: number; name_de: string; name_en: string; quantity: number; line_total: number }[]
+}
+
+export interface SessionState {
+  session_id: string
+  exists: boolean
+  next: string[]
+  pending_confirmation: Confirmation | null
+  fields: Record<string, string | number | boolean | null>
+  message_count: number
+  messages: { type: string; name: string | null; content: string; tool_calls: { name: string; args: unknown }[] }[]
+}
+
 export interface StayOverview {
   room_number: string
   guest_first_name: string
@@ -62,6 +99,9 @@ export interface StayOverview {
   breakfast_included: boolean
   check_out_time: string
   service_requests: ServiceRequest[]
+  orders: OrderSummary[]
+  booking_changes: { id: number; change: string; details: Record<string, string>; amount: number; created_at: string }[]
+  preferences: Preference[]
 }
 
 export interface TokenUsage {
@@ -75,7 +115,7 @@ export interface TraceStep {
   type: 'node' | 'model_call' | 'tool_call'
   node: string | null
   name: string
-  status: 'running' | 'ok' | 'error'
+  status: 'running' | 'ok' | 'error' | 'waiting'
   started_at: string
   duration_ms: number | null
   input: unknown
@@ -90,7 +130,7 @@ export interface Trace {
   user_input: string
   room_number: string | null
   model: string
-  status: 'running' | 'ok' | 'error' | 'timeout'
+  status: 'running' | 'ok' | 'error' | 'timeout' | 'waiting'
   started_at: string
   ended_at: string | null
   duration_ms: number | null
@@ -106,6 +146,8 @@ export interface Trace {
   route: string[]
   validation: string | null
   sources: Source[]
+  confirmation: Confirmation | null
+  resumed_from: string | null
 }
 
 export interface Source {
@@ -150,7 +192,9 @@ export interface RagStatus {
 }
 
 export type AgentEvent =
-  | { type: 'run_started'; trace_id: string; session_id: string; model: string }
+  | { type: 'run_started'; trace_id: string; session_id: string; model: string; resumed?: boolean }
+  | { type: 'tool_waiting'; step_id: string; name: string }
+  | { type: 'confirmation_required'; trace_id: string; confirmation: Confirmation; intent: string | null }
   | { type: 'node_start'; step_id: string; node: string }
   | { type: 'node_end'; step_id: string; node: string; output: unknown }
   | { type: 'intent'; intent: string; language: string; summary: string; source: string }
@@ -202,18 +246,42 @@ export const api = {
     getJson<{ id: string; section: string; content: string; chars: number }[]>(
       `/rag/documents/${encodeURIComponent(source)}/chunks`,
     ),
+  sessionState: (id: string) => getJson<SessionState>(`/chat/sessions/${encodeURIComponent(id)}/state`),
+  forgetMemory: async (room: string, id?: number) => {
+    const path = id ? `/memories/${id}` : '/memories'
+    const res = await fetch(`/api/demo/rooms/${encodeURIComponent(room)}${path}`, { method: 'DELETE' })
+    if (!res.ok) throw new ApiError(res.status, res.statusText)
+  },
   resetSession: async (sessionId: string) => {
     await fetch(`/api/chat/sessions/${encodeURIComponent(sessionId)}`, { method: 'DELETE' })
   },
 }
 
 /** Send a guest message and call `onEvent` for every streamed agent event. */
-export async function streamChat(
+export function streamChat(
   body: { message: string; session_id: string; room_number: string | null },
   onEvent: (event: AgentEvent) => void,
   signal?: AbortSignal,
 ): Promise<void> {
-  const res = await fetch('/api/chat', {
+  return streamPost('/api/chat', body, onEvent, signal)
+}
+
+/** The guest's decision on a paused action; streams the continued run. */
+export function streamConfirm(
+  body: { session_id: string; room_number: string | null; approved: boolean; trace_id?: string },
+  onEvent: (event: AgentEvent) => void,
+  signal?: AbortSignal,
+): Promise<void> {
+  return streamPost('/api/chat/confirm', body, onEvent, signal)
+}
+
+async function streamPost(
+  url: string,
+  body: unknown,
+  onEvent: (event: AgentEvent) => void,
+  signal?: AbortSignal,
+): Promise<void> {
+  const res = await fetch(url, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream' },
     body: JSON.stringify(body),

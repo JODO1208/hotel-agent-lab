@@ -25,7 +25,7 @@ The agent never exposes hidden chain-of-thought. The Lab shows status, decisions
 
 | Layer | Technology |
 |---|---|
-| Frontend | React 19 · TypeScript · Vite · Tailwind CSS 4 · react-markdown (React Flow planned) |
+| Frontend | React 19 · TypeScript · Vite · Tailwind CSS 4 · react-markdown · React Flow (`@xyflow/react`) |
 | Backend | Python · FastAPI · Pydantic |
 | Agents | LangChain · LangGraph (custom `StateGraph` workflow) |
 | Data | SQLite (hotel data) · FAISS + JSON (vector store, see [LEARNING_LOG](LEARNING_LOG.md) for FAISS vs. Chroma) |
@@ -40,7 +40,7 @@ Versions were checked against current stable releases when each phase started. A
 hotel-agent-lab/
 ├── backend/            # FastAPI app, LangGraph agent, tools, RAG, tests
 │   ├── app/
-│   │   ├── agent/      # workflow (LangGraph), intents, tools, prompt, runner (streaming), traces
+│   │   ├── agent/      # workflow (LangGraph), intents, tools, confirmations (interrupt), runner, traces
 │   │   ├── rag/        # chunking, FAISS vector store, knowledge base (ingest + search)
 │   │   ├── api/        # REST endpoints (health, hotel data, chat, traces)
 │   │   ├── llm/        # model providers (Ollama)
@@ -52,8 +52,9 @@ hotel-agent-lab/
 │   └── tests/
 ├── frontend/           # React + Vite + Tailwind: Guest Experience & AI Lab
 │   └── src/
-│       ├── guest/      # chat, stay panel, useChat (SSE)
-│       ├── lab/        # traces, workflow route, RAG playground
+│       ├── components/ # header, Learning-Mode drawer
+│       ├── guest/      # chat, confirmation card, stay & memory panel, useChat (SSE + resume)
+│       ├── lab/        # traces, live workflow graph, state & memory, RAG playground
 │       └── lib/        # API client, SSE parser, i18n
 ├── data/
 │   └── knowledge_base/ # 10 fictional hotel documents (Markdown) for RAG
@@ -83,7 +84,11 @@ hotel-agent-lab/
   - [x] Custom LangGraph workflow: safety check (rules) → intent classifier (structured output) → agent with intent-specific tools → validation → answer; emergency branch
   - [x] Tool allow-list per intent enforced in code; ungrounded answers and promised-but-missing actions caught by the validator
   - [x] AI Lab: workflow route (executed/skipped nodes), intent & validation, RAG playground with scores and threshold
-- [ ] **Version 3** – Short- & long-term memory, Learning Mode, live workflow graph & agent state view
+- [x] **Version 3**
+  - [x] Human-in-the-loop: room-service orders, late check-out and stay extensions pause the LangGraph workflow (`interrupt()`) until the guest confirms in a dialog; audit log for booking changes
+  - [x] Memory: short-term (checkpointer state, visible in the AI Lab) and long-term guest preferences (SQLite, consent required, allow-listed categories, sensitive-data filter, deletable)
+  - [x] Live workflow graph (React Flow): executed, skipped, active and paused nodes; edges with visit counts
+  - [x] Learning Mode: explain buttons on intent, tools, sources, confirmations, memory and every trace step
 - [ ] **Version 4** – Evaluation dashboard, benchmarking, model & prompt comparison
 - [ ] **Version 5** – Multi-agent system, specialised hotel agents, voice receptionist, more languages, optional external APIs
 
@@ -120,8 +125,13 @@ npm run dev                                # http://127.0.0.1:5180
 ```
 
 The web app has two areas: **Rezeption** (guest chat – pick a fictional in-house guest at the top) and
-**AI Lab** (every agent run as a trace: workflow route, intent, model and tool calls with inputs/outputs,
-timings, tokens, retrieved sources – plus a RAG playground to try searches and inspect chunks).
+**AI Lab** (every agent run as a trace with a live workflow graph, intent, model and tool calls with
+inputs/outputs, timings, tokens and sources · the agent state and memory of the current session · a RAG
+playground). Switch on **Learning** in the header for explain buttons throughout the app.
+
+Things to try: *„Zwei Club Sandwiches aufs Zimmer“* (confirmation dialog) · *„Bitte buche mir einen Late
+Check-out bis 12 Uhr“* · *„Ich esse vegetarisch, merk dir das“* (consent, then visible under „Was ich mir
+merke“) · *„Es riecht nach Rauch im Flur“* (deterministic escalation).
 
 On first start the backend builds the RAG index from `data/knowledge_base/` with the embedding model
 (~2 s) and stores it in `data/vectorstore/` (git-ignored). It is rebuilt automatically when a document changes.

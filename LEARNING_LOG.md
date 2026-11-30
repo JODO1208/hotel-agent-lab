@@ -5,6 +5,36 @@ Neueste Einträge oben.
 
 ---
 
+## 2026-12-01 – Version 3: Human-in-the-Loop, Gedächtnis, Live-Graph, Learning Mode
+
+### Human-in-the-Loop mit `interrupt()`
+- **Bestätigungspflichtige Aktionen:** Room-Service-Bestellung, Late Check-out buchen, Aufenthalt verlängern, Präferenz speichern. Jedes dieser Tools rechnet zuerst ein Angebot aus und ruft dann `interrupt(payload)` auf. LangGraph hält den Graphen an und speichert den Zustand. Der Gast sieht einen Dialog, und erst `Command(resume=…)` über `/api/chat/confirm` setzt den Graphen fort.
+- **Das Modell kann nichts selbst bestätigen.** Die Entscheidung liegt außerhalb des LLM.
+- **Wichtiges Detail:** Beim Fortsetzen läuft das Tool **von vorn**. Vor `interrupt()` wird deshalb nur gelesen und gerechnet, geschrieben wird erst danach. Nach der Bestätigung wird der Zustand noch einmal geprüft, denn er könnte sich inzwischen geändert haben.
+- **Live gesehen, warum das wichtig ist:** qwen3 hat bei einer Bestellung den Sonderwunsch „Please bring at 19:30“ **erfunden**. Er stammte wörtlich aus dem Beispiel in meiner Tool-Beschreibung. Der Bestätigungsdialog hat es sichtbar gemacht, bevor etwas passierte. Lehre: **Beispiele in Tool-Beschreibungen können als Werte durchsickern.** Die Beschreibung lautet jetzt „ONLY wishes the guest explicitly stated – never invent“.
+- **Sicherheitsfehler durch einen Test gefunden:** Ruft das Modell zwei bestätigungspflichtige Tools **parallel** auf, laufen beide in Threads innerhalb eines Knotens. Beim Fortsetzen werden die Entscheidungen den `interrupt()`-Aufrufen nach Reihenfolge zugeordnet, und diese ist bei Threads nicht garantiert. Folge: Meine Ablehnung landete bei der falschen Aktion, beides wurde gespeichert. Lösung im Tool-Guard: **nur eine bestätigungspflichtige Aktion pro Schritt**, weitere werden blockiert und später nacheinander gestellt. Dazu wird jede Entscheidung per Interrupt-ID adressiert.
+- **Weitere Absicherung:** Während eine Entscheidung aussteht, lehnt `/api/chat` neue Nachrichten ab (409). Eine Session ist an ein Zimmer gebunden. Jede Buchungsänderung landet in einem Prüfprotokoll (`booking_changes`).
+
+### Gedächtnis: Kurzzeit vs. Langzeit vs. RAG
+- **Kurzzeitgedächtnis:** der State im LangGraph-Checkpointer pro Session, also Nachrichten, Intent und Zähler. Er ist im AI Lab unter „State & Gedächtnis“ sichtbar, und „Neues Gespräch“ löscht ihn.
+- **Langzeitgedächtnis:** Präferenzen pro Gast in SQLite. Sie werden nur **mit Einwilligung** gespeichert (wieder per `interrupt()`), nur aus einer festen Liste von Kategorien und mit einem Filter gegen Kontakt-, Zahlungs- und Ausweisdaten. Der Gast kann alles sehen und jederzeit löschen. Gespeicherte Präferenzen fließen in jeden Agent-Prompt ein. Allergien sind Gesundheitsdaten (DSGVO Art. 9), daher ist die Einwilligung hier Pflicht und keine Kür.
+- **Unterschied zu RAG:** RAG liefert allgemeines Wissen für alle Gäste aus Dokumenten, das Gedächtnis persönliche Fakten über einen Gast. Beides landet im Kontext des Modells, aber mit unterschiedlichen Regeln.
+- **Eigene Tabelle statt LangGraph-`Store`:** Sie liegt neben den Gastdaten, braucht keine zusätzlichen Pakete, und Kategorien und Einwilligung lassen sich in SQL erzwingen.
+
+### Live-Workflow-Graph (React Flow)
+- Der Graph zeigt ausgeführte (×n), übersprungene (gestrichelt), aktive (pulsierend) und pausierte (⏸) Knoten. Durchlaufene Kanten werden hervorgehoben und mit Anzahl beschriftet.
+- „Live“ heißt hier: Der Trace wird während des Laufs fortgeschrieben, und das Lab fragt ihn alle 0,6 s ab, solange ein Lauf aktiv ist. WebSockets wären möglich, waren aber für diesen Zweck nicht nötig.
+- Das AI Lab wird erst beim Öffnen geladen (Code-Splitting). Das Gäste-Bundle bleibt dadurch rund 280 kB kleiner.
+
+### Learning Mode
+- Ein Schalter im Header blendet „?“-Buttons an Intent, Tool-Chips, Quellen, Bestätigungen, Gedächtnis und jedem Trace-Schritt ein.
+- Die Erklärungen werden **deterministisch** aus den echten Trace-Daten und festen Konzepttexten erzeugt, nicht von einem LLM. Sie beschreiben, was tatsächlich passiert ist (Was, Warum, Eingabe, Ausgabe, Alternative), und erfinden keine „Begründungen“.
+
+### UX-Fehler nebenbei behoben
+- Beim Wechsel von der Rezeption ins AI Lab wurde die Gastansicht ausgehängt, und **Chat und laufender Stream gingen verloren**; das bestand seit MVP 3. Jetzt bleiben beide Bereiche geladen, der inaktive wird nur versteckt.
+
+---
+
 ## 2026-12-01 – Version 2: LangGraph-Workflow und RAG
 
 ### RAG – Wissensdatenbank

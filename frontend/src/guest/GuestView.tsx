@@ -1,6 +1,7 @@
 import { ArrowUp, RotateCcw, Square } from 'lucide-react'
 import { type FormEvent, type KeyboardEvent, useEffect, useEffectEvent, useRef, useState } from 'react'
 import type { Facility, StayOverview } from '../lib/api'
+import type { ExplainTopic } from '../lib/explain'
 import { greeting, type Lang, t } from '../lib/i18n'
 import { MessageBubble } from './MessageBubble'
 import { StayPanel } from './StayPanel'
@@ -13,11 +14,17 @@ interface Props {
   facilities: Facility[]
   refreshStay: () => void
   onOpenTrace: (traceId: string) => void
+  learning: boolean
+  onExplain: (topic: ExplainTopic) => void
+  onSession: (sessionId: string) => void
 }
 
-export function GuestView({ lang, room, stay, facilities, refreshStay, onOpenTrace }: Props) {
+export function GuestView({ lang, room, stay, facilities, refreshStay, onOpenTrace, learning, onExplain, onSession }: Props) {
   const s = t(lang)
-  const { messages, busy, send, stop, reset } = useChat(room, refreshStay)
+  const { messages, busy, pending, send, decide, stop, reset, sessionId } = useChat(room, refreshStay)
+
+  // Let the app know the session id (the AI Lab shows its state)
+  useEffect(() => onSession(sessionId), [sessionId, onSession])
   const [draft, setDraft] = useState('')
   const listRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
@@ -54,7 +61,7 @@ export function GuestView({ lang, room, stay, facilities, refreshStay, onOpenTra
               {s.yourStay} · {s.room} {stay.room_number}
             </summary>
             <div className="py-3">
-              <StayPanel stay={stay} facilities={[]} lang={lang} />
+              <StayPanel stay={stay} facilities={[]} lang={lang} learning={learning} onExplain={onExplain} onChanged={refreshStay} />
             </div>
           </details>
         )}
@@ -82,11 +89,22 @@ export function GuestView({ lang, room, stay, facilities, refreshStay, onOpenTra
               </div>
             </div>
           ) : (
-            messages.map((m) => <MessageBubble key={m.id} message={m} lang={lang} onOpenTrace={onOpenTrace} />)
+            messages.map((m) => (
+              <MessageBubble
+                key={m.id}
+                message={m}
+                lang={lang}
+                busy={busy}
+                learning={learning}
+                onOpenTrace={onOpenTrace}
+                onExplain={onExplain}
+                onDecide={(approved) => void decide(approved, approved ? s.decisionYes : s.decisionNo)}
+              />
+            ))
           )}
         </div>
 
-        {messages.length > 0 && !busy && (
+        {messages.length > 0 && !busy && !pending && (
           <div className="flex flex-wrap gap-1.5 pb-2">
             {s.quick.slice(0, 4).map((q) => (
               <button
@@ -120,7 +138,8 @@ export function GuestView({ lang, room, stay, facilities, refreshStay, onOpenTra
             onKeyDown={onKeyDown}
             rows={1}
             maxLength={2000}
-            placeholder={s.placeholder}
+            disabled={pending}
+            placeholder={pending ? s.pendingPlaceholder : s.placeholder}
             className="max-h-40 min-h-[42px] flex-1 resize-none bg-transparent px-1 py-2.5 text-[15px] outline-none placeholder:text-muted/70"
           />
           {busy ? (
@@ -130,7 +149,7 @@ export function GuestView({ lang, room, stay, facilities, refreshStay, onOpenTra
           ) : (
             <button
               type="submit"
-              disabled={!draft.trim()}
+              disabled={!draft.trim() || pending}
               aria-label={s.send}
               className="rounded-xl bg-river p-2.5 text-white transition-colors hover:bg-river-dark disabled:bg-line"
             >
@@ -142,7 +161,7 @@ export function GuestView({ lang, room, stay, facilities, refreshStay, onOpenTra
       </section>
 
       <aside className="hidden min-h-0 overflow-y-auto border-l border-line py-6 pl-6 lg:block">
-        <StayPanel stay={stay} facilities={facilities} lang={lang} />
+        <StayPanel stay={stay} facilities={facilities} lang={lang} learning={learning} onExplain={onExplain} onChanged={refreshStay} />
       </aside>
     </div>
   )

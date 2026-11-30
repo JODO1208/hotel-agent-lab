@@ -14,7 +14,7 @@ from pydantic import BaseModel, Field
 
 Intent = Literal[
     "hotel_info", "my_stay", "availability", "dining", "housekeeping",
-    "maintenance", "concierge", "complaint", "emergency", "smalltalk",
+    "maintenance", "concierge", "complaint", "preferences", "emergency", "smalltalk",
 ]
 
 
@@ -28,32 +28,37 @@ class IntentResult(BaseModel):
 
 INTENT_DESCRIPTIONS: dict[str, str] = {
     "hotel_info": "questions about hotel rules, services, times, fees, facilities, Wi-Fi, parking, pets, spa, breakfast",
-    "my_stay": "the guest's own booking: check-out date, late check-out, early check-in, extending the stay",
+    "my_stay": "the guest's own booking: check-out date, late check-out (asking or booking it), early check-in, extending the stay",
     "availability": "free rooms or prices for new dates (a new or additional booking)",
-    "dining": "restaurant, tonight's dinner, menu, dishes, allergens, room service food",
+    "dining": "restaurant, tonight's dinner, menu, dishes, allergens, ordering room service food or drinks",
     "housekeeping": "towels, pillows, blankets, cleaning, baby cot, amenities brought to the room",
     "maintenance": "something in the room is broken: air conditioning, heating, light, TV, Wi-Fi, water, toilet",
     "concierge": "restaurants or sights nearby, taxi, airport transfer, tours, activities, day planning",
     "complaint": "dissatisfaction: dirty room, noise, long wait, bad service, wrong order",
+    "preferences": "the guest states a lasting preference to remember (diet, allergy, language, room wish), "
+                   "asks what you remember about them, or asks you to forget it",
     "emergency": "danger to people or property: fire, smoke, injury, medical problem, flooding, gas smell",
     "smalltalk": "greetings, thanks, chit-chat, anything not about the hotel",
 }
 
 TOOLSETS: dict[str, list[str]] = {
     "hotel_info": ["search_hotel_knowledge", "get_hotel_information"],
-    "my_stay": ["get_my_booking", "check_late_checkout", "check_room_availability", "search_hotel_knowledge"],
+    "my_stay": ["get_my_booking", "check_late_checkout", "book_late_checkout", "extend_stay",
+                "check_room_availability", "search_hotel_knowledge"],
     "availability": ["check_room_availability", "search_hotel_knowledge"],
-    "dining": ["get_restaurant_specials", "search_menu", "search_hotel_knowledge"],
+    "dining": ["get_restaurant_specials", "search_menu", "order_room_service", "remember_preference",
+               "search_hotel_knowledge"],
     "housekeeping": ["create_service_request", "get_my_service_requests", "search_hotel_knowledge"],
     "maintenance": ["create_service_request", "get_my_service_requests", "search_hotel_knowledge"],
     "concierge": ["recommend_local_places", "list_concierge_offers", "search_hotel_knowledge", "create_service_request"],
     "complaint": ["create_service_request", "get_my_booking", "get_my_service_requests", "search_hotel_knowledge"],
+    "preferences": ["remember_preference", "list_my_preferences", "forget_preference"],
     "emergency": [],
     "smalltalk": [],
 }
 
 # Intents whose answers must be grounded in a tool result (validated after the agent answers).
-GROUNDED_INTENTS = {k for k, v in TOOLSETS.items() if v}
+GROUNDED_INTENTS = {k for k, v in TOOLSETS.items() if v} - {"preferences"}
 
 INTENT_GUIDES: dict[str, str] = {
     "hotel_info": "Search the knowledge base first. Answer only from the passages and name the source document.",
@@ -62,13 +67,19 @@ INTENT_GUIDES: dict[str, str] = {
         "requested_time matches the wish (e.g. 'one hour later' than 11:00 = 12:00) and quote exactly its fee. "
         "For other times use check_late_checkout. For early check-in use the booking's early_check_in field; "
         "if the guest asks in general (not about their booking), search the knowledge base. "
-        "For extending the stay, check availability for the extra nights "
-        "and explain that the front desk confirms the extension. Never confirm changes yourself."
+        "If the guest wants to BOOK a late check-out, call book_late_checkout with the matching time. "
+        "To extend the stay, call extend_stay with the new departure date (ask for it if missing). "
+        "These tools show the guest a confirmation dialog with the price – never ask for confirmation in text "
+        "and never claim a change before the tool result says it was booked."
     ),
     "availability": "If dates or the number of guests are missing, ask for them. Then check availability and list prices.",
     "dining": (
-        "For 'today/tonight' use the daily special; for dishes use the menu. Respect allergies strictly: "
-        "never recommend a dish containing an allergen the guest mentioned."
+        "For 'today/tonight' use the daily special; for dishes use the menu. Respect allergies strictly "
+        "(also those in the guest's saved preferences): never recommend a dish containing such an allergen. "
+        "To order room service: find the items with search_menu(room_service_only=true), then call "
+        "order_room_service with their ids – the guest confirms price and items in a dialog. Pass "
+        "special_requests only if the guest stated some. "
+        "If the guest mentions a lasting allergy or diet, you may offer to remember it via remember_preference."
     ),
     "housekeeping": "Create a housekeeping request with exact items and quantities, then confirm briefly what was requested.",
     "maintenance": (
@@ -85,6 +96,12 @@ INTENT_GUIDES: dict[str, str] = {
         "front_desk request (category 'complaint', priority 'high' if sleep or use of the room is affected) – "
         "do not ask for permission first. Then offer a concrete remedy (noise: check for another room; dirty: "
         "re-cleaning) and say that the duty manager will follow up."
+    ),
+    "preferences": (
+        "To remember something, call remember_preference with a short value and reason – the guest gives "
+        "consent in a dialog. Only lasting preferences of these categories: language, diet, allergy, room, "
+        "service. Never store contact, payment or identity data. To show what you remember use "
+        "list_my_preferences; to forget use forget_preference."
     ),
     "smalltalk": "Answer briefly and warmly. Offer help with the stay. Do not make up hotel facts.",
 }
@@ -110,6 +127,7 @@ def detect_emergency(text: str) -> bool:
 
 # Fallback if the LLM classifier fails (timeout, invalid JSON): simple keyword rules.
 _KEYWORDS: list[tuple[str, str]] = [
+    ("preferences", r"merk dir|merken sie sich|remember (that|this|me)|was weißt du über mich|what do you know about me|vergiss|forget (it|that|my)"),
     ("complaint", r"beschwer|unzufrieden|schmutzig|dreckig|laut|complain|dirty|noisy|unhappy|wartezeit|waiting"),
     ("maintenance", r"kaputt|defekt|funktioniert nicht|geht nicht|broken|not working|doesn'?t work|klimaanlage|heizung|air ?con"),
     ("housekeeping", r"handt[uü]ch|kissen|decke|reinigung|towel|pillow|blanket|cleaning|babybett"),

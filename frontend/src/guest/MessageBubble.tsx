@@ -1,22 +1,35 @@
-import { AlertCircle, BookOpen, Check, ChevronRight, Loader2, ShieldAlert, X } from 'lucide-react'
+import { AlertCircle, BookOpen, Check, ChevronRight, Hourglass, Loader2, ShieldAlert, X } from 'lucide-react'
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
+import { ExplainButton } from '../components/ExplainDrawer'
+import type { ExplainTopic } from '../lib/explain'
 import { documentLabel, intentLabel, type Lang, t, toolLabel } from '../lib/i18n'
+import { ConfirmationCard } from './ConfirmationCard'
 import type { ChatMessage } from './useChat'
 
 interface Props {
   message: ChatMessage
   lang: Lang
+  busy: boolean
+  learning: boolean
   onOpenTrace: (traceId: string) => void
+  onDecide: (approved: boolean) => void
+  onExplain: (topic: ExplainTopic) => void
 }
 
-export function MessageBubble({ message, lang, onOpenTrace }: Props) {
+export function MessageBubble({ message, lang, busy, learning, onOpenTrace, onDecide, onExplain }: Props) {
   const s = t(lang)
 
   if (message.role === 'guest') {
     return (
       <div className="animate-in flex justify-end">
-        <div className="max-w-[85%] rounded-2xl rounded-br-md bg-river px-4 py-2.5 text-[15px] leading-relaxed text-white whitespace-pre-wrap sm:max-w-[75%]">
+        <div
+          className={
+            message.isDecision
+              ? 'rounded-full border border-river px-3 py-1 text-sm text-river'
+              : 'max-w-[85%] rounded-2xl rounded-br-md bg-river px-4 py-2.5 text-[15px] leading-relaxed whitespace-pre-wrap text-white sm:max-w-[75%]'
+          }
+        >
           {message.text}
         </div>
       </div>
@@ -24,6 +37,7 @@ export function MessageBubble({ message, lang, onOpenTrace }: Props) {
   }
 
   const waiting = message.status === 'streaming' && !message.text
+  const showBubble = message.status !== 'awaiting' && !(message.confirmation && !message.text)
   return (
     <div className="animate-in flex gap-3">
       <div
@@ -34,13 +48,16 @@ export function MessageBubble({ message, lang, onOpenTrace }: Props) {
       </div>
       <div className="min-w-0 max-w-[85%] flex-1 sm:max-w-[80%]">
         {message.intent && (
-          <p
-            className={`mb-1.5 inline-flex items-center gap-1 text-[11px] tracking-wider uppercase ${
-              message.intent === 'emergency' ? 'font-semibold text-alert' : 'text-brass'
-            }`}
-          >
-            {message.intent === 'emergency' && <ShieldAlert className="size-3.5" aria-hidden />}
-            {intentLabel(message.intent, lang)}
+          <p className="mb-1.5 flex items-center gap-1.5">
+            <span
+              className={`inline-flex items-center gap-1 text-[11px] tracking-wider uppercase ${
+                message.intent === 'emergency' ? 'font-semibold text-alert' : 'text-brass'
+              }`}
+            >
+              {message.intent === 'emergency' && <ShieldAlert className="size-3.5" aria-hidden />}
+              {intentLabel(message.intent, lang)}
+            </span>
+            {learning && <ExplainButton onClick={() => onExplain({ kind: 'intent', intent: message.intent! })} />}
           </p>
         )}
         {message.steps.length > 0 && (
@@ -51,9 +68,13 @@ export function MessageBubble({ message, lang, onOpenTrace }: Props) {
                 className="inline-flex items-center gap-1.5 rounded-full border border-line bg-card px-2.5 py-1 text-xs text-muted"
               >
                 {step.status === 'running' && <Loader2 className="size-3 animate-spin" aria-hidden />}
+                {step.status === 'waiting' && <Hourglass className="size-3 text-brass" aria-hidden />}
                 {step.status === 'ok' && <Check className="size-3 text-river" aria-hidden />}
                 {step.status === 'error' && <X className="size-3 text-alert" aria-hidden />}
                 {toolLabel(step.name, lang)}
+                {learning && (
+                  <ExplainButton onClick={() => onExplain({ kind: 'tool', name: step.name, status: step.status })} />
+                )}
               </li>
             ))}
           </ul>
@@ -65,17 +86,36 @@ export function MessageBubble({ message, lang, onOpenTrace }: Props) {
             <span>{message.text || s.errorGeneric}</span>
           </div>
         ) : (
-          <div className="rounded-2xl rounded-tl-md border border-line bg-card px-4 py-3 text-[15px] shadow-[0_1px_2px_rgba(30,38,41,0.04)]">
-            {waiting ? (
-              <span className="inline-flex items-center gap-2 text-muted">
-                <Loader2 className="size-4 animate-spin" aria-hidden />
-                {s.thinking}
+          showBubble && (
+            <div className="rounded-2xl rounded-tl-md border border-line bg-card px-4 py-3 text-[15px] shadow-[0_1px_2px_rgba(30,38,41,0.04)]">
+              {waiting ? (
+                <span className="inline-flex items-center gap-2 text-muted">
+                  <Loader2 className="size-4 animate-spin" aria-hidden />
+                  {s.thinking}
+                </span>
+              ) : (
+                // react-markdown does not render raw HTML from the model -> no XSS via answers
+                <div className="prose-lumen">
+                  <Markdown remarkPlugins={[remarkGfm]}>{message.text}</Markdown>
+                </div>
+              )}
+            </div>
+          )
+        )}
+
+        {message.confirmation && (
+          <div className="relative">
+            <ConfirmationCard
+              confirmation={message.confirmation}
+              lang={lang}
+              decision={message.decision}
+              disabled={busy}
+              onDecide={onDecide}
+            />
+            {learning && (
+              <span className="absolute top-3 right-3">
+                <ExplainButton onClick={() => onExplain({ kind: 'confirmation', confirmation: message.confirmation! })} />
               </span>
-            ) : (
-              // react-markdown does not render raw HTML from the model -> no XSS via answers
-              <div className="prose-lumen">
-                <Markdown remarkPlugins={[remarkGfm]}>{message.text}</Markdown>
-              </div>
             )}
           </div>
         )}
@@ -89,6 +129,7 @@ export function MessageBubble({ message, lang, onOpenTrace }: Props) {
                 {documentLabel(src.source)} › {src.section}
               </span>
             ))}
+            {learning && <ExplainButton onClick={() => onExplain({ kind: 'sources', sources: message.sources! })} />}
           </div>
         )}
 

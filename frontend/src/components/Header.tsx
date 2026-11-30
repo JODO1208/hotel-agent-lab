@@ -1,4 +1,4 @@
-import { Cpu, FlaskConical, Hotel } from 'lucide-react'
+import { Cpu, FlaskConical, GraduationCap, Hotel } from 'lucide-react'
 import type { DemoGuest, Health } from '../lib/api'
 import { type Lang, t } from '../lib/i18n'
 
@@ -13,9 +13,11 @@ interface Props {
   room: string | null
   onRoom: (room: string | null) => void
   health: Health | null
+  learning: boolean
+  onLearning: (on: boolean) => void
 }
 
-export function Header({ view, onView, lang, onLang, guests, room, onRoom, health }: Props) {
+export function Header({ view, onView, lang, onLang, guests, room, onRoom, health, learning, onLearning }: Props) {
   const s = t(lang)
   const modelOk = health?.ollama_reachable && health.llm.installed !== false
 
@@ -61,6 +63,23 @@ export function Header({ view, onView, lang, onLang, guests, room, onRoom, healt
             ))}
           </select>
         </label>
+
+        <button
+          type="button"
+          role="switch"
+          aria-checked={learning}
+          onClick={() => onLearning(!learning)}
+          title="Learning Mode: Erklär-Buttons an Intent, Tools, Quellen und Trace-Schritten"
+          className={`inline-flex items-center gap-1.5 rounded-lg border px-2 py-1.5 text-xs transition-colors ${
+            learning ? 'border-river bg-river-soft text-river' : 'border-line bg-card text-muted hover:text-ink'
+          }`}
+        >
+          <GraduationCap className="size-4" aria-hidden />
+          <span className="hidden sm:inline">Learning</span>
+          <span className={`h-3.5 w-6 rounded-full p-0.5 transition-colors ${learning ? 'bg-river' : 'bg-line'}`} aria-hidden>
+            <span className={`block size-2.5 rounded-full bg-white transition-transform ${learning ? 'translate-x-2.5' : ''}`} />
+          </span>
+        </button>
 
         <div className="flex rounded-lg border border-line bg-card text-xs" role="group" aria-label="Sprache / Language">
           {(['de', 'en'] as const).map((l) => (

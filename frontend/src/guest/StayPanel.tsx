@@ -1,5 +1,8 @@
-import { BedDouble, Clock, Coffee } from 'lucide-react'
-import type { Facility, StayOverview } from '../lib/api'
+import { BedDouble, Brain, Clock, Coffee, Trash2, UtensilsCrossed } from 'lucide-react'
+import { useState } from 'react'
+import { ExplainButton } from '../components/ExplainDrawer'
+import { api, type Facility, type StayOverview } from '../lib/api'
+import type { ExplainTopic } from '../lib/explain'
 import { formatDate, type Lang, t } from '../lib/i18n'
 
 const statusStyle: Record<string, string> = {
@@ -23,8 +26,34 @@ function hoursLabel(key: string, lang: Lang): string {
   return (lang === 'de' ? de : en)[key] ?? key
 }
 
-export function StayPanel({ stay, facilities, lang }: { stay: StayOverview | null; facilities: Facility[]; lang: Lang }) {
+const CATEGORY: Record<string, { de: string; en: string }> = {
+  language: { de: 'Sprache', en: 'Language' },
+  diet: { de: 'Ernährung', en: 'Diet' },
+  allergy: { de: 'Allergie', en: 'Allergy' },
+  room: { de: 'Zimmer', en: 'Room' },
+  service: { de: 'Service', en: 'Service' },
+}
+
+interface Props {
+  stay: StayOverview | null
+  facilities: Facility[]
+  lang: Lang
+  learning?: boolean
+  onExplain?: (topic: ExplainTopic) => void
+  onChanged?: () => void
+}
+
+export function StayPanel({ stay, facilities, lang, learning, onExplain, onChanged }: Props) {
   const s = t(lang)
+  const [deleting, setDeleting] = useState(false)
+
+  const forget = async (id?: number) => {
+    if (!stay) return
+    setDeleting(true)
+    await api.forgetMemory(stay.room_number, id).catch(() => undefined)
+    setDeleting(false)
+    onChanged?.()
+  }
   const requests = stay?.service_requests.slice(0, 6) ?? []
   const shown = FACILITY_ORDER.map((code) => facilities.find((f) => f.code === code)).filter(Boolean) as Facility[]
 
@@ -46,6 +75,9 @@ export function StayPanel({ stay, facilities, lang }: { stay: StayOverview | nul
               <dt className="sr-only">{s.checkout}</dt>
               <dd>
                 {s.checkout}: {formatDate(stay.check_out, lang)}, {stay.check_out_time} · {stay.nights} {s.nights}
+                {stay.booking_changes.some((c) => c.change === 'late_checkout') && (
+                  <span className="mt-0.5 block text-xs text-river">{s.lateCheckout}</span>
+                )}
               </dd>
             </div>
             {stay.breakfast_included && (
@@ -55,6 +87,68 @@ export function StayPanel({ stay, facilities, lang }: { stay: StayOverview | nul
               </div>
             )}
           </dl>
+        </section>
+      )}
+
+      {stay && stay.orders.length > 0 && (
+        <section aria-labelledby="orders-heading">
+          <h2 id="orders-heading" className="mb-3 font-serif text-lg">{s.orders}</h2>
+          <ul className="space-y-2 text-sm">
+            {stay.orders.slice(0, 4).map((o) => (
+              <li key={o.id} className="animate-in flex items-start gap-2.5">
+                <UtensilsCrossed className="mt-0.5 size-4 shrink-0 text-brass" aria-hidden />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate">
+                    {o.lines.map((l) => `${l.quantity}× ${lang === 'de' ? l.name_de : l.name_en}`).join(', ')}
+                  </span>
+                  <span className="text-xs text-muted">
+                    #{o.id} · {o.total.toFixed(2)} EUR · {new Date(o.created_at).toLocaleTimeString(lang === 'de' ? 'de-DE' : 'en-GB', { hour: '2-digit', minute: '2-digit' })}
+                  </span>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {stay && (
+        <section aria-labelledby="memory-heading">
+          <h2 id="memory-heading" className="mb-3 flex items-center gap-2 font-serif text-lg">
+            <Brain className="size-4 text-river" aria-hidden />
+            {s.memory}
+            {learning && onExplain && <ExplainButton onClick={() => onExplain({ kind: 'memory' })} />}
+          </h2>
+          {stay.preferences.length === 0 ? (
+            <p className="text-sm text-muted">{s.memoryEmpty}</p>
+          ) : (
+            <>
+              <ul className="space-y-1.5 text-sm">
+                {stay.preferences.map((p) => (
+                  <li key={p.id} className="animate-in flex items-center gap-2">
+                    <span className="rounded bg-river-soft px-1.5 py-0.5 text-[11px] text-river">{CATEGORY[p.category]?.[lang] ?? p.category}</span>
+                    <span className="min-w-0 flex-1 truncate" title={p.reason}>{p.value}</span>
+                    <button
+                      type="button"
+                      onClick={() => void forget(p.id)}
+                      disabled={deleting}
+                      aria-label={`${s.forget}: ${p.value}`}
+                      className="rounded p-1 text-muted hover:bg-alert-soft hover:text-alert"
+                    >
+                      <Trash2 className="size-3.5" aria-hidden />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+              <button
+                type="button"
+                onClick={() => void forget()}
+                disabled={deleting}
+                className="mt-2 text-xs text-muted underline hover:text-alert"
+              >
+                {s.forgetAll}
+              </button>
+            </>
+          )}
         </section>
       )}
 

@@ -17,7 +17,7 @@ from langgraph.checkpoint.memory import InMemorySaver
 from app.agent.trace import TraceStore
 from app.api import chat, demo, health, hotel, rag
 from app.config import Settings, get_settings
-from app.db.connection import connect, is_initialized
+from app.db.connection import connect, create_schema, is_initialized
 from app.db.seed import build_database
 from app.services import build_services
 
@@ -39,6 +39,7 @@ def ensure_database(settings: Settings) -> None:
         conn = connect(path)
         try:
             if is_initialized(conn):
+                create_schema(conn)  # idempotent: adds tables introduced in newer versions
                 return
         finally:
             conn.close()
@@ -61,6 +62,7 @@ def create_app(
         app.state.checkpointer = InMemorySaver()
         app.state.traces = TraceStore()
         app.state.settings = settings
+        app.state.session_rooms = {}  # session_id -> room, see api/chat.py
         # Building the RAG index calls the embedding model – run it off the event loop.
         services = await asyncio.to_thread(
             build_services, settings, app.state.checkpointer, app.state.traces, chat_model, embeddings
@@ -73,7 +75,7 @@ def create_app(
     production = settings.app_env == "production"
     app = FastAPI(
         title=settings.app_name,
-        version="0.3.0",
+        version="0.4.0",
         lifespan=lifespan,
         # Interactive docs reveal the whole API surface – development only.
         docs_url=None if production else "/docs",

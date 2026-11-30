@@ -1,7 +1,9 @@
-import { Activity, BookOpen, RefreshCw } from 'lucide-react'
-import { useCallback, useEffect, useState } from 'react'
+import { Activity, BookOpen, Brain, RefreshCw } from 'lucide-react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, type Trace } from '../lib/api'
+import type { ExplainTopic } from '../lib/explain'
 import { RagView } from './RagView'
+import { StateView } from './StateView'
 import { TraceDetail } from './TraceDetail'
 
 const statusDot: Record<Trace['status'], string> = {
@@ -9,11 +11,21 @@ const statusDot: Record<Trace['status'], string> = {
   ok: 'bg-river',
   error: 'bg-alert',
   timeout: 'bg-alert',
+  waiting: 'bg-brass',
 }
 
-type LabTab = 'runs' | 'rag'
+type LabTab = 'runs' | 'state' | 'rag'
 
-export function LabView({ selectedId, onSelect }: { selectedId: string | null; onSelect: (id: string) => void }) {
+interface Props {
+  selectedId: string | null
+  onSelect: (id: string) => void
+  sessionId: string | null
+  room: string | null
+  learning: boolean
+  onExplain: (topic: ExplainTopic) => void
+}
+
+export function LabView({ selectedId, onSelect, sessionId, room, learning, onExplain }: Props) {
   const [tab, setTab] = useState<LabTab>('runs')
   const tabButton = (id: LabTab, label: string, Icon: typeof Activity) => (
     <button
@@ -33,11 +45,14 @@ export function LabView({ selectedId, onSelect }: { selectedId: string | null; o
     <div className="mx-auto flex h-full max-w-6xl flex-col px-4 sm:px-6">
       <nav className="flex gap-5 border-b border-line pt-4" aria-label="AI Lab">
         {tabButton('runs', 'Agent-Läufe', Activity)}
+        {tabButton('state', 'State & Gedächtnis', Brain)}
         {tabButton('rag', 'Wissen (RAG)', BookOpen)}
       </nav>
       <div className="min-h-0 flex-1 overflow-y-auto">
         {tab === 'runs' ? (
-          <RunsPanel selectedId={selectedId} onSelect={onSelect} />
+          <RunsPanel selectedId={selectedId} onSelect={onSelect} onExplain={learning ? onExplain : undefined} />
+        ) : tab === 'state' ? (
+          <StateView sessionId={sessionId} room={room} learning={learning} onExplain={onExplain} />
         ) : (
           <div className="py-6">
             <RagView />
@@ -48,24 +63,35 @@ export function LabView({ selectedId, onSelect }: { selectedId: string | null; o
   )
 }
 
-function RunsPanel({ selectedId, onSelect }: { selectedId: string | null; onSelect: (id: string) => void }) {
+function RunsPanel({
+  selectedId,
+  onSelect,
+  onExplain,
+}: {
+  selectedId: string | null
+  onSelect: (id: string) => void
+  onExplain?: (topic: ExplainTopic) => void
+}) {
   const [traces, setTraces] = useState<Trace[]>([])
   const [error, setError] = useState<string | null>(null)
+  const runningRef = useRef(false)
 
   const load = useCallback(async () => {
     try {
-      setTraces(await api.traces())
+      const list = await api.traces()
+      runningRef.current = list.some((t) => t.status === 'running')
+      setTraces(list)
       setError(null)
     } catch {
       setError('Traces could not be loaded (lab endpoints are only available in development).')
     }
   }, [])
 
-  // Poll the backend (an external system) every 3 s; the first poll fires immediately.
+  // Poll the backend (an external system): fast while a run is in progress (live graph), else every 3 s.
   useEffect(() => {
-    const id = window.setTimeout(function poll() {
-      void load()
-      timer = window.setTimeout(poll, 3000)
+    const id = window.setTimeout(async function poll() {
+      await load()
+      timer = window.setTimeout(poll, runningRef.current ? 600 : 3000)
     }, 0)
     let timer = id
     return () => window.clearTimeout(timer)
@@ -113,7 +139,7 @@ function RunsPanel({ selectedId, onSelect }: { selectedId: string | null; onSele
       </section>
 
       <section className="min-h-0 overflow-y-auto" aria-label="Trace">
-        {selected ? <TraceDetail trace={selected} /> : null}
+        {selected ? <TraceDetail trace={selected} onExplain={onExplain} /> : null}
       </section>
     </div>
   )

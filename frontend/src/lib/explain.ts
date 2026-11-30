@@ -1,0 +1,200 @@
+/**
+ * Learning Mode: explanations of what the agent just did.
+ *
+ * Built deterministically from real trace data plus fixed concept texts – no LLM involved, so the
+ * explanation always describes what actually happened (and never invents reasoning).
+ */
+import type { Confirmation, Source, Trace, TraceStep } from './api'
+
+export type ExplainTopic =
+  | { kind: 'intent'; intent: string }
+  | { kind: 'tool'; name: string; status: string }
+  | { kind: 'sources'; sources: Source[] }
+  | { kind: 'confirmation'; confirmation: Confirmation }
+  | { kind: 'memory' }
+  | { kind: 'step'; step: TraceStep; trace: Trace }
+
+export interface Explanation {
+  title: string
+  sections: { heading: string; body: string; data?: unknown }[]
+}
+
+const TOOL_PURPOSE: Record<string, string> = {
+  search_hotel_knowledge: 'Durchsucht die Wissensdatenbank (RAG) nach Textstellen, die die Frage beantworten.',
+  get_hotel_information: 'Liest strukturierte Hotelfakten (Zeiten, Gebühren, Öffnungszeiten) aus der Datenbank.',
+  check_room_availability: 'Prüft in der Datenbank, welche Zimmerkategorien im Zeitraum frei sind, inklusive Preis.',
+  get_my_booking: 'Liest die Buchung des angemeldeten Gastes – das Zimmer kommt aus dem Kontext, nicht vom Modell.',
+  check_late_checkout: 'Berechnet nach den Hausregeln, ob ein später Check-out möglich ist und was er kostet.',
+  book_late_checkout: 'Bucht den späten Check-out – erst nach Bestätigung durch den Gast.',
+  extend_stay: 'Verlängert den Aufenthalt im selben Zimmer – erst nach Bestätigung durch den Gast.',
+  search_menu: 'Durchsucht die Speisekarte mit Filtern für Allergene, vegetarisch/vegan und Room Service.',
+  get_restaurant_specials: 'Liest das Tagesgericht des Restaurants für ein Datum.',
+  order_room_service: 'Stellt eine Room-Service-Bestellung zusammen, berechnet den Preis und fragt den Gast.',
+  create_service_request: 'Legt eine Serviceanfrage (Ticket) für Housekeeping, Technik oder Rezeption an.',
+  get_my_service_requests: 'Liest den Status der Anfragen des Zimmers.',
+  recommend_local_places: 'Liest Empfehlungen in der Umgebung aus der Datenbank, sortiert nach Entfernung.',
+  list_concierge_offers: 'Liest buchbare Concierge-Angebote (Transfer, Touren, Massagen).',
+  remember_preference: 'Speichert eine Präferenz im Langzeitgedächtnis – nur mit Einwilligung des Gastes.',
+  list_my_preferences: 'Liest, was im Langzeitgedächtnis über den Gast gespeichert ist.',
+  forget_preference: 'Löscht gespeicherte Präferenzen (ohne Rückfrage – Löschen ist immer erlaubt).',
+}
+
+const INTENT_TOOLS: Record<string, string[]> = {
+  hotel_info: ['search_hotel_knowledge', 'get_hotel_information'],
+  my_stay: ['get_my_booking', 'check_late_checkout', 'book_late_checkout', 'extend_stay', 'check_room_availability', 'search_hotel_knowledge'],
+  availability: ['check_room_availability', 'search_hotel_knowledge'],
+  dining: ['get_restaurant_specials', 'search_menu', 'order_room_service', 'remember_preference', 'search_hotel_knowledge'],
+  housekeeping: ['create_service_request', 'get_my_service_requests', 'search_hotel_knowledge'],
+  maintenance: ['create_service_request', 'get_my_service_requests', 'search_hotel_knowledge'],
+  concierge: ['recommend_local_places', 'list_concierge_offers', 'search_hotel_knowledge', 'create_service_request'],
+  complaint: ['create_service_request', 'get_my_booking', 'get_my_service_requests', 'search_hotel_knowledge'],
+  preferences: ['remember_preference', 'list_my_preferences', 'forget_preference'],
+  emergency: [],
+  smalltalk: [],
+}
+
+const TOOL_CALLING =
+  'Tool Calling: Das Sprachmodell bekommt zu jedem Tool Name, Beschreibung und ein JSON-Schema der Parameter. Statt Text ' +
+  'kann es mit einem „Tool Call“ antworten (Name + Argumente). Unser Python-Code führt die Funktion aus und gibt das ' +
+  'Ergebnis an das Modell zurück, das dann weiterentscheidet: noch ein Tool oder die Antwort.'
+
+const RAG =
+  'RAG (Retrieval-Augmented Generation): Die Frage wird in einen Vektor (Embedding) umgewandelt. Eine Vektorsuche findet ' +
+  'die Textabschnitte (Chunks) mit der ähnlichsten Bedeutung. Nur diese Abschnitte bekommt das Modell als Kontext – so ' +
+  'antwortet es aus Hotelwissen statt aus Trainingswissen und kann die Quelle nennen.'
+
+const NODE_TEXT: Record<string, { what: string; alt: string }> = {
+  safety_check: {
+    what: 'Ein deterministischer Knoten (reiner Python-Code, kein LLM) prüft die Nachricht mit Regeln auf Notfälle.',
+    alt: 'Bei Notfall-Wörtern wäre der Graph direkt zu „Eskalation“ gesprungen – ohne LLM, in Millisekunden.',
+  },
+  classify_intent: {
+    what: 'Ein LLM-Aufruf mit strukturierter Ausgabe: Das Modell muss ein JSON-Objekt (Intent, Sprache, Zusammenfassung) liefern, das gegen ein Pydantic-Schema geprüft wird.',
+    alt: 'Hätte das LLM versagt, hätten Schlüsselwort-Regeln den Intent bestimmt (Fallback). Bei „emergency“ ginge es zur Eskalation.',
+  },
+  agent: {
+    what: 'Das LLM bekommt Systemprompt, Gesprächsverlauf, gespeicherte Präferenzen und nur die Tools, die zum Intent passen.',
+    alt: 'Es entscheidet selbst: ein Tool aufrufen (→ Knoten „Tools“) oder antworten (→ „Validierung“).',
+  },
+  tools: {
+    what: 'Ein ToolNode führt die Tool-Aufrufe aus. Ein Wrapper erzwingt im Code, dass nur erlaubte Tools des Intents laufen.',
+    alt: 'Ein nicht erlaubtes Tool wäre blockiert worden; ein Tool mit Bestätigung pausiert hier den ganzen Graphen (interrupt).',
+  },
+  validate: {
+    what: 'Ein deterministischer Prüfknoten: Ist die Antwort leer? Stammen Fakten aus einem Tool? Wurde eine zugesagte Anfrage wirklich angelegt?',
+    alt: 'Bei einem Problem geht es einmal zurück zum Agenten; bleibt eine zugesagte Aktion aus, legt der Workflow das Ticket selbst an.',
+  },
+  escalate: {
+    what: 'Der Notfallpfad: Der Workflow legt ein dringendes Ticket an und sendet eine feste Sicherheitsnachricht – ohne LLM.',
+    alt: 'Ohne Notfall wäre dieser Knoten übersprungen worden.',
+  },
+}
+
+export function explain(topic: ExplainTopic): Explanation {
+  switch (topic.kind) {
+    case 'intent': {
+      const tools = INTENT_TOOLS[topic.intent] ?? []
+      return {
+        title: `Intent: ${topic.intent}`,
+        sections: [
+          { heading: 'Was ist passiert?', body: 'Bevor der Agent antwortet, ordnet ein Klassifizierer die Nachricht einem Anliegen (Intent) zu. Das ist der „Router“ des Workflows.' },
+          {
+            heading: 'Wozu?',
+            body: tools.length
+              ? `Der Agent bekommt danach nur diese ${tools.length} Tools: ${tools.join(', ')}. Weniger Auswahl = zuverlässigere Entscheidungen bei kleinen Modellen. Die Liste wird im Code erzwungen.`
+              : 'Für diesen Intent bekommt der Agent keine Tools (Gespräch) bzw. der Workflow eskaliert sofort (Notfall).',
+          },
+          { heading: 'Ehrlich gesagt', body: 'Der Klassifizierer kann sich irren. Im AI Lab siehst du, ob der Intent vom LLM, von Regeln oder vom Fallback kam.' },
+        ],
+      }
+    }
+    case 'tool':
+      return {
+        title: `Tool: ${topic.name}`,
+        sections: [
+          { heading: 'Was macht dieses Tool?', body: TOOL_PURPOSE[topic.name] ?? 'Ein Hotel-Tool.' },
+          { heading: 'Was ist Tool Calling?', body: TOOL_CALLING },
+          {
+            heading: 'Status',
+            body:
+              topic.status === 'error'
+                ? 'Der Aufruf ist fehlgeschlagen oder wurde blockiert. Die Fehlermeldung ging an das Modell zurück, damit es reagieren kann – der Lauf stürzt nicht ab.'
+                : topic.status === 'waiting'
+                  ? 'Das Tool wartet auf deine Bestätigung. Der Workflow ist pausiert und gespeichert.'
+                  : 'Erfolgreich ausgeführt. Eingabe und Ausgabe siehst du im AI Lab beim jeweiligen Schritt.',
+          },
+        ],
+      }
+    case 'sources':
+      return {
+        title: 'Quellen (RAG)',
+        sections: [
+          { heading: 'Was ist RAG?', body: RAG },
+          { heading: 'Warum genau diese Abschnitte?', body: 'Sie hatten die höchste Kosinus-Ähnlichkeit zur Frage und lagen über der Relevanzschwelle (0,45). Höher = ähnlicher.', data: topic.sources.map((s) => `${s.score.toFixed(2)}  ${s.source} › ${s.section}`) },
+          { heading: 'Warum kann die Antwort trotzdem falsch sein?', body: 'Die Suche kann einen unpassenden Abschnitt finden (Rauschen), der richtige kann unter der Schwelle liegen, und das Modell kann beim Formulieren etwas hinzudichten. Quellen anzeigen macht das überprüfbar.' },
+        ],
+      }
+    case 'confirmation':
+      return {
+        title: 'Bestätigung (Human-in-the-Loop)',
+        sections: [
+          { heading: 'Was ist passiert?', body: `Das Tool hat ein Angebot berechnet („${topic.confirmation.title_de}“) und dann interrupt() aufgerufen. LangGraph hat den Graphen genau dort angehalten und den Zustand im Checkpointer gespeichert.` },
+          { heading: 'Warum?', body: 'Änderungen an Buchungen, Bestellungen und das Speichern persönlicher Präferenzen brauchen deine Zustimmung. Das Modell kann diese Bestätigung technisch nicht selbst geben – nur dein Klick setzt den Graphen mit Command(resume=…) fort.' },
+          { heading: 'Detail für Entwickler', body: 'Beim Fortsetzen läuft das Tool von vorn. Deshalb wird vor interrupt() nur gelesen und gerechnet; geschrieben wird erst danach.' },
+        ],
+      }
+    case 'memory':
+      return {
+        title: 'Gedächtnis: Kurzzeit vs. Langzeit vs. RAG',
+        sections: [
+          { heading: 'Kurzzeitgedächtnis', body: 'Der Gesprächsverlauf dieser Sitzung, gespeichert vom LangGraph-Checkpointer pro session_id. Er endet mit „Neues Gespräch“ und ist im AI Lab unter „State & Gedächtnis“ sichtbar.' },
+          { heading: 'Langzeitgedächtnis', body: 'Präferenzen pro Gast (Ernährung, Allergien, Sprache, Zimmerwünsche), gespeichert in SQLite – nur mit deiner Einwilligung, nur aus einer festen Liste von Kategorien, nie Kontakt-, Zahlungs- oder Ausweisdaten. Sie gelten auch für künftige Aufenthalte und sind jederzeit löschbar.' },
+          { heading: 'Unterschied zu RAG', body: 'RAG liefert allgemeines Hotelwissen für alle Gäste (Dokumente). Das Gedächtnis liefert persönliche Fakten über dich. Beide landen im Kontext des Modells – aus unterschiedlichen Quellen und mit unterschiedlichen Regeln.' },
+        ],
+      }
+    case 'step': {
+      const { step, trace } = topic
+      if (step.type === 'node') {
+        const n = NODE_TEXT[step.name]
+        const idx = trace.route.indexOf(step.name)
+        return {
+          title: `Knoten: ${step.name}`,
+          sections: [
+            { heading: 'Was ist ein Knoten?', body: 'Ein Schritt im LangGraph-Workflow: eine Funktion, die den gemeinsamen State liest und die Felder zurückgibt, die sie ändert. LangGraph führt die Änderungen zusammen.' },
+            { heading: 'Was passierte hier?', body: n?.what ?? '', data: step.output },
+            { heading: 'Warum diese Route?', body: `Bedingte Kanten (Python-Funktionen) haben anhand des States entschieden. Ausgeführte Reihenfolge: ${trace.route.join(' → ')}${idx >= 0 ? '' : ''}.` },
+            { heading: 'Welche Alternative wäre möglich?', body: n?.alt ?? '' },
+          ],
+        }
+      }
+      if (step.type === 'tool_call') {
+        return {
+          title: `Tool-Aufruf: ${step.name}`,
+          sections: [
+            { heading: 'Was macht dieses Tool?', body: TOOL_PURPOSE[step.name] ?? '' },
+            { heading: 'Welche Daten gingen hinein?', body: 'Die Argumente, die das Modell gewählt hat (validiert gegen das Schema):', data: step.input },
+            { heading: 'Was kam zurück?', body: step.status === 'waiting' ? 'Noch nichts – das Tool wartet auf die Bestätigung des Gastes.' : 'Dieses Ergebnis ging als ToolMessage zurück an das Modell:', data: step.error ?? step.output },
+            { heading: 'Warum wird es gebraucht?', body: step.name === 'search_hotel_knowledge' ? RAG : 'Fakten kommen aus der Datenbank, nicht aus dem „Gedächtnis“ des Modells – so werden Preise und Regeln nicht erfunden.' },
+          ],
+        }
+      }
+      const out = (step.output ?? {}) as { tool_calls?: { name: string }[]; content?: string }
+      return {
+        title: `Modellaufruf (${step.node ?? 'model'})`,
+        sections: [
+          {
+            heading: 'Was ist passiert?',
+            body:
+              step.node === 'classify_intent'
+                ? 'Das LLM hat strukturiert klassifiziert (JSON nach Schema) – kein Freitext, keine Gedankenkette.'
+                : out.tool_calls && out.tool_calls.length
+                  ? `Das LLM hat entschieden, Tools aufzurufen: ${out.tool_calls.map((c) => c.name).join(', ')}.`
+                  : 'Das LLM hat die Antwort an den Gast formuliert.',
+          },
+          { heading: 'Tokens', body: step.tokens ? `${step.tokens.input_tokens} Tokens Input (Prompt, Verlauf, Tool-Ergebnisse) → ${step.tokens.output_tokens} Tokens Output. Der Input wächst mit jedem Schritt.` : 'Keine Token-Angabe vom Modell.' },
+          { heading: 'Was du nicht siehst', body: 'Versteckte Gedankengänge zeigen wir bewusst nicht (und der Denkmodus von qwen3 ist aus). Sichtbar sind Entscheidungen, Tool-Aufrufe und Ergebnisse.' },
+        ],
+      }
+    }
+  }
+}
