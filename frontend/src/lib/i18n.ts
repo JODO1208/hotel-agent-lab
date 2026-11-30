@@ -1,0 +1,118 @@
+export type Lang = 'de' | 'en'
+
+const strings = {
+  de: {
+    guest: 'Rezeption',
+    lab: 'AI Lab',
+    greetingMorning: 'Guten Morgen',
+    greetingDay: 'Guten Tag',
+    greetingEvening: 'Guten Abend',
+    welcomeText: 'Ich bin die digitale Rezeption der Maison Lumen. Wie kann ich Ihren Aufenthalt angenehmer machen?',
+    placeholder: 'Ihre Nachricht an die Rezeption …',
+    send: 'Senden',
+    stop: 'Stopp',
+    newChat: 'Neues Gespräch',
+    yourStay: 'Ihr Aufenthalt',
+    room: 'Zimmer',
+    checkout: 'Abreise',
+    nights: 'Nächte',
+    breakfast: 'Frühstück inklusive',
+    yourRequests: 'Ihre Anfragen',
+    noRequests: 'Keine Anfragen bisher.',
+    hotelHours: 'Öffnungszeiten',
+    guestAs: 'Angemeldet als',
+    notGuest: 'Ohne Zimmer (Interessent)',
+    thinking: 'Die Rezeption arbeitet …',
+    steps: 'Schritte',
+    viewTrace: 'Im AI Lab ansehen',
+    errorGeneric: 'Die Anfrage konnte nicht verarbeitet werden. Bitte versuchen Sie es erneut.',
+    backendDown: 'Das Backend ist nicht erreichbar. Läuft der Server auf Port 8010?',
+    modelDown: 'Das Sprachmodell ist nicht erreichbar. Läuft Ollama?',
+    simulation: 'Simulation · alle Daten sind fiktiv',
+    status: { open: 'Offen', in_progress: 'In Arbeit', done: 'Erledigt', cancelled: 'Storniert' },
+    quick: [
+      { label: 'Check-out & Late Check-out', prompt: 'Wann ist mein Check-out und kann ich später auschecken?' },
+      { label: 'Heute Abend im Restaurant', prompt: 'Was gibt es heute Abend im Restaurant?' },
+      { label: 'Extra Handtücher', prompt: 'Ich hätte gerne zwei zusätzliche Handtücher.' },
+      { label: 'Technisches Problem', prompt: 'Die Klimaanlage in meinem Zimmer funktioniert nicht.' },
+      { label: 'Italienisch essen', prompt: 'Kannst du mir ein gutes italienisches Restaurant empfehlen?' },
+      { label: 'Taxi zum Flughafen', prompt: 'Kannst du mir ein Taxi zum Flughafen organisieren?' },
+    ],
+  },
+  en: {
+    guest: 'Front desk',
+    lab: 'AI Lab',
+    greetingMorning: 'Good morning',
+    greetingDay: 'Good afternoon',
+    greetingEvening: 'Good evening',
+    welcomeText: "I'm the digital front desk of Maison Lumen. How can I make your stay more pleasant?",
+    placeholder: 'Your message to the front desk …',
+    send: 'Send',
+    stop: 'Stop',
+    newChat: 'New conversation',
+    yourStay: 'Your stay',
+    room: 'Room',
+    checkout: 'Departure',
+    nights: 'nights',
+    breakfast: 'Breakfast included',
+    yourRequests: 'Your requests',
+    noRequests: 'No requests yet.',
+    hotelHours: 'Opening hours',
+    guestAs: 'Signed in as',
+    notGuest: 'No room (prospective guest)',
+    thinking: 'The front desk is working …',
+    steps: 'steps',
+    viewTrace: 'View in AI Lab',
+    errorGeneric: 'Your request could not be processed. Please try again.',
+    backendDown: 'The backend is not reachable. Is the server running on port 8010?',
+    modelDown: 'The language model is not reachable. Is Ollama running?',
+    simulation: 'Simulation · all data is fictional',
+    status: { open: 'Open', in_progress: 'In progress', done: 'Done', cancelled: 'Cancelled' },
+    quick: [
+      { label: 'Check-out & late check-out', prompt: 'When is my check-out and can I check out later?' },
+      { label: "Tonight's dinner", prompt: "What's on the restaurant menu tonight?" },
+      { label: 'Extra towels', prompt: "I'd like two extra towels, please." },
+      { label: 'Technical issue', prompt: "The air conditioning in my room isn't working." },
+      { label: 'Italian food', prompt: 'Can you recommend a good Italian restaurant?' },
+      { label: 'Airport taxi', prompt: 'Can you arrange a taxi to the airport?' },
+    ],
+  },
+} as const
+
+export type Strings = (typeof strings)[Lang]
+
+export function t(lang: Lang): Strings {
+  return strings[lang]
+}
+
+/** Human-friendly labels for tool names, shown to guests instead of function names. */
+const toolLabels: Record<string, { de: string; en: string }> = {
+  get_hotel_information: { de: 'Hotelinformationen geprüft', en: 'Checked hotel information' },
+  check_room_availability: { de: 'Verfügbarkeit geprüft', en: 'Checked availability' },
+  get_my_booking: { de: 'Buchung abgerufen', en: 'Looked up your booking' },
+  check_late_checkout: { de: 'Late Check-out geprüft', en: 'Checked late check-out' },
+  search_menu: { de: 'Speisekarte durchsucht', en: 'Searched the menu' },
+  get_restaurant_specials: { de: 'Tagesgericht abgerufen', en: "Checked today's special" },
+  create_service_request: { de: 'Serviceanfrage erstellt', en: 'Created a service request' },
+  get_my_service_requests: { de: 'Anfragen abgerufen', en: 'Checked your requests' },
+  recommend_local_places: { de: 'Empfehlungen gesucht', en: 'Found recommendations' },
+  list_concierge_offers: { de: 'Concierge-Angebote geprüft', en: 'Checked concierge offers' },
+}
+
+export function toolLabel(name: string, lang: Lang): string {
+  return toolLabels[name]?.[lang] ?? name
+}
+
+export function greeting(lang: Lang, now = new Date()): string {
+  const s = t(lang)
+  const h = now.getHours()
+  return h < 11 ? s.greetingMorning : h < 18 ? s.greetingDay : s.greetingEvening
+}
+
+export function formatDate(iso: string, lang: Lang): string {
+  return new Date(`${iso}T12:00:00`).toLocaleDateString(lang === 'de' ? 'de-DE' : 'en-GB', {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+  })
+}

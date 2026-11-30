@@ -55,3 +55,14 @@ logs/
 
 # --- Claude Code local settings ---
 .claude/settings.local.json
+
+# --- More secret patterns ---
+.env.local
+.env.*.local
+*.p12
+*.pfx
+id_rsa*
+id_ed25519*
+credentials*.json
+service-account*.json
+.npmrc

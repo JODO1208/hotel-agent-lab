@@ -1,0 +1,58 @@
+@import "tailwindcss";
+
+/* Maison Lumen – warm paper, deep ink, river teal, a touch of brass.
+   System font stacks only: no third-party font requests (privacy, no tracking). */
+@theme {
+  --color-paper: #f6f3ee;
+  --color-card: #ffffff;
+  --color-ink: #1e2629;
+  --color-muted: #687074;
+  --color-line: #e5dfd6;
+  --color-brass: #9c7642;
+  --color-brass-soft: #f3ece1;
+  --color-river: #2e5a5e;
+  --color-river-dark: #234548;
+  --color-river-soft: #e7efef;
+  --color-alert: #a4443a;
+  --color-alert-soft: #f8e9e6;
+
+  --font-serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  background: var(--color-paper);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Markdown answers from the agent */
+.prose-lumen p { margin: 0.35rem 0; line-height: 1.6; }
+.prose-lumen ul, .prose-lumen ol { margin: 0.4rem 0 0.4rem 1.2rem; }
+.prose-lumen ul { list-style: disc; }
+.prose-lumen ol { list-style: decimal; }
+.prose-lumen li { margin: 0.15rem 0; line-height: 1.55; }
+.prose-lumen strong { font-weight: 600; }
+.prose-lumen a { color: var(--color-river); text-decoration: underline; }
+.prose-lumen code { font-family: var(--font-mono); font-size: 0.85em; background: var(--color-paper); padding: 0 0.25rem; border-radius: 0.25rem; }
+.prose-lumen table { border-collapse: collapse; margin: 0.5rem 0; font-size: 0.9em; }
+.prose-lumen th, .prose-lumen td { border: 1px solid var(--color-line); padding: 0.25rem 0.5rem; text-align: left; }
+
+@keyframes lumen-fade-in {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: none; }
+}
+.animate-in { animation: lumen-fade-in 0.25s ease-out both; }
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-in { animation: none; }
+  * { transition: none !important; }
+}

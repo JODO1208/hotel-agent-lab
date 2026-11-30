@@ -47,5 +47,16 @@ def test_menu_endpoint_with_allergen_filter(client):
     assert items and all(not {"gluten", "milk"} & set(i["allergens"]) for i in items)
 
 
+def test_demo_guests_and_stay_overview(client):
+    guests = client.get("/api/demo/guests").json()
+    assert "102" in [g["room_number"] for g in guests]
+    assert all("email" not in g for g in guests)
+
+    overview = client.get("/api/demo/rooms/101/overview").json()
+    assert overview["guest_first_name"] == "Lena" and overview["check_out_time"] == "11:00"
+    assert client.get("/api/demo/rooms/106/overview").status_code == 404
+    assert client.get("/api/demo/rooms/abc/overview").status_code == 422
+
+
 def test_specials_endpoint(client):
     assert len(client.get("/api/specials", params={"day": REF.isoformat()}).json()) == 1

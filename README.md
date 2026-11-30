@@ -21,18 +21,18 @@ At the same time, the project is a **learning platform**: an *AI Lab* cockpit ma
 
 The agent never exposes hidden chain-of-thought. The Lab shows status, decisions, tool executions and short, high-level rationales.
 
-## Planned tech stack
+## Tech stack
 
 | Layer | Technology |
 |---|---|
-| Frontend | React · TypeScript · Vite · Tailwind CSS · React Flow |
+| Frontend | React 19 · TypeScript · Vite · Tailwind CSS 4 · react-markdown (React Flow planned) |
 | Backend | Python · FastAPI · Pydantic |
 | Agents | LangChain · LangGraph |
 | Data | SQLite (hotel data) · Chroma (vector store) |
 | Models | Ollama (local, default) · optional cloud providers · swappable embeddings |
 | Infra | Git · GitHub · `.env` config · pytest / Vitest · Docker (optional) |
 
-The stack will be verified against current stable versions before implementation starts. Architecture decisions are recorded in [`LEARNING_LOG.md`](LEARNING_LOG.md).
+Versions were checked against current stable releases when each phase started. Architecture decisions are recorded in [`LEARNING_LOG.md`](LEARNING_LOG.md).
 
 ## Project structure
 
@@ -49,26 +49,33 @@ hotel-agent-lab/
 │   │   ├── config.py   # settings from .env
 │   │   └── main.py     # FastAPI app
 │   └── tests/
-├── frontend/           # React + Vite: Guest Experience & AI Lab
+├── frontend/           # React + Vite + Tailwind: Guest Experience & AI Lab
+│   └── src/
+│       ├── guest/      # chat, stay panel, useChat (SSE)
+│       ├── lab/        # trace list + trace detail
+│       └── lib/        # API client, SSE parser, i18n
 ├── data/
 │   └── knowledge_base/ # Fictional hotel documents for RAG
 ├── docs/               # Architecture & concept documentation
+├── .github/            # CI (tests, secret scan), Dependabot
 ├── LEARNING_LOG.md     # Concepts, decisions and lessons learned
+├── SECURITY.md         # Security baseline and known limitations
 └── README.md
 ```
 
 ## Roadmap
 
 - [x] **Phase 0 – Repository setup**: public repo, structure, README, license, `.gitignore`
-- [ ] **MVP**
+- [x] **MVP**
   - [x] FastAPI backend skeleton with health check & config via `.env`
   - [x] SQLite hotel simulation (rooms, guests, bookings, menu, services) with demo seed data
   - [x] Read-only hotel API + tests
   - [x] Ollama LLM integration behind a provider interface
   - [x] Agent (`create_agent`) with 10 hotel tools, call limits, timeout and tool error handling
   - [x] `POST /api/chat` with SSE streaming, session memory, execution traces (`/api/traces`), terminal chat
-  - [ ] React guest chat with streaming and tool-call display
-  - [ ] Basic execution-trace view
+  - [x] React guest experience: branding, quick actions, streaming answers, tool steps, stay & request status (DE/EN)
+  - [x] AI Lab: execution-trace view with step waterfall, tool inputs/outputs and Learning Mode notes
+  - [x] Security baseline: CI secret scan (gitleaks), Dependabot, security headers, input validation, production lockdown
 - [ ] **Version 2** – LangGraph workflow, intent routing, more hotel tools, RAG knowledge base with source citations
 - [ ] **Version 3** – Short- & long-term memory, Learning Mode, live workflow graph & agent state view
 - [ ] **Version 4** – Evaluation dashboard, benchmarking, model & prompt comparison
@@ -84,7 +91,7 @@ hotel-agent-lab/
 
 ## Getting started
 
-Requirements: Python ≥ 3.11 (3.12 recommended), [Ollama](https://ollama.com) with a tool-calling model.
+Requirements: Python ≥ 3.11 (3.12 recommended), Node.js ≥ 22, [Ollama](https://ollama.com) with a tool-calling model.
 
 ```bash
 # 1. Models (defaults, change via .env)
@@ -98,6 +105,16 @@ python3.12 -m venv .venv
 .venv/bin/python -m app.db.seed          # optional: the app also creates the DB on first start
 .venv/bin/uvicorn app.main:app --reload --port 8010
 ```
+
+```bash
+# 3. Frontend (second terminal) – proxies /api to the backend on :8010
+cd frontend
+npm ci
+npm run dev                                # http://127.0.0.1:5180
+```
+
+The web app has two areas: **Rezeption** (guest chat – pick a fictional in-house guest at the top) and
+**AI Lab** (every agent run as a trace: model calls, tool calls with inputs/outputs, timings, tokens).
 
 Chat with the agent in the terminal (shows tool calls live; `/trace` prints the last run):
 
@@ -122,7 +139,7 @@ Open http://localhost:8010/docs for the interactive API, or check `GET /api/heal
  "llm":{"provider":"ollama","name":"qwen3:8B","installed":true}, ...}
 ```
 
-Run the tests with `.venv/bin/pytest`.
+Tests: `.venv/bin/pytest` (backend) and `npm test` (frontend). CI runs both plus a gitleaks secret scan on every push.
 
 ### The simulated hotel
 
@@ -131,6 +148,12 @@ Run the tests with `.venv/bin/pytest`.
 6 facilities, concierge offers and local places. Booking dates are generated **relative to today**,
 so there are always guests in-house, arriving and departing. Re-run the seed to reset all data.
 Schema: [`backend/app/db/schema.sql`](backend/app/db/schema.sql).
+
+## Security
+
+No API keys or secrets live in this repository or in the frontend – see [SECURITY.md](SECURITY.md) for the
+full baseline (secret scanning, headers, validation, agent boundaries) and the known limitations of this
+local lab (no authentication yet, so lab endpoints are disabled with `APP_ENV=production`).
 
 ## License
 

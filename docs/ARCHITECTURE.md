@@ -1,6 +1,14 @@
 # Architecture
 
-Current state: **MVP 2 – first agent** (backend only, no web UI yet).
+Current state: **MVP complete** – agent backend + React frontend (guest experience and AI Lab trace view).
+
+```
+Browser (React, :5180)  ──/api (Vite proxy)──▶  FastAPI (:8010)  ──▶  Ollama (:11434)
+  Rezeption: chat via POST /api/chat (SSE)          agent + tools ──▶ SQLite
+  AI Lab:    GET /api/traces (polling)               traces (memory)
+```
+
+The browser never holds keys and never calls a model directly. See [SECURITY.md](../SECURITY.md).
 
 ## Today: generic tool-calling loop (`create_agent`)
 

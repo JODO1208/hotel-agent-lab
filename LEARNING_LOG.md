@@ -5,6 +5,30 @@ Neueste Einträge oben.
 
 ---
 
+## 2026-11-30 – MVP 3: Frontend und Sicherheits-Grundlage
+
+**Was gebaut wurde**
+- React-19-Frontend (Vite 8, TypeScript 7, Tailwind 4) mit zwei Bereichen:
+  - **Rezeption:** Hotel-Branding, Begrüßung mit Gastname, Quick Actions, gestreamte Antworten, Tool-Schritte als Chips, Panel „Ihr Aufenthalt“ und „Ihre Anfragen“ mit Live-Status, Deutsch/Englisch.
+  - **AI Lab:** Liste aller Agent-Läufe und Trace-Detail mit Zeitleiste (Wasserfall), Entscheidungen („Tool aufrufen → …“ / „Antwort formulieren“), aufklappbarem Input/Output je Schritt, Tokens, Learning-Mode-Erklärung.
+- Sicherheits-Grundlage für ein öffentliches Repo, siehe [SECURITY.md](SECURITY.md).
+
+**Entscheidungen**
+- **SSE über `fetch` statt `EventSource`:** `EventSource` kann nur GET; der Chat ist ein POST mit JSON-Body. Deshalb liest ein eigener kleiner Parser den Antwort-Stream (`src/lib/sse.ts`, getestet inklusive Events, die über mehrere Netzwerk-Chunks verteilt ankommen).
+- **Vite-Proxy `/api`:** Das Frontend kennt nur relative URLs. Es enthält keine Keys und spricht nie direkt mit einem Modell. In Produktion liegt beides hinter derselben Domain.
+- **Wenige Abhängigkeiten:** kein UI-Framework, nur `react-markdown` + `remark-gfm` (Markdown-Antworten) und `lucide-react` (Icons). `react-markdown` rendert kein rohes HTML, deshalb kann eine Modellantwort kein Skript einschleusen (XSS).
+- **System-Schriften statt Google Fonts:** keine Anfrage an Dritte und damit kein Tracking (DSGVO).
+- **Zwischentext verwerfen:** Text, den das Modell vor einem Tool-Aufruf streamt, ist ein Zwischenschritt und wird beim nächsten Modellaufruf ersetzt.
+
+**Sicherheit (öffentliches Repo)**
+- Git-Historie geprüft: keine Secrets, nur die noreply-Adresse. GitHub Secret Scanning und Push Protection sind aktiv.
+- CI: gitleaks über die gesamte Historie, Backend-Tests, Frontend-Lint, Tests, Build und `npm audit`. Dazu Dependabot für pip, npm und Actions, minimale Rechte für die Workflows.
+- Backend: Security-Header, CORS-Allow-List ohne Credentials, Validierung (Länge der Nachricht, Format von Zimmer- und Session-IDs), API-Keys als `SecretStr`.
+- `APP_ENV=production` schaltet `/docs` und alle Lab-Endpunkte ab (Traces, Buchungslisten, Demo-Gäste). **Die App hat noch keine Anmeldung.** Das ist in SECURITY.md als bekannte Grenze dokumentiert.
+- npm 11 führt Install-Skripte nur noch nach Freigabe aus (`fsevents` bleibt blockiert, es ist optional). Das ist ein Schutz gegen Supply-Chain-Angriffe.
+
+---
+
 ## 2026-11-30 – MVP 2: Der erste Agent
 
 **Was gebaut wurde**
