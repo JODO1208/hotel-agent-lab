@@ -2,7 +2,7 @@ import { BookOpen, Bot, ChevronDown, GitBranch, Info, ShieldCheck, Wrench } from
 import { useState } from 'react'
 import type { Trace, TraceStep } from '../lib/api'
 import { documentLabel } from '../lib/i18n'
-import { NODE_LABELS } from './nodes'
+import { NODE_LABELS, SPECIALIST_LABELS } from './nodes'
 import { ExplainButton } from '../components/ExplainDrawer'
 import type { ExplainTopic } from '../lib/explain'
 import { WorkflowGraph } from './WorkflowGraph'
@@ -129,7 +129,16 @@ function describeNodeOutput(step: TraceStep): string | null {
       return out.decision ? `Entscheidung: ${out.decision}` : null
     case 'validate':
     case 'escalate':
+    case 'specialist_check':
       return out.validation ? `Ergebnis: ${out.validation}` : null
+    case 'supervisor':
+      return out.intent
+        ? `Plan: ${String(out.intent).split('+').map((a) => SPECIALIST_LABELS[a] ?? a).join(' → ')} (${out.intent_source})`
+        : null
+    case 'specialist':
+      return out.decision ? `Entscheidung: ${out.decision}` : null
+    case 'synthesize':
+      return 'Antworten der Spezialisten zusammengeführt'
     default:
       return null
   }
@@ -167,6 +176,23 @@ export function TraceDetail({ trace, onExplain }: { trace: Trace; onExplain?: (t
           Reihenfolge: <span className="font-mono">{trace.route.map((n) => NODE_LABELS[n] ?? n).join(' → ') || '—'}</span>
         </p>
       </section>
+
+      {trace.plan && trace.plan.length > 0 && (
+        <section className="mb-5 rounded-xl border border-line p-4 text-sm">
+          <h3 className="mb-2 font-medium">
+            Plan des Supervisors <span className="font-normal text-muted">· {trace.plan.length} Aufgabe(n), nacheinander bearbeitet</span>
+          </h3>
+          <ol className="space-y-1.5">
+            {trace.plan.map((task, i) => (
+              <li key={i} className="flex gap-3">
+                <span className="w-5 shrink-0 font-mono text-xs text-muted">{i + 1}.</span>
+                <span className="w-44 shrink-0 font-medium text-river">{SPECIALIST_LABELS[task.agent] ?? task.agent}</span>
+                <span className="text-muted">{task.request}</span>
+              </li>
+            ))}
+          </ol>
+        </section>
+      )}
 
       {trace.intent && (
         <dl className="mb-5 grid gap-3 rounded-xl border border-line p-4 text-sm sm:grid-cols-2">

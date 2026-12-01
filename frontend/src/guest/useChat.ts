@@ -24,6 +24,9 @@ export interface ChatMessage {
   isDecision?: boolean
 }
 
+/** Nodes whose model output is (part of) the answer to the guest – see backend runner.ANSWER_NODES. */
+const ANSWER_NODES = new Set(['agent', 'model', 'specialist', 'synthesize'])
+
 type Starter = (signal: AbortSignal, onEvent: (ev: AgentEvent) => void) => Promise<void>
 
 /**
@@ -56,7 +59,7 @@ export function useChat(roomNumber: string | null, onSettled?: () => void) {
         updateAgent(agentId, (m) => ({ ...m, intent: ev.intent }))
         break
       case 'model_start':
-        if (ev.node && ev.node !== 'agent' && ev.node !== 'model') break
+        if (ev.node && !ANSWER_NODES.has(ev.node)) break
         updateAgent(agentId, (m) => ({ ...m, text: '' }))
         break
       case 'token':

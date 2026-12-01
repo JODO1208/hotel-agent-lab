@@ -70,6 +70,7 @@ class Trace(BaseModel):
     route: list[str] = Field(default_factory=list)  # executed nodes in order
     validation: str | None = None
     sources: list[Source] = Field(default_factory=list)
+    plan: list[dict] | None = None  # multi-agent: [{agent, request}] from the supervisor (Version 5)
     # Human-in-the-loop (Version 3)
     confirmation: dict | None = None  # payload shown to the guest while the run is paused
     resumed_from: str | None = None  # trace id of the paused run this one continues

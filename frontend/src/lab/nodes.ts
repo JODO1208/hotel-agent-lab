@@ -6,6 +6,11 @@ export const NODE_LABELS: Record<string, string> = {
   tools: 'Tools',
   validate: 'Validierung',
   escalate: 'Eskalation',
+  supervisor: 'Supervisor',
+  specialist: 'Spezialist (LLM)',
+  specialist_tools: 'Tools',
+  specialist_check: 'Prüfung',
+  synthesize: 'Zusammenfassen',
 }
 
 export const NODE_HINTS: Record<string, string> = {
@@ -15,4 +20,17 @@ export const NODE_HINTS: Record<string, string> = {
   tools: 'Führt die Tool-Aufrufe aus (nur erlaubte Tools des Intents)',
   validate: 'Deterministische Prüfung: Antwort belegt? Aktion wirklich ausgeführt?',
   escalate: 'Notfallpfad: dringendes Ticket + feste Sicherheitsnachricht',
+  supervisor: 'LLM mit strukturierter Ausgabe: zerlegt die Nachricht in 1–3 Aufgaben und verteilt sie an Spezialisten',
+  specialist: 'Der zuständige Spezialist (eigene Rolle, eigene Tools) bearbeitet die aktuelle Aufgabe',
+  specialist_tools: 'Führt die Tool-Aufrufe aus – nur Tools dieses Spezialisten',
+  specialist_check: 'Deterministische Prüfung pro Aufgabe; dann nächste Aufgabe oder Zusammenfassung',
+  synthesize: 'Fügt die Antworten der Spezialisten aneinander – ohne LLM, damit keine Fakten verändert werden',
+}
+
+export const SPECIALIST_LABELS: Record<string, string> = {
+  front_desk: 'Rezeption',
+  dining: 'Restaurant',
+  service: 'Housekeeping & Technik',
+  concierge: 'Concierge',
+  guest_relations: 'Gästebetreuung',
 }

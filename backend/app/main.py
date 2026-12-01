@@ -71,6 +71,8 @@ def create_app(
             build_services, settings, app.state.checkpointer, app.state.traces, chat_model, embeddings
         )
         app.state.runner = services.runner
+        app.state.chat_model = services.model
+        app.state.agent_mode = settings.agent_mode
         app.state.knowledge = services.knowledge
         app.state.knowledge_error = services.knowledge_error
         yield
@@ -78,7 +80,7 @@ def create_app(
     production = settings.app_env == "production"
     app = FastAPI(
         title=settings.app_name,
-        version="0.5.0",
+        version="0.6.0",
         lifespan=lifespan,
         # Interactive docs reveal the whole API surface – development only.
         docs_url=None if production else "/docs",

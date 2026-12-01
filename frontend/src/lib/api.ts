@@ -148,6 +148,7 @@ export interface Trace {
   sources: Source[]
   confirmation: Confirmation | null
   resumed_from: string | null
+  plan: { agent: string; request: string }[] | null
 }
 
 export interface Source {
@@ -215,6 +216,8 @@ export type AgentEvent =
     }
   | { type: 'error'; trace_id?: string; message: string }
 
+export type AgentMode = 'workflow' | 'multi' | 'simple'
+
 // ---- Evaluation ----------------------------------------------------------------
 
 export interface CheckResult {
@@ -252,7 +255,7 @@ export interface GroupMetric {
 export interface AgentEvalConfig {
   label: string
   llm_model: string | null
-  agent_mode: 'workflow' | 'simple'
+  agent_mode: 'workflow' | 'multi' | 'simple'
   prompt_variant: 'default' | 'minimal'
   rag_enabled: boolean
   case_ids: string[] | null
@@ -382,6 +385,16 @@ export const api = {
   },
   deleteEval: async (id: string) => {
     await fetch(`/api/evals/runs/${encodeURIComponent(id)}`, { method: 'DELETE' })
+  },
+  agentMode: () => getJson<{ mode: AgentMode }>('/agent/mode'),
+  setAgentMode: async (mode: AgentMode) => {
+    const res = await fetch('/api/agent/mode', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ mode }),
+    })
+    if (!res.ok) throw new ApiError(res.status, res.statusText)
+    return (await res.json()) as { mode: AgentMode }
   },
   resetSession: async (sessionId: string) => {
     await fetch(`/api/chat/sessions/${encodeURIComponent(sessionId)}`, { method: 'DELETE' })

@@ -238,7 +238,7 @@ export function EvalView() {
 function AgentForm({ models, disabled, onStart }: { models: string[]; disabled: boolean; onStart: (c: Partial<AgentEvalConfig>) => void }) {
   const [label, setLabel] = useState('')
   const [model, setModel] = useState('')
-  const [mode, setMode] = useState<'workflow' | 'simple'>('workflow')
+  const [mode, setMode] = useState<'workflow' | 'multi' | 'simple'>('workflow')
   const [prompt, setPrompt] = useState<'default' | 'minimal'>('default')
   const [rag, setRag] = useState(true)
 
@@ -252,7 +252,7 @@ function AgentForm({ models, disabled, onStart }: { models: string[]; disabled: 
       <h2 className="flex items-center gap-2 font-serif text-lg">
         <FlaskConical className="size-4 text-river" aria-hidden /> Agent-Evaluation
       </h2>
-      <p className="text-xs text-muted">30 Testfälle mit echtem Modell. Dauer: einige Minuten.</p>
+      <p className="text-xs text-muted">35 Testfälle mit echtem Modell. Dauer: einige Minuten.</p>
       <div className="grid grid-cols-2 gap-2 text-sm">
         <label className="col-span-2 flex flex-col gap-1">
           <span className="text-xs text-muted">Bezeichnung</span>
@@ -269,8 +269,9 @@ function AgentForm({ models, disabled, onStart }: { models: string[]; disabled: 
         </label>
         <label className="flex flex-col gap-1">
           <span className="text-xs text-muted">Agent</span>
-          <select value={mode} onChange={(e) => setMode(e.target.value as 'workflow' | 'simple')} className={inputCls}>
+          <select value={mode} onChange={(e) => setMode(e.target.value as 'workflow' | 'multi' | 'simple')} className={inputCls}>
             <option value="workflow">LangGraph-Workflow (V2/V3)</option>
+            <option value="multi">Multi-Agent (V5)</option>
             <option value="simple">Einfache Schleife (MVP)</option>
           </select>
         </label>

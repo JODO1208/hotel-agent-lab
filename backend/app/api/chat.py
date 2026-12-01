@@ -12,9 +12,10 @@ which resumes the paused workflow and streams the rest of the run.
 import json
 import uuid
 from datetime import date
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Request
+from langgraph.checkpoint.memory import InMemorySaver
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
@@ -155,3 +156,29 @@ def get_trace(trace_id: str, store: TraceStore = Depends(get_trace_store)):
     if trace is None:
         raise HTTPException(status_code=404, detail="Trace not found")
     return trace
+
+
+class AgentMode(BaseModel):
+    mode: Literal["workflow", "multi", "simple"]
+
+
+@lab_router.get("/agent/mode", response_model=AgentMode)
+def get_agent_mode(request: Request):
+    return AgentMode(mode=request.app.state.agent_mode)
+
+
+@lab_router.put("/agent/mode", response_model=AgentMode)
+async def set_agent_mode(body: AgentMode, request: Request):
+    """Switch the agent architecture at runtime (lab only) – handy to ask the same question to each variant.
+
+    The architectures keep different state shapes, so all conversations start fresh after a switch.
+    """
+    from app.services import build_runner  # local import: services imports the API's dependencies
+
+    state = request.app.state
+    settings = state.settings.model_copy(update={"agent_mode": body.mode})
+    state.checkpointer = InMemorySaver()
+    state.session_rooms.clear()
+    state.runner = build_runner(settings, state.checkpointer, state.traces, state.chat_model)
+    state.agent_mode = body.mode
+    return AgentMode(mode=body.mode)

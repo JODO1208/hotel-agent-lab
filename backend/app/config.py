@@ -55,8 +55,9 @@ class Settings(BaseSettings):
     rag_min_score: float = 0.45
     eval_dir: Path = REPO_ROOT / "data" / "runtime" / "evals"
 
-    # "workflow" = LangGraph workflow with intent routing (V2); "simple" = MVP create_agent loop (for comparison)
-    agent_mode: Literal["workflow", "simple"] = "workflow"
+    # "workflow" = LangGraph workflow with intent routing (V2); "multi" = supervisor + specialists (V5);
+    # "simple" = MVP create_agent loop (for comparison)
+    agent_mode: Literal["workflow", "multi", "simple"] = "workflow"
     # Experiments (evaluation): system prompt variant and whether the knowledge base is used at all
     prompt_variant: Literal["default", "minimal"] = "default"
     rag_enabled: bool = True

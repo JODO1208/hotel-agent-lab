@@ -7,8 +7,10 @@ import { NODE_HINTS, NODE_LABELS } from './nodes'
 type NodeState = 'done' | 'active' | 'skipped' | 'waiting' | 'terminal'
 type WfData = { label: string; hint?: string; state: NodeState; count: number; danger?: boolean }
 
+type Layout = { id: string; x: number; y: number }[]
+
 // Layout mirrors backend/app/agent/workflow.py
-const LAYOUT: { id: string; x: number; y: number }[] = [
+const WORKFLOW_LAYOUT: Layout = [
   { id: '__start__', x: 0, y: 130 },
   { id: 'safety_check', x: 110, y: 120 },
   { id: 'classify_intent', x: 300, y: 120 },
@@ -19,7 +21,7 @@ const LAYOUT: { id: string; x: number; y: number }[] = [
   { id: 'escalate', x: 400, y: 250 },
 ]
 
-const EDGES: [string, string][] = [
+const WORKFLOW_EDGES: [string, string][] = [
   ['__start__', 'safety_check'],
   ['safety_check', 'classify_intent'],
   ['safety_check', 'escalate'],
@@ -30,6 +32,33 @@ const EDGES: [string, string][] = [
   ['agent', 'validate'],
   ['validate', 'agent'],
   ['validate', '__end__'],
+  ['escalate', '__end__'],
+]
+
+// Layout mirrors backend/app/agent/multi_agent.py
+const MULTI_LAYOUT: Layout = [
+  { id: '__start__', x: 0, y: 130 },
+  { id: 'safety_check', x: 100, y: 120 },
+  { id: 'supervisor', x: 280, y: 120 },
+  { id: 'specialist', x: 450, y: 120 },
+  { id: 'specialist_tools', x: 470, y: 0 },
+  { id: 'specialist_check', x: 640, y: 120 },
+  { id: 'synthesize', x: 800, y: 120 },
+  { id: '__end__', x: 980, y: 130 },
+  { id: 'escalate', x: 450, y: 250 },
+]
+
+const MULTI_EDGES: [string, string][] = [
+  ['__start__', 'safety_check'],
+  ['safety_check', 'supervisor'],
+  ['safety_check', 'escalate'],
+  ['supervisor', 'specialist'],
+  ['specialist', 'specialist_tools'],
+  ['specialist_tools', 'specialist'],
+  ['specialist', 'specialist_check'],
+  ['specialist_check', 'specialist'],
+  ['specialist_check', 'synthesize'],
+  ['synthesize', '__end__'],
   ['escalate', '__end__'],
 ]
 
@@ -71,6 +100,9 @@ const nodeTypes = { wf: WfNode }
  */
 export function WorkflowGraph({ trace }: { trace: Trace }) {
   const { nodes, edges } = useMemo(() => {
+    const multi = trace.route.includes('supervisor') || !!trace.plan
+    const LAYOUT = multi ? MULTI_LAYOUT : WORKFLOW_LAYOUT
+    const EDGES = multi ? MULTI_EDGES : WORKFLOW_EDGES
     const route = trace.route
     const running = trace.status === 'running'
     const waiting = trace.status === 'waiting'
@@ -91,7 +123,7 @@ export function WorkflowGraph({ trace }: { trace: Trace }) {
       const terminal = id.startsWith('__')
       let state: NodeState = terminal ? 'terminal' : counts[id] ? 'done' : 'skipped'
       if (!terminal && running && id === last) state = 'active'
-      if (!terminal && waiting && id === 'tools' && last === 'tools') state = 'waiting'
+      if (!terminal && waiting && (id === 'tools' || id === 'specialist_tools') && last === id) state = 'waiting'
       return {
         id,
         type: 'wf',
@@ -112,6 +144,9 @@ export function WorkflowGraph({ trace }: { trace: Trace }) {
       'agent->tools': { sourceHandle: 't', targetHandle: 'b' },
       'tools->agent': { sourceHandle: 'b', targetHandle: 't' },
       'validate->agent': { sourceHandle: 'b', targetHandle: 'b' },
+      'specialist->specialist_tools': { sourceHandle: 't', targetHandle: 'b' },
+      'specialist_tools->specialist': { sourceHandle: 'b', targetHandle: 't' },
+      'specialist_check->specialist': { sourceHandle: 'b', targetHandle: 'b' },
       'safety_check->escalate': { sourceHandle: 'b' },
       'classify_intent->escalate': { sourceHandle: 'b' },
     }
@@ -125,9 +160,16 @@ export function WorkflowGraph({ trace }: { trace: Trace }) {
         source: s,
         target: t,
         ...handles[key],
-        type: key === 'validate->agent' ? 'smoothstep' : 'default',
+        type: key === 'validate->agent' || key === 'specialist_check->specialist' ? 'smoothstep' : 'default',
         animated: running && key === lastEdge,
-        label: n > 1 ? `×${n}` : key === 'validate->agent' ? 'retry' : undefined,
+        label:
+          n > 1
+            ? `×${n}`
+            : key === 'validate->agent'
+              ? 'retry'
+              : key === 'specialist_check->specialist'
+                ? 'nächste Aufgabe / retry'
+                : undefined,
         labelStyle: { fontSize: 10, fill: 'var(--color-muted)' },
         labelBgStyle: { fill: 'var(--color-paper)' },
         style: { stroke: color, strokeWidth: n ? 2.5 : 1.25, strokeDasharray: n ? undefined : '4 4' },

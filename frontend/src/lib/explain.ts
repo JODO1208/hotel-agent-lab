@@ -88,6 +88,26 @@ const NODE_TEXT: Record<string, { what: string; alt: string }> = {
     what: 'Der Notfallpfad: Der Workflow legt ein dringendes Ticket an und sendet eine feste Sicherheitsnachricht – ohne LLM.',
     alt: 'Ohne Notfall wäre dieser Knoten übersprungen worden.',
   },
+  supervisor: {
+    what: 'Multi-Agent: Der Supervisor (LLM mit strukturierter Ausgabe) zerlegt die Nachricht in 1–3 Aufgaben und weist jede genau einem Spezialisten zu. Er beantwortet selbst nichts.',
+    alt: 'Bei einer einfachen Frage entsteht nur eine Aufgabe. Scheitert der Supervisor, verteilen Schlüsselwort-Regeln die ganze Nachricht an einen Spezialisten.',
+  },
+  specialist: {
+    what: 'Ein Spezialist mit eigener Rolle, eigenem Prompt und nur seinen Tools bearbeitet die aktuelle Aufgabe. Seine Zwischenschritte landen in einem eigenen Notizblock (scratch), nicht im Gesprächsverlauf.',
+    alt: 'Er kann Tools aufrufen (→ Tools) oder antworten (→ Prüfung). Andere Teile der Nachricht soll er ignorieren – dafür sind Kollegen zuständig.',
+  },
+  specialist_tools: {
+    what: 'Führt die Tool-Aufrufe des Spezialisten aus. Ein Wrapper erlaubt nur dessen Tools und höchstens eine Aktion mit Bestätigung pro Schritt.',
+    alt: 'Ein Tool eines anderen Spezialisten wäre blockiert worden.',
+  },
+  specialist_check: {
+    what: 'Deterministische Prüfung pro Aufgabe (gleiche Regeln wie die Validierung im Workflow). Danach wird das Ergebnis gespeichert und die nächste Aufgabe gestartet.',
+    alt: 'Bei einem Problem: einmal zurück zum Spezialisten; versprochene, aber fehlende Tickets legt der Graph selbst an.',
+  },
+  synthesize: {
+    what: 'Fügt die Antworten der Spezialisten aneinander – bewusst ohne LLM: In der Evaluation hat ein LLM beim Umformulieren Fakten verändert (ein erfundener Restaurantname).',
+    alt: 'Ohne diesen Schritt bekäme der Gast mehrere getrennte Antworten.',
+  },
 }
 
 export function explain(topic: ExplainTopic): Explanation {

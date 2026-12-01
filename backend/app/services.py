@@ -8,6 +8,7 @@ from langchain_core.language_models import BaseChatModel
 from langgraph.checkpoint.base import BaseCheckpointSaver
 
 from app.agent.agent import build_agent
+from app.agent.multi_agent import build_multi_agent, multi_recursion_limit
 from app.agent.runner import AgentRunner
 from app.agent.trace import TraceStore
 from app.agent.workflow import build_workflow, recursion_limit
@@ -23,6 +24,7 @@ class Services:
     runner: AgentRunner
     knowledge: KnowledgeBase
     knowledge_error: str | None
+    model: BaseChatModel
 
 
 def build_knowledge_base(settings: Settings, embeddings: Embeddings | None = None) -> KnowledgeBase:
@@ -53,9 +55,20 @@ def build_services(
         log.warning("%s (%s)", error, exc)
 
     model = chat_model or get_chat_model(settings)
+    runner = build_runner(settings, checkpointer, traces, model)
+    return Services(runner=runner, knowledge=knowledge, knowledge_error=error, model=model)
+
+
+def build_graph(settings: Settings, model: BaseChatModel, checkpointer: BaseCheckpointSaver):
+    """The agent architecture selected by AGENT_MODE."""
     if settings.agent_mode == "simple":
-        graph = build_agent(model, settings, checkpointer)
-    else:
-        graph = build_workflow(model, settings, checkpointer)
-    runner = AgentRunner(graph, traces, settings.llm_model, settings.agent_timeout_seconds, recursion_limit(settings))
-    return Services(runner=runner, knowledge=knowledge, knowledge_error=error)
+        return build_agent(model, settings, checkpointer), recursion_limit(settings)
+    if settings.agent_mode == "multi":
+        return build_multi_agent(model, settings, checkpointer), multi_recursion_limit(settings)
+    return build_workflow(model, settings, checkpointer), recursion_limit(settings)
+
+
+def build_runner(settings: Settings, checkpointer: BaseCheckpointSaver, traces: TraceStore,
+                 model: BaseChatModel) -> AgentRunner:
+    graph, limit = build_graph(settings, model, checkpointer)
+    return AgentRunner(graph, traces, settings.llm_model, settings.agent_timeout_seconds, limit)
