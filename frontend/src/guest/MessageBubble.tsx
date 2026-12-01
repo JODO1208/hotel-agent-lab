@@ -1,9 +1,21 @@
-import { AlertCircle, BookOpen, Check, ChevronRight, Hourglass, Loader2, ShieldAlert, X } from 'lucide-react'
+import {
+  AlertCircle,
+  BookOpen,
+  Check,
+  ChevronRight,
+  Hourglass,
+  Loader2,
+  Mic,
+  ShieldAlert,
+  Volume2,
+  X,
+} from 'lucide-react'
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { ExplainButton } from '../components/ExplainDrawer'
 import type { ExplainTopic } from '../lib/explain'
 import { documentLabel, intentLabel, type Lang, t, toolLabel } from '../lib/i18n'
+import { speak, ttsSupported } from '../lib/speech'
 import { ConfirmationCard } from './ConfirmationCard'
 import type { ChatMessage } from './useChat'
 
@@ -22,16 +34,25 @@ export function MessageBubble({ message, lang, busy, learning, onOpenTrace, onDe
 
   if (message.role === 'guest') {
     return (
-      <div className="animate-in flex justify-end">
-        <div
-          className={
-            message.isDecision
-              ? 'rounded-full border border-river px-3 py-1 text-sm text-river'
-              : 'max-w-[85%] rounded-2xl rounded-br-md bg-river px-4 py-2.5 text-[15px] leading-relaxed whitespace-pre-wrap text-white sm:max-w-[75%]'
-          }
-        >
-          {message.text}
+      <div className="animate-in">
+        <div className="flex justify-end">
+          <div
+            className={
+              message.isDecision
+                ? 'rounded-full border border-river px-3 py-1 text-sm text-river'
+                : 'max-w-[85%] rounded-2xl rounded-br-md bg-river px-4 py-2.5 text-[15px] leading-relaxed whitespace-pre-wrap text-white sm:max-w-[75%]'
+            }
+          >
+            {message.text}
+          </div>
         </div>
+        {message.voice && (
+          <p className="mt-1 flex items-center justify-end gap-1 text-[11px] text-muted">
+            <Mic className="size-3" aria-hidden />
+            {s.spoken} · {Math.round(message.voice.confidence * 100)} %
+            {learning && <ExplainButton onClick={() => onExplain({ kind: 'voice', voice: message.voice! })} />}
+          </p>
+        )}
       </div>
     )
   }
@@ -73,7 +94,15 @@ export function MessageBubble({ message, lang, busy, learning, onOpenTrace, onDe
                 {step.status === 'error' && <X className="size-3 text-alert" aria-hidden />}
                 {toolLabel(step.name, lang)}
                 {learning && (
-                  <ExplainButton onClick={() => onExplain({ kind: 'tool', name: step.name, status: step.status })} />
+                  <ExplainButton
+                    onClick={() =>
+                      onExplain({
+                        kind: 'tool',
+                        name: step.name,
+                        status: step.status,
+                      })
+                    }
+                  />
                 )}
               </li>
             ))}
@@ -114,7 +143,14 @@ export function MessageBubble({ message, lang, busy, learning, onOpenTrace, onDe
             />
             {learning && (
               <span className="absolute top-3 right-3">
-                <ExplainButton onClick={() => onExplain({ kind: 'confirmation', confirmation: message.confirmation! })} />
+                <ExplainButton
+                  onClick={() =>
+                    onExplain({
+                      kind: 'confirmation',
+                      confirmation: message.confirmation!,
+                    })
+                  }
+                />
               </span>
             )}
           </div>
@@ -133,6 +169,16 @@ export function MessageBubble({ message, lang, busy, learning, onOpenTrace, onDe
           </div>
         )}
 
+        {message.status === 'done' && message.text && ttsSupported() && (
+          <button
+            type="button"
+            onClick={() => void speak(message.text, lang)}
+            className="mt-1.5 mr-3 inline-flex items-center gap-1 text-xs text-muted hover:text-river focus-visible:outline-2 focus-visible:outline-river"
+          >
+            <Volume2 className="size-3" aria-hidden />
+            {s.speakThis}
+          </button>
+        )}
         {message.traceId && message.status !== 'streaming' && (
           <button
             type="button"

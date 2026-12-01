@@ -29,10 +29,22 @@ router = APIRouter(tags=["agent"])
 lab_router = APIRouter(tags=["lab"])
 
 
+class VoiceMeta(BaseModel):
+    """Speech-to-text facts the browser forwards with a spoken message – shown in the AI Lab trace."""
+    model: str = Field(max_length=40, pattern=r"^[A-Za-z0-9._-]+$")
+    language: str | None = Field(default=None, max_length=8, pattern=r"^[a-z-]+$")
+    confidence: float = Field(ge=0, le=1)
+    audio_seconds: float = Field(ge=0, le=600)
+    transcribe_ms: float = Field(ge=0, le=600_000)
+    edited: bool = False  # the guest corrected the transcript before sending
+
+
 class ChatRequest(BaseModel):
     message: str = Field(min_length=1, max_length=2000)
     session_id: str | None = Field(default=None, pattern=r"^[A-Za-z0-9_-]{1,64}$")
     room_number: str | None = Field(default=None, pattern=r"^[0-9]{3}$", description="Simulated logged-in guest room")
+    channel: Literal["text", "voice"] = "text"
+    voice: VoiceMeta | None = None
 
 
 def get_runner(request: Request) -> AgentRunner:
@@ -48,6 +60,7 @@ class ConfirmRequest(BaseModel):
     room_number: str | None = Field(default=None, pattern=r"^[0-9]{3}$")
     approved: bool
     trace_id: str | None = Field(default=None, pattern=r"^[a-f0-9]{12}$")
+    channel: Literal["text", "voice"] = "text"
 
 
 def _bind_session(request: Request, session_id: str, room_number: str | None) -> None:
@@ -59,11 +72,11 @@ def _bind_session(request: Request, session_id: str, room_number: str | None) ->
     rooms[session_id] = room_number
 
 
-def _context(request: Request, settings: Settings, room_number: str | None) -> GuestContext:
+def _context(request: Request, settings: Settings, room_number: str | None, channel: str = "text") -> GuestContext:
     return GuestContext(
         db_path=str(settings.database_path), today=hotel_today(settings), room_number=room_number,
         knowledge=request.app.state.knowledge if settings.rag_enabled else None,
-        rag_top_k=settings.rag_top_k, rag_min_score=settings.rag_min_score,
+        rag_top_k=settings.rag_top_k, rag_min_score=settings.rag_min_score, channel=channel,
     )
 
 
@@ -91,7 +104,9 @@ async def chat(
     _bind_session(request, session_id, body.room_number)
     if await runner.pending_confirmation(session_id) is not None:
         raise HTTPException(status_code=409, detail="Please confirm or cancel the pending action first.")
-    return _sse(runner.stream(body.message, session_id, _context(request, settings, body.room_number)))
+    context = _context(request, settings, body.room_number, body.channel)
+    voice = body.voice.model_dump() if body.channel == "voice" and body.voice else None
+    return _sse(runner.stream(body.message, session_id, context, voice=voice))
 
 
 @router.post("/chat/confirm")
@@ -105,7 +120,7 @@ async def confirm(
     _bind_session(request, body.session_id, body.room_number)
     if await runner.pending_confirmation(body.session_id) is None:
         raise HTTPException(status_code=409, detail="There is no pending action in this session.")
-    context = _context(request, settings, body.room_number)
+    context = _context(request, settings, body.room_number, body.channel)
     return _sse(runner.stream(None, body.session_id, context, resume={"approved": body.approved},
                               resumed_from=body.trace_id))
 

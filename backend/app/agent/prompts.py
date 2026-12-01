@@ -49,9 +49,21 @@ You are the front desk assistant of a hotel. Use the tools to help the guest. To
 
 PROMPT_VARIANTS = {"default": SYSTEM_PROMPT, "minimal": MINIMAL_PROMPT}
 
+# Version 5.2 – voice channel. The answer is read aloud by text-to-speech, so the *form* changes:
+# lists, tables and emojis sound terrible when spoken, long answers are hard to follow by ear.
+VOICE_STYLE = """
+Voice channel
+- The guest is talking to you by voice; your answer will be read aloud.
+- Answer in at most three short, natural sentences. No Markdown, no lists, no tables, no emojis, no URLs.
+- Say prices and times the way a person would say them. If there are many options, name the two or
+  three best ones and offer more.
+- Actions that need the guest's approval are confirmed on the screen – ask the guest to tap the button.
+"""
+
 
 def render_system_prompt(
-    today_iso: str, weekday: str, room_number: str | None, guest_name: str | None, variant: str = "default"
+    today_iso: str, weekday: str, room_number: str | None, guest_name: str | None, variant: str = "default",
+    channel: str = "text",
 ) -> str:
     if room_number:
         who = f" ({guest_name})" if guest_name else ""
@@ -59,4 +71,5 @@ def render_system_prompt(
     else:
         guest_line = "The guest is not identified with a room (e.g. a prospective guest)."
     template = PROMPT_VARIANTS.get(variant, SYSTEM_PROMPT)
-    return template.format(today=today_iso, weekday=weekday, guest_line=guest_line)
+    prompt = template.format(today=today_iso, weekday=weekday, guest_line=guest_line)
+    return prompt + VOICE_STYLE if channel == "voice" else prompt

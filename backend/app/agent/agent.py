@@ -48,7 +48,7 @@ def _hotel_system_prompt(variant: str):
             if booking:
                 guest_name = f"{booking.guest.first_name} {booking.guest.last_name}"
         return render_system_prompt(ctx.today.isoformat(), ctx.today.strftime("%A"), ctx.room_number, guest_name,
-                                    variant)
+                                    variant, ctx.channel)
 
     return hotel_system_prompt
 

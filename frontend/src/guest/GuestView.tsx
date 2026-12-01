@@ -1,11 +1,13 @@
-import { ArrowUp, RotateCcw, Square } from 'lucide-react'
+import { ArrowUp, LoaderCircle, Mic, RotateCcw, Square, Volume2, VolumeX, X } from 'lucide-react'
 import { type FormEvent, type KeyboardEvent, useEffect, useEffectEvent, useRef, useState } from 'react'
-import type { Facility, StayOverview } from '../lib/api'
+import type { Facility, StayOverview, Transcription, VoiceMeta } from '../lib/api'
 import type { ExplainTopic } from '../lib/explain'
 import { greeting, type Lang, t } from '../lib/i18n'
+import { speak, stopSpeaking, ttsSupported } from '../lib/speech'
 import { MessageBubble } from './MessageBubble'
 import { StayPanel } from './StayPanel'
 import { useChat } from './useChat'
+import { useVoice } from './useVoice'
 
 interface Props {
   lang: Lang
@@ -19,7 +21,17 @@ interface Props {
   onSession: (sessionId: string) => void
 }
 
-export function GuestView({ lang, room, stay, facilities, refreshStay, onOpenTrace, learning, onExplain, onSession }: Props) {
+export function GuestView({
+  lang,
+  room,
+  stay,
+  facilities,
+  refreshStay,
+  onOpenTrace,
+  learning,
+  onExplain,
+  onSession,
+}: Props) {
   const s = t(lang)
   const { messages, busy, pending, send, decide, stop, reset, sessionId } = useChat(room, refreshStay)
 
@@ -29,6 +41,57 @@ export function GuestView({ lang, room, stay, facilities, refreshStay, onOpenTra
   const listRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
 
+  // --- Voice (Version 5.2) -------------------------------------------------------------------
+  const [readAloud, setReadAloud] = useState(true)
+  const [notice, setNotice] = useState<string | null>(null)
+  // A transcript the guest is checking in the input field (low confidence): sent as voice on submit.
+  const voiceDraft = useRef<{ meta: VoiceMeta; original: string } | null>(null)
+  const spokenIds = useRef(new Set<string>())
+
+  const onTranscript = (r: Transcription) => {
+    const meta: VoiceMeta = {
+      model: r.model,
+      language: r.language,
+      confidence: r.confidence,
+      audio_seconds: r.audio_seconds,
+      transcribe_ms: r.transcribe_ms,
+      edited: false,
+    }
+    if (!r.text || r.review_reason === 'no_speech') {
+      setNotice(s.noSpeech)
+    } else if (r.needs_review) {
+      // Human-in-the-loop for speech recognition: unsure transcripts are never sent automatically.
+      voiceDraft.current = { meta, original: r.text }
+      setDraft(r.text)
+      setNotice(s.reviewHint)
+      inputRef.current?.focus()
+    } else {
+      setNotice(null)
+      void send(r.text, meta)
+    }
+  }
+  const voice = useVoice(onTranscript)
+
+  const startRecording = () => {
+    stopSpeaking() // "barge-in": talking interrupts the read-aloud answer
+    setNotice(null)
+    voice.clearError()
+    void voice.start()
+  }
+
+  // Read answers to spoken messages aloud once they are complete (or waiting for a confirmation).
+  useEffect(() => {
+    const last = messages.at(-1)
+    if (!readAloud || !last || last.role !== 'agent' || last.channel !== 'voice') return
+    if (last.status !== 'done' && last.status !== 'awaiting') return
+    if (spokenIds.current.has(last.id) || !last.text) return
+    spokenIds.current.add(last.id)
+    const guest = [...messages].reverse().find((m) => m.role === 'guest' && m.voice)
+    void speak(last.text, guest?.voice?.language ?? lang)
+  }, [messages, readAloud, lang])
+
+  useEffect(() => () => stopSpeaking(), [])
+
   // Switching the guest starts a fresh conversation.
   const onRoomChange = useEffectEvent(() => void reset())
   useEffect(() => {
@@ -36,13 +99,19 @@ export function GuestView({ lang, room, stay, facilities, refreshStay, onOpenTra
   }, [room])
 
   useEffect(() => {
-    listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: 'smooth' })
+    listRef.current?.scrollTo({
+      top: listRef.current.scrollHeight,
+      behavior: 'smooth',
+    })
   }, [messages])
 
   const submit = (e?: FormEvent) => {
     e?.preventDefault()
     if (!draft.trim()) return
-    void send(draft)
+    const vd = voiceDraft.current
+    void send(draft, vd ? { ...vd.meta, edited: draft.trim() !== vd.original.trim() } : undefined)
+    voiceDraft.current = null
+    setNotice(null)
     setDraft('')
   }
 
@@ -61,7 +130,14 @@ export function GuestView({ lang, room, stay, facilities, refreshStay, onOpenTra
               {s.yourStay} · {s.room} {stay.room_number}
             </summary>
             <div className="py-3">
-              <StayPanel stay={stay} facilities={[]} lang={lang} learning={learning} onExplain={onExplain} onChanged={refreshStay} />
+              <StayPanel
+                stay={stay}
+                facilities={[]}
+                lang={lang}
+                learning={learning}
+                onExplain={onExplain}
+                onChanged={refreshStay}
+              />
             </div>
           </details>
         )}
@@ -119,7 +195,32 @@ export function GuestView({ lang, room, stay, facilities, refreshStay, onOpenTra
           </div>
         )}
 
-        <form onSubmit={submit} className="flex items-end gap-2 rounded-2xl border border-line bg-card p-2 shadow-sm focus-within:border-river">
+        {(notice || voice.error) && (
+          <p
+            role="status"
+            className="mb-2 flex items-start gap-2 rounded-xl border border-brass/40 bg-brass/10 px-3 py-2 text-sm"
+          >
+            <span className="flex-1">
+              {voice.error === 'mic_denied' ? s.micDenied : voice.error ? `${s.voiceError}: ${voice.error}` : notice}
+            </span>
+            <button
+              type="button"
+              aria-label="OK"
+              onClick={() => {
+                setNotice(null)
+                voice.clearError()
+              }}
+              className="text-muted hover:text-ink"
+            >
+              <X className="size-4" aria-hidden />
+            </button>
+          </p>
+        )}
+
+        <form
+          onSubmit={submit}
+          className="flex items-end gap-2 rounded-2xl border border-line bg-card p-2 shadow-sm focus-within:border-river"
+        >
           <button
             type="button"
             onClick={() => void reset()}
@@ -129,24 +230,86 @@ export function GuestView({ lang, room, stay, facilities, refreshStay, onOpenTra
           >
             <RotateCcw className="size-4" aria-hidden />
           </button>
-          <label htmlFor="chat-input" className="sr-only">{s.placeholder}</label>
+          <label htmlFor="chat-input" className="sr-only">
+            {s.placeholder}
+          </label>
           <textarea
             id="chat-input"
             ref={inputRef}
             value={draft}
-            onChange={(e) => setDraft(e.target.value)}
+            onChange={(e) => {
+              setDraft(e.target.value)
+              if (!e.target.value.trim()) voiceDraft.current = null
+            }}
             onKeyDown={onKeyDown}
             rows={1}
             maxLength={2000}
-            disabled={pending}
-            placeholder={pending ? s.pendingPlaceholder : s.placeholder}
+            disabled={pending || voice.state !== 'idle'}
+            placeholder={
+              voice.state === 'recording'
+                ? `${s.recording} ${voice.seconds}s`
+                : voice.state === 'transcribing'
+                  ? s.transcribing
+                  : pending
+                    ? s.pendingPlaceholder
+                    : s.placeholder
+            }
             className="max-h-40 min-h-[42px] flex-1 resize-none bg-transparent px-1 py-2.5 text-[15px] outline-none placeholder:text-muted/70"
           />
+          {ttsSupported() && voice.available && (
+            <button
+              type="button"
+              onClick={() => {
+                if (readAloud) stopSpeaking()
+                setReadAloud(!readAloud)
+              }}
+              title={readAloud ? s.readAloud : s.readAloudOff}
+              aria-label={s.readAloud}
+              aria-pressed={readAloud}
+              className="rounded-xl p-2.5 text-muted hover:bg-paper hover:text-ink"
+            >
+              {readAloud ? <Volume2 className="size-4" aria-hidden /> : <VolumeX className="size-4" aria-hidden />}
+            </button>
+          )}
+          {voice.available && voice.state === 'recording' && (
+            <button
+              type="button"
+              onClick={voice.cancel}
+              title={s.micCancel}
+              aria-label={s.micCancel}
+              className="rounded-xl p-2.5 text-muted hover:bg-paper hover:text-ink"
+            >
+              <X className="size-4" aria-hidden />
+            </button>
+          )}
+          {voice.available && !busy && !draft.trim() && (
+            <button
+              type="button"
+              onClick={voice.state === 'recording' ? voice.stop : startRecording}
+              disabled={pending || voice.state === 'transcribing'}
+              title={voice.state === 'recording' ? s.micStop : s.micStart}
+              aria-label={voice.state === 'recording' ? s.micStop : s.micStart}
+              aria-pressed={voice.state === 'recording'}
+              className={
+                voice.state === 'recording'
+                  ? 'animate-pulse rounded-xl bg-red-600 p-2.5 text-white'
+                  : 'rounded-xl bg-river p-2.5 text-white transition-colors hover:bg-river-dark disabled:bg-line'
+              }
+            >
+              {voice.state === 'transcribing' ? (
+                <LoaderCircle className="size-4 animate-spin" aria-hidden />
+              ) : voice.state === 'recording' ? (
+                <Square className="size-4" aria-hidden />
+              ) : (
+                <Mic className="size-4" aria-hidden />
+              )}
+            </button>
+          )}
           {busy ? (
             <button type="button" onClick={stop} aria-label={s.stop} className="rounded-xl bg-ink p-2.5 text-white">
               <Square className="size-4" aria-hidden />
             </button>
-          ) : (
+          ) : voice.available && !draft.trim() ? null : (
             <button
               type="submit"
               disabled={!draft.trim() || pending}
@@ -161,7 +324,14 @@ export function GuestView({ lang, room, stay, facilities, refreshStay, onOpenTra
       </section>
 
       <aside className="hidden min-h-0 overflow-y-auto border-l border-line py-6 pl-6 lg:block">
-        <StayPanel stay={stay} facilities={facilities} lang={lang} learning={learning} onExplain={onExplain} onChanged={refreshStay} />
+        <StayPanel
+          stay={stay}
+          facilities={facilities}
+          lang={lang}
+          learning={learning}
+          onExplain={onExplain}
+          onChanged={refreshStay}
+        />
       </aside>
     </div>
   )

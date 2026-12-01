@@ -115,7 +115,7 @@ class AgentRunner:
 
     async def stream(
         self, message: str | None, session_id: str, context: GuestContext, resume: dict | None = None,
-        resumed_from: str | None = None,
+        resumed_from: str | None = None, voice: dict | None = None,
     ) -> AsyncIterator[dict]:
         """Run one guest message – or, with `resume`, continue a run paused for confirmation."""
         if resume is not None:
@@ -127,7 +127,7 @@ class AgentRunner:
         else:
             label, graph_input = message or "", {"messages": [{"role": "user", "content": message}]}
         trace = Trace(session_id=session_id, user_input=label, room_number=context.room_number, model=self.model_name,
-                      resumed_from=resumed_from)
+                      resumed_from=resumed_from, channel=context.channel, voice=voice)
         self.traces.add(trace)
         if resume is not None and resumed_from:
             paused = self.traces.get(resumed_from)

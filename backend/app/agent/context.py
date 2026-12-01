@@ -8,6 +8,7 @@ booking – a simple but important agent security pattern.
 
 from dataclasses import dataclass
 from datetime import date
+from typing import Literal
 
 from app.rag.knowledge_base import KnowledgeBase
 
@@ -20,3 +21,5 @@ class GuestContext:
     knowledge: KnowledgeBase | None = None
     rag_top_k: int = 4
     rag_min_score: float = 0.45
+    # Version 5.2: how the guest talks to us. "voice" = spoken input, answer is read aloud.
+    channel: Literal["text", "voice"] = "text"

@@ -74,6 +74,9 @@ class Trace(BaseModel):
     # Human-in-the-loop (Version 3)
     confirmation: dict | None = None  # payload shown to the guest while the run is paused
     resumed_from: str | None = None  # trace id of the paused run this one continues
+    # Voice (Version 5.2)
+    channel: Literal["text", "voice"] = "text"
+    voice: dict | None = None  # speech-to-text result: model, language, confidence, timings
 
 
 class TraceRecorder:

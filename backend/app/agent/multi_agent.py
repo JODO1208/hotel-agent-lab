@@ -154,7 +154,7 @@ def build_multi_agent(model: BaseChatModel, settings: Settings, checkpointer: Ba
         ctx = runtime.context
         language = "German" if state.get("language") == "de" else "English"
         system = render_system_prompt(ctx.today.isoformat(), ctx.today.strftime("%A"), ctx.room_number,
-                                      _guest_name(ctx), settings.prompt_variant)
+                                      _guest_name(ctx), settings.prompt_variant, ctx.channel)
         system += _guest_memory(ctx)
         system += (f"\nYou are the {spec.title_en} specialist. Handle ONLY this task: {task['request']}\n"
                    f"{spec.guide}\nOther parts of the guest's message are handled by colleagues – do not mention "

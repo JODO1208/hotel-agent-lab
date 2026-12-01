@@ -30,6 +30,7 @@ The agent never exposes hidden chain-of-thought. The Lab shows status, decisions
 | Agents | LangChain · LangGraph (custom `StateGraph` workflow) |
 | Data | SQLite (hotel data) · FAISS + JSON (vector store, see [LEARNING_LOG](LEARNING_LOG.md) for FAISS vs. Chroma) |
 | Models | Ollama (local, default) · optional cloud providers · swappable embeddings |
+| Voice | Whisper via `faster-whisper` (local speech-to-text, optional extra) · browser Web Speech API with local voices only (text-to-speech) |
 | Infra | Git · GitHub · `.env` config · pytest / Vitest · Docker (optional) |
 
 Versions were checked against current stable releases when each phase started. Architecture decisions are recorded in [`LEARNING_LOG.md`](LEARNING_LOG.md).
@@ -98,7 +99,7 @@ hotel-agent-lab/
   - [x] Evaluation dashboard in the AI Lab: start runs, metrics, side-by-side comparison case by case; CLI `python -m app.evals.cli`
 - [ ] **Version 5**
   - [x] 5.1 Multi-agent system: supervisor splits a message into 1–3 tasks, five specialists (front desk, dining, housekeeping & maintenance, concierge, guest relations) work sequentially with their own prompts and tools, answers are combined; switchable at runtime in the AI Lab (`AGENT_MODE=multi`)
-  - [ ] 5.2 Voice receptionist (local speech-to-text / text-to-speech)
+  - [x] 5.2 Voice receptionist: push-to-talk in the guest chat, local Whisper speech-to-text (audio never stored), uncertain transcripts go to the input field for review instead of being sent, voice-specific answer style, answers read aloud with local browser voices; STT benchmark with word error rate (`python -m app.voice.bench`)
   - [ ] 5.3 More languages
   - [ ] 5.4 Optional external APIs (simulated by default)
 
@@ -123,6 +124,7 @@ ollama pull qwen3-embedding:0.6b
 cd backend
 python3.12 -m venv .venv
 .venv/bin/pip install -e ".[dev]"
+.venv/bin/pip install -e ".[voice]"      # optional: microphone in the guest chat (local Whisper)
 .venv/bin/python -m app.db.seed          # optional: the app also creates the DB on first start
 .venv/bin/uvicorn app.main:app --reload --port 8010
 ```
@@ -175,6 +177,13 @@ Evaluations (real model, results appear in AI Lab → Evaluation):
 .venv/bin/python -m app.evals.cli agent --label baseline         # 30 cases, a few minutes
 .venv/bin/python -m app.evals.cli agent --mode simple --label mvp # compare with the MVP loop
 .venv/bin/python -m app.evals.cli retrieval --chunk-size 400      # retrieval only, seconds
+```
+
+Voice: with the `voice` extra installed, the guest chat shows a microphone button. The first recording
+downloads the Whisper model to `data/models/` (git-ignored). Speech-to-text benchmark (macOS, uses `say`):
+
+```bash
+.venv/bin/python -m app.voice.bench --models base,small
 ```
 
 Tests: `.venv/bin/pytest` (backend) and `npm test` (frontend). CI runs both plus a gitleaks secret scan on every push.
