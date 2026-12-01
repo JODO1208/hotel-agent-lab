@@ -1,0 +1,263 @@
+"""Runs evaluations.
+
+Agent evaluation: every case runs in a fresh session on its *own copy* of a demo
+database seeded for a fixed reference date. Side effects of one case (a ticket,
+a booking change) can therefore never influence another, and results are
+reproducible across days.
+
+Retrieval evaluation: no LLM at all – only the embedding search, so chunking and
+query settings can be compared in seconds.
+"""
+
+import json
+import logging
+import re
+import shutil
+import sqlite3
+import tempfile
+import time
+import uuid
+from collections.abc import Callable
+from datetime import date, datetime, timezone
+from importlib import resources
+from pathlib import Path
+
+from langchain_core.embeddings import Embeddings
+from langchain_core.language_models import BaseChatModel
+from langgraph.checkpoint.memory import InMemorySaver
+
+from app.agent.agent import build_agent
+from app.agent.context import GuestContext
+from app.agent.runner import AgentRunner
+from app.agent.trace import TraceStore
+from app.agent.workflow import build_workflow, recursion_limit
+from app.config import Settings
+from app.db.connection import connect
+from app.db.seed import build_database
+from app.evals.grading import grade, summarise
+from app.evals.models import (
+    AgentCase,
+    AgentEvalConfig,
+    AgentEvalRun,
+    CaseResult,
+    RetrievalCase,
+    RetrievalCaseResult,
+    RetrievalConfig,
+    RetrievalEvalRun,
+    RetrievalSummary,
+)
+from app.hotel import repository as repo
+from app.llm.providers import get_chat_model
+from app.rag.knowledge_base import KnowledgeBase
+
+log = logging.getLogger("hotel_agent_lab.evals")
+
+
+def _now() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def new_run_id() -> str:
+    return datetime.now().strftime("%Y%m%d-%H%M%S-") + uuid.uuid4().hex[:4]
+
+
+def _load_json(name: str) -> dict:
+    return json.loads(resources.files("app.evals").joinpath(name).read_text(encoding="utf-8"))
+
+
+def load_agent_cases() -> tuple[date, list[AgentCase]]:
+    data = _load_json("agent_cases.json")
+    return date.fromisoformat(data["reference_date"]), [AgentCase(**c) for c in data["cases"]]
+
+
+def load_retrieval_cases() -> list[RetrievalCase]:
+    return [RetrievalCase(**c) for c in _load_json("retrieval_cases.json")["cases"]]
+
+
+def _fill_placeholders(case: AgentCase, values: dict[str, str]) -> AgentCase:
+    def fill(patterns: list[str]) -> list[str]:
+        return [p.format(**values) if "{" in p else p for p in patterns]
+
+    expect = case.expect.model_copy(update={"answer_regex": fill(case.expect.answer_regex)})
+    return case.model_copy(update={"expect": expect})
+
+
+# --- agent evaluation --------------------------------------------------------------------------
+
+async def run_agent_eval(
+    run: AgentEvalRun,
+    settings: Settings,
+    knowledge: KnowledgeBase | None,
+    chat_model: BaseChatModel | None = None,
+    on_progress: Callable[[AgentEvalRun], None] | None = None,
+) -> AgentEvalRun:
+    cfg: AgentEvalConfig = run.config
+    ref, cases = load_agent_cases()
+    if cfg.case_ids:
+        cases = [c for c in cases if c.id in set(cfg.case_ids)]
+    run.total = len(cases)
+
+    variant = settings.model_copy(update={
+        "llm_model": cfg.llm_model or settings.llm_model,
+        "agent_mode": cfg.agent_mode,
+        "prompt_variant": cfg.prompt_variant,
+        "rag_enabled": cfg.rag_enabled,
+        "hotel_today": ref.isoformat(),
+    })
+    run.model = variant.llm_model
+    model = chat_model or get_chat_model(variant)
+    checkpointer = InMemorySaver()
+    graph = (build_workflow(model, variant, checkpointer) if variant.agent_mode == "workflow"
+             else build_agent(model, variant, checkpointer))
+    traces = TraceStore(max_traces=500)
+    runner = AgentRunner(graph, traces, variant.llm_model, variant.agent_timeout_seconds, recursion_limit(variant))
+
+    tmp = Path(tempfile.mkdtemp(prefix="hal-eval-"))
+    try:
+        base_db = tmp / "base.db"
+        build_database(base_db, ref)
+        conn = connect(base_db)
+        specials = repo.get_daily_specials(conn, ref)
+        base_ticket_id = conn.execute("SELECT COALESCE(MAX(id), 0) FROM service_requests").fetchone()[0]
+        conn.close()
+        placeholders = {
+            "special_de": re.escape(specials[0].name_de) if specials else "-",
+            "special_en": re.escape(specials[0].name_en) if specials else "-",
+        }
+
+        for case in cases:
+            case = _fill_placeholders(case, placeholders)
+            db = tmp / f"{case.id}.db"
+            shutil.copy(base_db, db)
+            context = GuestContext(
+                db_path=str(db), today=ref, room_number=case.room,
+                knowledge=knowledge if variant.rag_enabled else None,
+                rag_top_k=variant.rag_top_k, rag_min_score=variant.rag_min_score,
+            )
+            run.results.append(await _run_case(runner, traces, case, context, db, base_ticket_id, run.id,
+                                                variant.agent_mode))
+            run.progress = len(run.results)
+            if on_progress:
+                on_progress(run)
+
+        run.summary = summarise(run.results)
+        run.status = "done"
+    except Exception as exc:  # noqa: BLE001
+        log.exception("Agent evaluation failed")
+        run.status, run.error = "failed", f"{type(exc).__name__}: {exc}"
+    finally:
+        run.finished_at = _now()
+        shutil.rmtree(tmp, ignore_errors=True)
+    return run
+
+
+async def _run_case(runner: AgentRunner, traces: TraceStore, case: AgentCase, context: GuestContext, db: Path,
+                    base_ticket_id: int, run_id: str, mode: str) -> CaseResult:
+    session = f"eval-{run_id}-{case.id}"
+    answer, error, confirmation, trace_id, status = "", None, None, None, "error"
+    t0 = time.perf_counter()
+    try:
+        async for ev in runner.stream(case.message, session, context):
+            if ev["type"] == "run_started":
+                trace_id = ev["trace_id"]
+            elif ev["type"] == "final":
+                answer, status = ev["answer"], "ok"
+            elif ev["type"] == "confirmation_required":
+                confirmation, status = ev["confirmation"], "waiting"
+            elif ev["type"] == "error":
+                error = ev["message"]
+    except Exception as exc:  # noqa: BLE001
+        error = f"{type(exc).__name__}: {exc}"
+    latency = (time.perf_counter() - t0) * 1000
+
+    trace = traces.get(trace_id) if trace_id else None
+    if trace is not None and trace.status in ("timeout", "error"):
+        status = trace.status
+        error = error or trace.error
+
+    conn = sqlite3.connect(db)
+    conn.row_factory = sqlite3.Row
+    tickets = [dict(r) for r in conn.execute(
+        "SELECT department, priority, category FROM service_requests WHERE id > ?", (base_ticket_id,))]
+    prefs = conn.execute("SELECT COUNT(*) FROM guest_preferences").fetchone()[0]
+    conn.close()
+
+    tools = [s.name for s in trace.steps if s.type == "tool_call" and s.status != "error"] if trace else []
+    observed = {
+        "mode": mode, "status": status, "error": error, "answer": answer, "intent": trace.intent if trace else None,
+        "tools": tools, "sources": [s.source for s in trace.sources] if trace else [],
+        "confirmation": confirmation, "route": trace.route if trace else [], "tickets": tickets,
+        "preferences_stored": prefs,
+    }
+    checks = grade(case, observed)
+    return CaseResult(
+        case_id=case.id, category=case.category, message=case.message, passed=all(c.passed for c in checks),
+        checks=checks, status=status, answer=answer, intent=observed["intent"], tools=tools,
+        sources=sorted(set(observed["sources"])), confirmation=confirmation, route=observed["route"],
+        latency_ms=round(latency, 1), tokens=trace.tokens.total_tokens if trace else 0,
+        model_calls=trace.iterations if trace else 0, error=error,
+    )
+
+
+# --- retrieval evaluation ----------------------------------------------------------------------
+
+def run_retrieval_eval(
+    run: RetrievalEvalRun,
+    settings: Settings,
+    embeddings: Embeddings,
+    on_progress: Callable[[RetrievalEvalRun], None] | None = None,
+) -> RetrievalEvalRun:
+    cfg: RetrievalConfig = run.config
+    cases = load_retrieval_cases()
+    run.total = len(cases)
+    min_score = cfg.min_score if cfg.min_score is not None else settings.rag_min_score
+    run.min_score = min_score
+    instruction = settings.embedding_query_instruction if cfg.query_instruction else ""
+    store_dir = settings.vector_store_dir / f"eval-cs{cfg.chunk_size}-ov{cfg.chunk_overlap}"
+    try:
+        kb = KnowledgeBase(settings.knowledge_base_dir, store_dir, embeddings, settings.embedding_model,
+                           cfg.chunk_size, cfg.chunk_overlap, instruction)
+        t0 = time.perf_counter()
+        report = kb.ensure_index()
+        index_ms = report.embed_ms + report.chunk_ms if report.rebuilt else (time.perf_counter() - t0) * 1000
+
+        search_ms = []
+        for case in cases:
+            res = kb.search(case.query, k=cfg.top_k, min_score=0.0)
+            search_ms.append(res.embed_ms + res.search_ms)
+            retrieved = [{"source": r.source, "section": r.section, "score": r.score} for r in res.results]
+            rank = next((i + 1 for i, r in enumerate(retrieved) if r["source"] in case.expected), None)
+            above = sum(r["score"] >= min_score for r in retrieved)
+            if case.expected:
+                passed = rank is not None and rank <= 3 and retrieved[rank - 1]["score"] >= min_score
+            else:
+                passed = above == 0
+            run.results.append(RetrievalCaseResult(
+                query=case.query, expected=case.expected, retrieved=retrieved, rank=rank,
+                hit_at_1=rank == 1, hit_at_3=rank is not None and rank <= 3, above_threshold=above, passed=passed,
+            ))
+            run.progress = len(run.results)
+            if on_progress:
+                on_progress(run)
+
+        positives = [r for r in run.results if r.expected]
+        negatives = [r for r in run.results if not r.expected]
+        n = len(positives) or 1
+        run.summary = RetrievalSummary(
+            queries=len(run.results),
+            hit_at_1=round(sum(r.hit_at_1 for r in positives) / n, 3),
+            hit_at_3=round(sum(r.hit_at_3 for r in positives) / n, 3),
+            mrr=round(sum(1 / r.rank for r in positives if r.rank) / n, 3),
+            negative_rejection=round(sum(r.passed for r in negatives) / len(negatives), 3) if negatives else None,
+            pass_rate=round(sum(r.passed for r in run.results) / (len(run.results) or 1), 3),
+            chunks=report.chunks,
+            index_ms=round(index_ms, 1),
+            avg_search_ms=round(sum(search_ms) / (len(search_ms) or 1), 1),
+        )
+        run.status = "done"
+    except Exception as exc:  # noqa: BLE001
+        log.exception("Retrieval evaluation failed")
+        run.status, run.error = "failed", f"{type(exc).__name__}: {exc}"
+    finally:
+        run.finished_at = _now()
+    return run

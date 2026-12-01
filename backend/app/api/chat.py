@@ -61,7 +61,8 @@ def _bind_session(request: Request, session_id: str, room_number: str | None) ->
 def _context(request: Request, settings: Settings, room_number: str | None) -> GuestContext:
     return GuestContext(
         db_path=str(settings.database_path), today=hotel_today(settings), room_number=room_number,
-        knowledge=request.app.state.knowledge, rag_top_k=settings.rag_top_k, rag_min_score=settings.rag_min_score,
+        knowledge=request.app.state.knowledge if settings.rag_enabled else None,
+        rag_top_k=settings.rag_top_k, rag_min_score=settings.rag_min_score,
     )
 
 

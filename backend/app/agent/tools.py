@@ -271,7 +271,7 @@ def list_concierge_offers(
     """List bookable concierge services: airport/station transfers, taxi, e-bikes, tours, activities, massages.
 
     Args:
-        category: Kind of offer.
+        category: Kind of offer. Taxis, airport and station transfers and e-bikes are all "transport".
     """
     with _db(runtime) as conn:
         return _json(repo.list_concierge_offers(conn, category))

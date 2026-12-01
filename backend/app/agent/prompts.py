@@ -40,10 +40,23 @@ Context
 """
 
 
-def render_system_prompt(today_iso: str, weekday: str, room_number: str | None, guest_name: str | None) -> str:
+# Prompt B for experiments (Version 4): the bare minimum. Comparing it with the default prompt in the
+# evaluation dashboard shows how much the rules above actually contribute.
+MINIMAL_PROMPT = """\
+You are the front desk assistant of a hotel. Use the tools to help the guest. Today is {today} ({weekday}).
+{guest_line}
+"""
+
+PROMPT_VARIANTS = {"default": SYSTEM_PROMPT, "minimal": MINIMAL_PROMPT}
+
+
+def render_system_prompt(
+    today_iso: str, weekday: str, room_number: str | None, guest_name: str | None, variant: str = "default"
+) -> str:
     if room_number:
         who = f" ({guest_name})" if guest_name else ""
         guest_line = f"The guest is staying in room {room_number}{who}."
     else:
         guest_line = "The guest is not identified with a room (e.g. a prospective guest)."
-    return SYSTEM_PROMPT.format(today=today_iso, weekday=weekday, guest_line=guest_line)
+    template = PROMPT_VARIANTS.get(variant, SYSTEM_PROMPT)
+    return template.format(today=today_iso, weekday=weekday, guest_line=guest_line)

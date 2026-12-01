@@ -15,10 +15,11 @@ from langchain_core.language_models import BaseChatModel
 from langgraph.checkpoint.memory import InMemorySaver
 
 from app.agent.trace import TraceStore
-from app.api import chat, demo, health, hotel, rag
+from app.api import chat, demo, evals, health, hotel, rag
 from app.config import Settings, get_settings
 from app.db.connection import connect, create_schema, is_initialized
 from app.db.seed import build_database
+from app.evals.store import EvalStore
 from app.services import build_services
 
 log = logging.getLogger("hotel_agent_lab")
@@ -63,6 +64,8 @@ def create_app(
         app.state.traces = TraceStore()
         app.state.settings = settings
         app.state.session_rooms = {}  # session_id -> room, see api/chat.py
+        app.state.evals = EvalStore(settings.eval_dir)
+        app.state.eval_task = None
         # Building the RAG index calls the embedding model – run it off the event loop.
         services = await asyncio.to_thread(
             build_services, settings, app.state.checkpointer, app.state.traces, chat_model, embeddings
@@ -75,7 +78,7 @@ def create_app(
     production = settings.app_env == "production"
     app = FastAPI(
         title=settings.app_name,
-        version="0.4.0",
+        version="0.5.0",
         lifespan=lifespan,
         # Interactive docs reveal the whole API surface – development only.
         docs_url=None if production else "/docs",
@@ -107,6 +110,7 @@ def create_app(
         app.include_router(chat.lab_router, prefix="/api")
         app.include_router(demo.lab_router, prefix="/api")
         app.include_router(rag.lab_router, prefix="/api")
+        app.include_router(evals.lab_router, prefix="/api")
     return app
 
 

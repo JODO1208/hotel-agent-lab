@@ -1,6 +1,6 @@
 # Architecture
 
-Current state: **Version 3** – LangGraph workflow with intent routing, human-in-the-loop confirmations, short- and long-term memory, RAG, React frontend
+Current state: **Version 4** (evaluation) on top of **Version 3** – LangGraph workflow with intent routing, human-in-the-loop confirmations, short- and long-term memory, RAG, React frontend
 (guest experience + AI Lab with live graph and Learning Mode).
 
 ```
@@ -90,3 +90,25 @@ rebuild. A test checks that numbers in the documents match the database (`test_k
 `AgentRunner` consumes `astream_events` and builds both the SSE stream and the trace: workflow nodes, model
 calls (per node), tool calls (incl. blocked ones), intent, route, validation result, retrieved sources,
 tokens and timings. Only tokens from the `agent` node are streamed to the guest.
+
+## Evaluation (`app/evals/`)
+
+```
+agent_cases.json (30 cases) ─┐
+                             ├─▶ runner: per case a fresh session + own copy of the demo DB (fixed date)
+variant config ──────────────┘        │  model · workflow|simple · prompt default|minimal · RAG on|off
+                                      ▼
+                         observed: answer, intent, tools, sources, confirmation, route, new tickets, prefs
+                                      │
+                         grading.py: rule-based checks (regex + state), grouped:
+                         run · intent · tools · facts · hallucination · retrieval · action · language · safety
+                                      │
+                         summary: pass rate, per-group rates, hallucination rate, error rate, latency p50/p95
+                                      ▼
+                         data/runtime/evals/<id>.json  ──▶  AI Lab → Evaluation (compare A vs B)
+
+retrieval_cases.json (23 queries) ─▶ embeddings only: hit@1, hit@3, MRR, off-topic rejection per chunk config
+```
+
+Grading is deliberately deterministic (no LLM judge): stable numbers, every verdict explainable. Runs execute in
+the background, one at a time (shared local model, fair latency numbers).

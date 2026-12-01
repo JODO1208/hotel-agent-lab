@@ -165,7 +165,7 @@ def build_workflow(
             return {"messages": [AIMessage(content=_handover_text(state.get("language")))]}
 
         system = render_system_prompt(ctx.today.isoformat(), ctx.today.strftime("%A"), ctx.room_number,
-                                      _guest_name(ctx))
+                                      _guest_name(ctx), settings.prompt_variant)
         language = "German" if state.get("language") == "de" else "English"
         system += _guest_memory(ctx)
         system += f"\nCurrent task ({intent}): {INTENT_GUIDES.get(intent, '')}\nAnswer in {language}."
