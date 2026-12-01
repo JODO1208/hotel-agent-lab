@@ -39,5 +39,5 @@ export function runLabel(run: AgentEvalRun): string {
 
 export function configChips(run: AgentEvalRun): string[] {
   const c = run.config
-  return [run.model, c.agent_mode === 'workflow' ? 'Workflow' : 'Einfache Schleife', `Prompt ${c.prompt_variant}`, `RAG ${c.rag_enabled ? 'an' : 'aus'}`]
+  return [run.model, c.agent_mode === 'workflow' ? 'Workflow' : c.agent_mode === 'multi' ? 'Multi-Agent' : 'Einfache Schleife', `Prompt ${c.prompt_variant}`, `RAG ${c.rag_enabled ? 'an' : 'aus'}`]
 }

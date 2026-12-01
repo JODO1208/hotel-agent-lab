@@ -26,11 +26,10 @@ from langchain_core.embeddings import Embeddings
 from langchain_core.language_models import BaseChatModel
 from langgraph.checkpoint.memory import InMemorySaver
 
-from app.agent.agent import build_agent
 from app.agent.context import GuestContext
 from app.agent.runner import AgentRunner
+from app.services import build_runner
 from app.agent.trace import TraceStore
-from app.agent.workflow import build_workflow, recursion_limit
 from app.config import Settings
 from app.db.connection import connect
 from app.db.seed import build_database
@@ -106,11 +105,8 @@ async def run_agent_eval(
     })
     run.model = variant.llm_model
     model = chat_model or get_chat_model(variant)
-    checkpointer = InMemorySaver()
-    graph = (build_workflow(model, variant, checkpointer) if variant.agent_mode == "workflow"
-             else build_agent(model, variant, checkpointer))
     traces = TraceStore(max_traces=500)
-    runner = AgentRunner(graph, traces, variant.llm_model, variant.agent_timeout_seconds, recursion_limit(variant))
+    runner = build_runner(variant, InMemorySaver(), traces, model)
 
     tmp = Path(tempfile.mkdtemp(prefix="hal-eval-"))
     try:

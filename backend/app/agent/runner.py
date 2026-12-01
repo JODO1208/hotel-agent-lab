@@ -22,10 +22,16 @@ from app.agent.context import GuestContext
 from app.agent.trace import Source, TokenUsage, Trace, TraceRecorder, TraceStore
 from app.agent.workflow import NODE_NAMES
 
+# Node names of both architectures (workflow + multi-agent); the multi-agent module imports the
+# workflow, so the names are listed here instead of importing it (no import cycle).
+ALL_NODE_NAMES = set(NODE_NAMES) | {"supervisor", "specialist", "specialist_tools", "specialist_check", "synthesize"}
+
 log = logging.getLogger("hotel_agent_lab.agent")
 KNOWLEDGE_TOOL = "search_hotel_knowledge"
 BLOCKED_PREFIXES = ("Error: tool '", "Error: tool call limit", "Error: only one action")
-ANSWER_NODES = {"agent", "model"}  # "agent" in the workflow, "model" in the simple create_agent loop
+# Nodes whose tokens are streamed to the guest: workflow "agent", simple loop "model",
+# multi-agent "specialist" (single task) and "synthesize" (combined answer)
+ANSWER_NODES = {"agent", "model", "specialist", "synthesize"}
 
 
 def _maybe_json(value: Any) -> Any:
@@ -64,6 +70,19 @@ def _node_summary(node: str, output: Any) -> Any:
         return None
     if node in ("safety_check", "classify_intent"):
         return {k: output.get(k) for k in ("intent", "language", "intent_summary", "intent_source") if k in output}
+    if node == "supervisor":
+        return {k: output.get(k) for k in ("intent", "language", "intent_summary", "intent_source", "plan")}
+    if node == "specialist":
+        msgs = output.get("scratch") or []
+        last = msgs[-1] if msgs else None
+        calls = [tc["name"] for tc in getattr(last, "tool_calls", []) or []]
+        return {"decision": f"call tools: {', '.join(calls)}" if calls else "answer"}
+    if node == "specialist_check":
+        return {"validation": output.get("validation"), "next_task": output.get("task_index")}
+    if node == "synthesize":
+        return {"combined": True}
+    if node == "specialist_tools":
+        return {"tool_results": len(output.get("scratch") or [])}
     if node in ("validate", "escalate"):
         return {"validation": output.get("validation")}
     if node == "agent":
@@ -154,7 +173,7 @@ class AgentRunner:
         node = (ev.get("metadata") or {}).get("langgraph_node")
 
         # Workflow nodes: the chain event whose name equals the node it runs in
-        if kind in ("on_chain_start", "on_chain_end") and name in NODE_NAMES and node == name:
+        if kind in ("on_chain_start", "on_chain_end") and name in ALL_NODE_NAMES and node == name:
             if kind == "on_chain_start":
                 rec.trace.route.append(name)
                 rec.start_step(run_id, "node", name, node=name)
@@ -162,16 +181,18 @@ class AgentRunner:
             summary = _node_summary(name, data.get("output"))
             rec.end_step(run_id, output=summary)
             events: list[dict] = [{"type": "node_end", "step_id": run_id, "node": name, "output": summary}]
-            if name in ("safety_check", "classify_intent") and isinstance(summary, dict) and summary.get("intent"):
+            if name in ("safety_check", "classify_intent", "supervisor") and isinstance(summary, dict) and summary.get("intent"):
                 rec.trace.intent = summary["intent"]
                 rec.trace.language = summary.get("language")
                 rec.trace.intent_summary = summary.get("intent_summary")
                 rec.trace.intent_source = summary.get("intent_source")
                 events.append({"type": "intent", "intent": summary["intent"], "language": summary.get("language"),
                                "summary": summary.get("intent_summary"), "source": summary.get("intent_source")})
-            if name in ("validate", "escalate") and isinstance(summary, dict):
-                rec.trace.validation = summary.get("validation")
-            if name == "tools":
+            if name in ("validate", "escalate", "specialist_check") and isinstance(summary, dict):
+                rec.trace.validation = summary.get("validation") or rec.trace.validation
+            if name == "supervisor" and isinstance(summary, dict):
+                rec.trace.plan = summary.get("plan")
+            if name in ("tools", "specialist_tools"):
                 events.extend(self._blocked_tool_calls(data.get("output"), rec))
             return events
 
@@ -228,7 +249,8 @@ class AgentRunner:
         """Tool calls rejected by the workflow's guard never start, so they emit no tool events.
         Surface them explicitly – a blocked call is exactly what the AI Lab should show."""
         events = []
-        for msg in (output or {}).get("messages", []) if isinstance(output, dict) else []:
+        messages = ((output or {}).get("messages") or (output or {}).get("scratch") or []) if isinstance(output, dict) else []
+        for msg in messages:
             content = str(getattr(msg, "content", ""))
             if getattr(msg, "status", None) == "error" and content.startswith(BLOCKED_PREFIXES):
                 step_id = f"blocked-{msg.tool_call_id}"

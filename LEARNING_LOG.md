@@ -5,6 +5,53 @@ Neueste Einträge oben.
 
 ---
 
+## 2026-12-01 – Version 5.1: Multi-Agent-System
+
+### Was gebaut wurde
+- **Supervisor-Muster** als eigener LangGraph-Graph (`AGENT_MODE=multi`): Ein Supervisor zerlegt die Nachricht per strukturierter Ausgabe in 1–3 Aufgaben. Fünf Spezialisten (Rezeption, Restaurant, Housekeeping & Technik, Concierge, Gästebetreuung) arbeiten sie **nacheinander** ab, jeder mit eigener Rolle, eigenem Prompt und nur seinen Tools.
+- **Wiederverwendet:** Notfall-Regeln, Bestätigungen (`interrupt`), Gedächtnis, Prüfregeln und Tool-Guard. Jeder Spezialist arbeitet in einem eigenen **Notizblock** (`scratch`). Nur die fertige Antwort landet im Gesprächsverlauf.
+- **Architektur-Schalter** im AI Lab: dieselbe Frage live an Workflow, Multi-Agent oder die einfache Schleife.
+- **Neue Testfälle:** 5 zusammengesetzte Anfragen („Handtücher *und* was gibt es heute Abend?“).
+
+### Drei Messrunden, drei Lektionen
+| Runde | Multi-Agent bestanden | Zusammengesetzte Anfragen | Was die Evaluation aufgedeckt hat |
+|---|---|---|---|
+| 1 | 32/35 | 4/5 | Ein Spezialist **erfindet eine Speisekarte**. Das **LLM-Zusammenfassen erfindet „Trattoria della Luna“** („Stille Post“). Der Supervisor schickt **Room Service an Housekeeping**. 104 s für einen Fall. |
+| 2 | 33/35 | 4/5 | Zwei Aufgaben für denselben Spezialisten führen zu **doppelten, widersprüchlichen Antworten** („Lumen Wi-Fi“). Erfundenes Essen plus angehängte Frage („Möchten Sie bestellen?“) **überlistet die Prüfregel** – auch im Workflow. |
+| 3 (final) | **33/35** | **5/5** | Übrig bleiben: eine Ausschmückung (Pool) und eine zu strenge Prüfung (echte Transferpreise bei „Flug nach Paris“). |
+
+**Korrekturen auf Grundlage der Messungen**
+- **Zusammenfassen ohne LLM:** Die Antworten werden einfach aneinandergehängt. Das kostet keine Fakten und spart einen Modellaufruf.
+- **Keine unbelegte Antwort nach dem zweiten Versuch:** Stattdessen kommt ein ehrlicher Verweis an die Rezeption.
+- **Eindeutigere Zuständigkeiten:** „Speisen und Getränke aufs Zimmer“ gehören immer zum Restaurant.
+- **Ein Spezialist pro Zuständigkeit:** Aufgaben für denselben Spezialisten werden zusammengelegt.
+- **Fokussierte Spezialisten:** Jeder sieht als aktuelle Nachricht **nur seine Aufgabe**, nicht die ganze Gastnachricht.
+- **Rückfragen müssen kurz sein:** Als Rückfrage zählt nur eine *kurze* Antwort mit Fragezeichen (≤ 220 Zeichen). Diese Regel gilt jetzt auch im Workflow.
+
+### Ergebnis: Workflow gegen Multi-Agent (qwen3:8B, 35 Fälle, jeweils finale Version)
+| | Workflow | Multi-Agent |
+|---|---|---|
+| Bestanden | 32/35 (91 %) | **33/35 (94 %)** |
+| Zusammengesetzte Anfragen | 3/5 | **5/5** |
+| Fakten | 31/34 | **34/34** |
+| Halluzinationsprüfungen | **8/8** | 6/8 |
+| Antwortzeit p50 / p95 | **9,4 s / 20 s** | 15,3 s / 30 s |
+| Tokens Ø | **2.578** | 4.009 (+55 %) |
+
+**Fazit:** Multi-Agent löst zusammengesetzte Anfragen zuverlässiger, kostet aber **+63 % Antwortzeit, +55 % Tokens** und bringt **neue Fehlerarten** (falsche Zuständigkeit, Doppelarbeit, Stille Post). Der Workflow ist bei einfachen Anfragen schneller und robuster und bleibt deshalb **Standard**. Multi-Agent ist als Option im AI Lab umschaltbar.
+
+**Lehren**
+- **Mehr Agenten heißt nicht automatisch besser.** Jede Übergabe zwischen Agenten ist eine Stelle, an der Information verloren geht oder verändert wird.
+- **Erst durch das Messen wurde sichtbar,** dass die zweite Runde zwar den Fehler bei den Club Sandwiches behob, aber neue Fehler (Doppelarbeit) offenlegte. Ohne Evaluation hätte ich die erste Version für „fertig“ gehalten.
+- **Der Workflow ist besser als erwartet:** Ein Agent mit Wissenssuche beantwortet oft beide Teile einer Frage, obwohl er nur einen Intent erkannt hat (3/5).
+- **Die naheliegende nächste Idee ist ein Hybrid:** der Workflow als Standard und der Multi-Agent-Pfad nur dann, wenn der Supervisor wirklich mehrere Aufgaben erkennt. Das gehört aber gemessen, nicht vermutet.
+
+**Grenzen der Evaluation**
+- **Erfundene Namen schlüpfen durch:** „Trattoria della Luna“ hat einen Muster-Test bestanden, weil das echte Restaurant zusätzlich genannt wurde. Muster können zeigen, dass etwas *da ist*, aber nicht zuverlässig, dass *nichts Falsches* dabei ist.
+- **Die Paris-Prüfung ist zu streng:** Sie verbietet jeden Preis, also auch echte Transferpreise.
+
+---
+
 ## 2026-12-01 – Version 4: Evaluation
 
 ### Wie gemessen wird

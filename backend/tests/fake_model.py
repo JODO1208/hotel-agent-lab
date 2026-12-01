@@ -24,15 +24,17 @@ from app.agent.intents import IntentResult
 
 class ScriptedToolModel(GenericFakeChatModel):
     intent: Any = None  # IntentResult | None
+    plan: Any = None  # multi_agent.Plan | None (supervisor output)
 
     def bind_tools(self, tools, **kwargs):  # the agent binds tools; the script already knows what to call
         return self
 
     def with_structured_output(self, schema, **kwargs):
         def classify(_messages):
-            if self.intent is None:
-                raise RuntimeError("no scripted intent")
-            return self.intent
+            result = self.plan if getattr(schema, "__name__", "") == "Plan" else self.intent
+            if result is None:
+                raise RuntimeError("no scripted structured output")
+            return result
 
         return RunnableLambda(classify)
 
@@ -85,3 +87,11 @@ class HashingEmbeddings(Embeddings):
 
     def embed_query(self, text: str) -> list[float]:
         return self._embed(text)
+
+
+def planned(*messages: AIMessage, tasks: list[tuple[str, str]], language: str = "de") -> ScriptedToolModel:
+    """Scripted model for the multi-agent system: the supervisor returns these (agent, request) tasks."""
+    from app.agent.multi_agent import Plan, Task
+
+    plan = Plan(language=language, tasks=[Task(agent=a, request=r) for a, r in tasks], summary="test plan")
+    return ScriptedToolModel(messages=iter(messages), plan=plan)

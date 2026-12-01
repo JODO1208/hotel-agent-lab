@@ -1,6 +1,6 @@
 import { Activity, BookOpen, Brain, Gauge, RefreshCw } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { api, type Trace } from '../lib/api'
+import { type AgentMode, api, type Trace } from '../lib/api'
 import type { ExplainTopic } from '../lib/explain'
 import { EvalView } from './EvalView'
 import { RagView } from './RagView'
@@ -26,6 +26,49 @@ interface Props {
   onExplain: (topic: ExplainTopic) => void
 }
 
+const MODES: { id: AgentMode; label: string }[] = [
+  { id: 'workflow', label: 'Workflow (V2–V4)' },
+  { id: 'multi', label: 'Multi-Agent (V5)' },
+  { id: 'simple', label: 'Einfache Schleife (MVP)' },
+]
+
+/** Switch the agent architecture of the running app (lab only). Conversations start fresh afterwards. */
+function ArchitectureSwitch() {
+  const [mode, setMode] = useState<AgentMode | null>(null)
+  const [busy, setBusy] = useState(false)
+
+  useEffect(() => {
+    api.agentMode().then((m) => setMode(m.mode)).catch(() => setMode(null))
+  }, [])
+
+  if (!mode) return null
+  return (
+    <label
+      className="ml-auto flex shrink-0 items-center gap-2 pb-2 text-xs text-muted"
+      title="Neue Gespräche nutzen danach die gewählte Architektur"
+    >
+      Architektur
+      <select
+        value={mode}
+        disabled={busy}
+        onChange={async (e) => {
+          setBusy(true)
+          const next = await api.setAgentMode(e.target.value as AgentMode).catch(() => null)
+          if (next) setMode(next.mode)
+          setBusy(false)
+        }}
+        className="rounded-lg border border-line bg-card px-2 py-1 text-xs text-ink"
+      >
+        {MODES.map((m) => (
+          <option key={m.id} value={m.id}>
+            {m.label}
+          </option>
+        ))}
+      </select>
+    </label>
+  )
+}
+
 export function LabView({ selectedId, onSelect, sessionId, room, learning, onExplain }: Props) {
   const [tab, setTab] = useState<LabTab>('runs')
   const tabButton = (id: LabTab, label: string, Icon: typeof Activity) => (
@@ -49,6 +92,7 @@ export function LabView({ selectedId, onSelect, sessionId, room, learning, onExp
         {tabButton('state', 'State & Gedächtnis', Brain)}
         {tabButton('rag', 'Wissen (RAG)', BookOpen)}
         {tabButton('evals', 'Evaluation', Gauge)}
+        <ArchitectureSwitch />
       </nav>
       <div className="min-h-0 flex-1 overflow-y-auto">
         {tab === 'runs' ? (

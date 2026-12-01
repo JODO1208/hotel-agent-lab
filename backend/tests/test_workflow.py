@@ -145,3 +145,11 @@ def test_action_intent_with_created_request_passes(make_client):
     events = sse_events(client.post("/api/chat", json={"message": "Die Klimaanlage geht nicht", "room_number": "102"}))
     trace = client.get(f"/api/traces/{events[0]['trace_id']}").json()
     assert trace["validation"] == "ok"
+
+
+def test_long_answer_with_question_mark_is_not_a_clarifying_question():
+    from app.agent.workflow import is_clarifying_question
+
+    assert is_clarifying_question("Für welche Daten und wie viele Personen?")
+    invented = "Heute gibt es Lachs mit Spinat, Rinderbraten, Käseauflauf, Tiramisu und Schokoladenkuchen. " * 3 + "Möchten Sie bestellen?"
+    assert not is_clarifying_question(invented)

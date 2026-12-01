@@ -1,6 +1,6 @@
 # Architecture
 
-Current state: **Version 4** (evaluation) on top of **Version 3** – LangGraph workflow with intent routing, human-in-the-loop confirmations, short- and long-term memory, RAG, React frontend
+Current state: **Version 5.1** (multi-agent) on top of **Versions 2–4** – LangGraph workflow with intent routing, human-in-the-loop confirmations, short- and long-term memory, RAG, React frontend
 (guest experience + AI Lab with live graph and Learning Mode).
 
 ```
@@ -38,6 +38,36 @@ START → safety_check ──(emergency, rules)───────────
 
 Intents, tool sets and guides live in `app/agent/intents.py`. `AGENT_MODE=simple` switches back to the
 MVP `create_agent` loop for comparison.
+
+## Multi-agent system (`app/agent/multi_agent.py`, `AGENT_MODE=multi`)
+
+```
+START → safety_check ──(emergency)──────────────────────────────────▶ escalate → END
+             │
+             ▼
+         supervisor            structured output: plan = [{agent, request}] (1–3 tasks)
+             │
+             ▼
+ ┌──▶ specialist ◀────── specialist_tools ◀──(tool calls)──┐   own prompt + own tools,
+ │        │                                                 │   working messages in `scratch`
+ │        └──(answer)──▶ specialist_check ─────────────────┘
+ │                          │ retry once / fallback ticket / store result
+ └──(next task or retry)────┤
+                            └──(all done)──▶ synthesize → END   (LLM only if >1 task)
+```
+
+| Specialist | Responsible for | Tools |
+|---|---|---|
+| front_desk | hotel facts, own booking, late check-out, extension, availability, memory | knowledge, hotel info, booking, late check-out (check/book), extend, availability, preferences |
+| dining | restaurant, specials, menu, allergens, room service | specials, menu, room-service order, remember preference, knowledge |
+| service | towels, cleaning, broken things | service request, request status, knowledge |
+| concierge | places nearby, taxi, transfers, tours | places, concierge offers, knowledge, service request |
+| guest_relations | complaints | service request, booking, request status, knowledge |
+
+Design decisions: specialists run **sequentially** (parallel confirmation dialogs could be resumed in the wrong
+order, see V3); each specialist works in its own **scratchpad**, only the combined answer enters the conversation
+memory; synthesis is skipped for single-task requests. Emergency rules, confirmations, validation rules and the
+tool guard are shared with the workflow.
 
 ## Human-in-the-loop (`app/agent/confirmations.py`)
 

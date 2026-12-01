@@ -136,12 +136,20 @@ const intentLabels: Record<string, { de: string; en: string }> = {
   concierge: { de: 'Concierge', en: 'Concierge' },
   complaint: { de: 'Anliegen', en: 'Concern' },
   preferences: { de: 'Gedächtnis', en: 'Memory' },
+  // multi-agent specialists
+  front_desk: { de: 'Rezeption', en: 'Front desk' },
+  service: { de: 'Housekeeping & Technik', en: 'Housekeeping & maintenance' },
+  guest_relations: { de: 'Gästebetreuung', en: 'Guest relations' },
   emergency: { de: 'Notfall', en: 'Emergency' },
   smalltalk: { de: 'Gespräch', en: 'Conversation' },
 }
 
 export function intentLabel(intent: string, lang: Lang): string {
-  return intentLabels[intent]?.[lang] ?? intent
+  // multi-agent plans look like "service+dining"
+  return intent
+    .split('+')
+    .map((part) => intentLabels[part]?.[lang] ?? part)
+    .join(' + ')
 }
 
 /** "haustiere.md" -> "Haustiere" */

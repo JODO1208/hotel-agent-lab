@@ -39,6 +39,8 @@ def test_production_hides_docs_and_lab_endpoints(db_path):
         assert client.get("/api/traces").status_code == 404
         assert client.get("/api/demo/guests").status_code == 404
         assert client.get("/api/rag/status").status_code == 404
+        assert client.get("/api/agent/mode").status_code == 404
+        assert client.get("/api/evals/runs").status_code == 404
         assert client.get("/api/hotel").status_code == 200  # public hotel info stays available
 
 

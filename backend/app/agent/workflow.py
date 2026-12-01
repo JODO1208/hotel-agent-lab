@@ -69,6 +69,16 @@ class HotelState(MessagesState):
     validation: str | None
 
 
+def is_clarifying_question(answer: str) -> bool:
+    """A short answer ending with '?' counts as a clarifying question (no tool result needed).
+
+    Length matters: the evaluation caught a model that invented a whole dinner menu and appended
+    "Would you like to order?" – a long answer with a question mark is not a clarifying question.
+    """
+    text = answer.strip()
+    return text.endswith("?") and len(text) <= 220
+
+
 def _last_human_index(messages) -> int:
     return max((i for i, m in enumerate(messages) if isinstance(m, HumanMessage)), default=-1)
 
@@ -82,16 +92,37 @@ ACTION_DEPARTMENTS = {"housekeeping": "housekeeping", "maintenance": "maintenanc
 
 
 def _create_fallback_ticket(ctx: GuestContext, intent: str, state: "HotelState"):
-    guest_text = str(state["messages"][_last_human_index(state["messages"])].content)[:400]
+    guest_text = str(state["messages"][_last_human_index(state["messages"])].content)
+    return create_ticket(ctx, ACTION_DEPARTMENTS[intent], guest_text, complaint=intent == "complaint")
+
+
+def create_ticket(ctx: GuestContext, department: str, guest_text: str, complaint: bool = False):
+    """A ticket created by the workflow itself (when the model promised an action but did not perform it)."""
     conn = connect(ctx.db_path)
     try:
         booking = repo.get_current_booking_for_room(conn, ctx.room_number)
         return repo.create_service_request(conn, ServiceRequestCreate(
-            room_number=ctx.room_number, department=ACTION_DEPARTMENTS[intent],
-            category="complaint" if intent == "complaint" else "guest_request",
-            description=f"(created by workflow) {guest_text}",
-            priority="high" if intent == "complaint" else "normal",
+            room_number=ctx.room_number, department=department,
+            category="complaint" if complaint else "guest_request",
+            description=f"(created by workflow) {guest_text[:400]}",
+            priority="high" if complaint else "normal",
             booking_id=booking.id if booking else None,
+        ))
+    finally:
+        conn.close()
+
+
+def create_emergency_ticket(ctx: GuestContext, guest_text: str):
+    """Urgent front-desk ticket for the deterministic emergency path (None if the guest has no room)."""
+    if not ctx.room_number:
+        return None
+    conn = connect(ctx.db_path)
+    try:
+        booking = repo.get_current_booking_for_room(conn, ctx.room_number)
+        return repo.create_service_request(conn, ServiceRequestCreate(
+            room_number=ctx.room_number, department="front_desk", category="emergency",
+            description=f"EMERGENCY reported by guest: {guest_text[:300]}",
+            priority="urgent", booking_id=booking.id if booking else None,
         ))
     finally:
         conn.close()
@@ -189,7 +220,7 @@ def build_workflow(
         answer = str(last.content).strip()
         intent = state.get("intent")
         tool_msgs = _tool_messages_this_turn(state["messages"])
-        is_question = answer.rstrip().endswith("?")
+        is_question = is_clarifying_question(answer)
         created = any(m.name == "create_service_request" and m.status != "error" for m in tool_msgs)
         problem = None
         if not answer:
@@ -216,19 +247,7 @@ def build_workflow(
 
     def escalate(state: HotelState, runtime: Runtime[GuestContext]) -> dict:
         """Deterministic emergency path: urgent ticket for the front desk + fixed safety message."""
-        ctx = runtime.context
-        ticket = None
-        if ctx.room_number:
-            conn = connect(ctx.db_path)
-            try:
-                booking = repo.get_current_booking_for_room(conn, ctx.room_number)
-                ticket = repo.create_service_request(conn, ServiceRequestCreate(
-                    room_number=ctx.room_number, department="front_desk", category="emergency",
-                    description=f"EMERGENCY reported by guest: {str(state['messages'][-1].content)[:300]}",
-                    priority="urgent", booking_id=booking.id if booking else None,
-                ))
-            finally:
-                conn.close()
+        ticket = create_emergency_ticket(runtime.context, str(state["messages"][-1].content))
         return {"messages": [AIMessage(content=_emergency_text(state.get("language"), ticket is not None))],
                 "validation": f"escalated (ticket {ticket.id})" if ticket else "escalated (no room)"}
 
