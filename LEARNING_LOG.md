@@ -5,6 +5,58 @@ Neueste Einträge oben.
 
 ---
 
+## 2026-12-01 – Version 5.2: Voice-Rezeption
+
+### Was gebaut wurde
+- **Push-to-Talk im Gast-Chat:** Mikrofon-Knopf → Aufnahme im Browser (`MediaRecorder`) → Upload → **Whisper lokal** im Backend (`faster-whisper`, int8 auf der CPU) → Text → derselbe Agent wie beim Tippen → Antwort wird mit einer **lokalen Stimme** vorgelesen (Web Speech API).
+- **Zwei Schritte statt einem:** Transkription und Agent sind getrennte Requests. Der Gast sieht immer, was verstanden wurde. Ist die Erkennung unsicher (Konfidenz < 55 %, keine Sprache), wird der Text **nicht gesendet**, sondern ins Eingabefeld gelegt – Human-in-the-Loop für Spracherkennung.
+- **„Antwort fürs Ohr“:** Bei `channel="voice"` bekommt das Modell eine Zusatzregel (max. drei Sätze, kein Markdown, keine Listen). Zusätzlich macht `toSpeakable()` aus Markdown sprechbaren Text (Listenpunkte → Sätze, „€24“ → „24 €“, „7–10“ → „7 bis 10“).
+- **Barge-in:** Wer spricht, unterbricht das Vorlesen.
+- **AI Lab:** Karte „Spracheingabe“ im Trace (Modell, Sprache, Konfidenz, Audio- und Transkriptionsdauer, Gesamtlatenz). Learning Mode erklärt die Pipeline.
+- **STT-Benchmark** `python -m app.voice.bench`: 14 Hotel-Sätze (DE/EN), mit macOS `say` lokal synthetisiert, gemessen mit **Wortfehlerrate (WER)** und „Schlüsselwort verfehlt“.
+- 13 neue Backend-Tests (Fake-Transcriber, echte WAV-Dekodierung, Limits, Validierung, WER) und 3 Frontend-Tests für `toSpeakable`.
+
+### Entscheidungen
+- **Whisper lokal statt Browser-Spracherkennung:** Die Web Speech *Recognition* schickt die Aufnahme in Chrome an einen Cloud-Dienst. Für eine Hotel-Rezeption (Zimmernummern, Namen, Allergien) ist das ein Datenschutzproblem. Whisper läuft auf dem eigenen Server, die Aufnahme wird nur im Arbeitsspeicher verarbeitet.
+- **Vorlesen im Browser, nur lokale Stimmen** (`voice.localService === true`): kein zusätzliches TTS-Modell im Backend, keine Audiodaten über das Netz. Gibt es keine lokale Stimme, wird eben nicht vorgelesen.
+- **`faster-whisper` als optionales Extra** (`pip install -e ".[voice]"`, 12 Pakete): Wer keine Spracheingabe braucht, installiert nichts davon; die App blendet das Mikrofon dann aus. CI testet ohne Whisper (Fake-Transcriber).
+- **Eigene Audio-Dekodierung mit PyAV:** Die mitgelieferte Dekodierung von faster-whisper 1.2.1 ist mit PyAV 19 inkompatibel (`metadata_errors`). Statt PyAV auf eine alte Version zu pinnen, dekodieren wir selbst – und prüfen die **Länge schon beim Dekodieren** (eine kleine Datei kann eine sehr lange Aufnahme enthalten).
+- **Bestätigungen bleiben Buttons:** Ein per Stimme falsch verstandenes „Ja“ darf keine Bestellung auslösen. Der Agent sagt im Voice-Kanal „bitte auf dem Bildschirm bestätigen“.
+- **Modell `small` statt `base`** – nach Messung (siehe unten).
+
+### Messung: Spracherkennung (14 Sätze, synthetische Stimmen Anna/Samantha)
+
+| Modell | WER | exakt | Schlüsselwort verfehlt | p50 |
+|---|---|---|---|---|
+| base | 8,0 % | 9/14 | 2 | 0,64 s |
+| base + Hotel-Vokabular | 5,5 % | 10/14 | 1 | 0,61 s |
+| small | 5,1 % | 10/14 | 1 | 2,43 s |
+| **small + Hotel-Vokabular** | **1,5 %** | **12/14** | **0** | 2,03 s |
+
+- Der **Vokabular-Hinweis** (`initial_prompt`: „Check-out, Room Service, Handtücher, morgen …“) halbiert grob die Fehler – ohne Training, nur durch Kontext für den Decoder.
+- Typischer Fehler von `base`: **„Norden“ statt „morgen“** – mit **76 % Konfidenz**. Die Konfidenz fängt also nicht jeden Fehler ab. Für ein Hotel sind genau solche Wörter (morgen/heute, Zahlen) bedeutungstragend, deshalb lohnen sich 1,4 s mehr Wartezeit für `small`.
+- Die restlichen „Fehler“ von small sind keine: „vierzehn Uhr“ → „14 Uhr“. WER bestraft Schreibweisen – für Agenten ist **„Schlüsselwort verfehlt“** die aussagekräftigere Kennzahl.
+- **Grenze:** Synthetische, saubere Sprache ist der Bestfall. Echte Gäste mit Akzent, Hall und Hintergrundgeräuschen werden deutlich höhere Fehlerraten haben.
+
+### Messung: „Antwort fürs Ohr“ (6 Fragen, qwen3:8B, Text vs. Voice-Kanal)
+
+| | Text | Voice |
+|---|---|---|
+| Ø Länge | 303 Zeichen | **204 Zeichen** (−33 %) |
+| Antworten mit Markdown | 4/6 | **0/6** |
+| Ø Sätze | 3,2 | 2,8 |
+| Ø Dauer Agent | 13,6 s | **11,1 s** |
+
+Dieselbe Pipeline, nur eine Zusatzregel im Prompt – kürzere Antworten sind beim Sprechen nicht nur angenehmer, sondern auch schneller (weniger Output-Tokens).
+
+### Was der Live-Test gezeigt hat
+- **Latenz addiert sich:** Transkription (~2 s) + Agent (~9–13 s) + Vorlesen. Ein Gespräch fühlt sich bei 12–15 s bis zur ersten gesprochenen Silbe zäh an. Nächster Hebel wäre, schon während des Token-Streams satzweise vorzulesen.
+- **Halluzinierte Vokabeln:** Bei unverständlichem Audio „erfindet“ Whisper Sätze aus genau den Wörtern des Vokabular-Hinweises („… I'm Zimmer, I'm Frühstück, Housekeeper“) und erkennt die falsche Sprache. Die niedrige Konfidenz (36–46 %) hat diese Fälle zuverlässig in die Prüfung geschickt – der Hinweis ist also hilfreich, aber nicht harmlos.
+- Unverständliches Audio war außerdem **4× langsamer** (8–10 s): Beam Search kämpft länger, wenn nichts passt.
+- Der Browser-Test lief mit einer synthetischen Aufnahme als „Mikrofon“ (AudioContext → MediaStream), weil das Browser-Panel kein echtes Mikrofon hat. Ein Test mit echter Stimme steht noch aus.
+
+---
+
 ## 2026-12-01 – Version 5.1: Multi-Agent-System
 
 ### Was gebaut wurde

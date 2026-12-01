@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState } from 'react'
-import { type AgentEvent, api, type Confirmation, newSessionId, type Source, streamChat, streamConfirm } from '../lib/api'
+import { type AgentEvent, api, type Confirmation, newSessionId, type Source, streamChat, streamConfirm, type VoiceMeta } from '../lib/api'
 
 export interface ToolStepView {
   id: string
@@ -22,6 +22,9 @@ export interface ChatMessage {
   decision?: 'approved' | 'rejected'
   /** guest messages that represent a decision instead of typed text */
   isDecision?: boolean
+  /** Version 5.2: the message was spoken (guest) / answers a spoken message (agent) */
+  channel?: 'text' | 'voice'
+  voice?: VoiceMeta
 }
 
 /** Nodes whose model output is (part of) the answer to the guest – see backend runner.ANSWER_NODES. */
@@ -128,17 +131,19 @@ export function useChat(roomNumber: string | null, onSettled?: () => void) {
     }
   }
 
-  const send = async (text: string) => {
+  /** Send typed text – or, with `voice`, a transcript of spoken input (the agent then answers for the ear). */
+  const send = async (text: string, voice?: VoiceMeta) => {
     const message = text.trim()
     if (!message || busy || pending) return
     const agentId = crypto.randomUUID()
+    const channel = voice ? 'voice' : 'text'
     setMessages((all) => [
       ...all,
-      { id: crypto.randomUUID(), role: 'guest', text: message, status: 'done', steps: [] },
-      { id: agentId, role: 'agent', text: '', status: 'streaming', steps: [] },
+      { id: crypto.randomUUID(), role: 'guest', text: message, status: 'done', steps: [], channel, voice },
+      { id: agentId, role: 'agent', text: '', status: 'streaming', steps: [], channel },
     ])
     await run(agentId, (signal, onEvent) =>
-      streamChat({ message, session_id: sessionId, room_number: roomNumber }, onEvent, signal),
+      streamChat({ message, session_id: sessionId, room_number: roomNumber, channel, voice }, onEvent, signal),
     )
   }
 
@@ -151,10 +156,14 @@ export function useChat(roomNumber: string | null, onSettled?: () => void) {
     setMessages((all) => [
       ...all.map((m) => (m.id === waiting.id ? { ...m, status: 'done' as const, decision } : m)),
       { id: crypto.randomUUID(), role: 'guest', text: label, status: 'done', steps: [], isDecision: true },
-      { id: agentId, role: 'agent', text: '', status: 'streaming', steps: [], intent: waiting.intent },
+      { id: agentId, role: 'agent', text: '', status: 'streaming', steps: [], intent: waiting.intent, channel: waiting.channel },
     ])
     await run(agentId, (signal, onEvent) =>
-      streamConfirm({ session_id: sessionId, room_number: roomNumber, approved, trace_id: waiting.traceId }, onEvent, signal),
+      streamConfirm(
+        { session_id: sessionId, room_number: roomNumber, approved, trace_id: waiting.traceId, channel: waiting.channel },
+        onEvent,
+        signal,
+      ),
     )
   }
 

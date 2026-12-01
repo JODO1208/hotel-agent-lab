@@ -4,7 +4,7 @@
  * Built deterministically from real trace data plus fixed concept texts – no LLM involved, so the
  * explanation always describes what actually happened (and never invents reasoning).
  */
-import type { Confirmation, Source, Trace, TraceStep } from './api'
+import type { Confirmation, Source, Trace, TraceStep, VoiceMeta } from './api'
 
 export type ExplainTopic =
   | { kind: 'intent'; intent: string }
@@ -12,6 +12,7 @@ export type ExplainTopic =
   | { kind: 'sources'; sources: Source[] }
   | { kind: 'confirmation'; confirmation: Confirmation }
   | { kind: 'memory' }
+  | { kind: 'voice'; voice: VoiceMeta }
   | { kind: 'step'; step: TraceStep; trace: Trace }
 
 export interface Explanation {
@@ -172,6 +173,36 @@ export function explain(topic: ExplainTopic): Explanation {
           { heading: 'Unterschied zu RAG', body: 'RAG liefert allgemeines Hotelwissen für alle Gäste (Dokumente). Das Gedächtnis liefert persönliche Fakten über dich. Beide landen im Kontext des Modells – aus unterschiedlichen Quellen und mit unterschiedlichen Regeln.' },
         ],
       }
+    case 'voice': {
+      const v = topic.voice
+      const pct = Math.round(v.confidence * 100)
+      return {
+        title: 'Spracheingabe: Sprache → Text → Agent → Sprache',
+        sections: [
+          {
+            heading: 'Die Pipeline',
+            body: 'Deine Aufnahme ging an unser Backend. Dort hat Whisper sie lokal in Text umgewandelt (Speech-to-Text). Der Text ging an denselben Agenten wie beim Tippen. Die Antwort liest dein Browser mit einer lokalen Stimme vor (Text-to-Speech). Der Agent selbst arbeitet also unverändert – nur Ein- und Ausgabe sind anders.',
+          },
+          {
+            heading: 'Was passierte hier?',
+            body: `Modell „${v.model}“, erkannte Sprache: ${v.language ?? 'unbekannt'}, ${v.audio_seconds.toFixed(1)} s Audio in ${(v.transcribe_ms / 1000).toFixed(1)} s transkribiert. Konfidenz ${pct} %${v.edited ? ' – du hast den Text vor dem Senden korrigiert.' : '.'}`,
+            data: v,
+          },
+          {
+            heading: 'Konfidenz und Rückfrage',
+            body: 'Whisper liefert pro Abschnitt eine Log-Wahrscheinlichkeit. Ist sie niedrig, wird der Text nicht automatisch gesendet, sondern ins Eingabefeld gelegt – du prüfst ihn zuerst. Ein falsch verstandenes Wort soll nie direkt eine Aktion auslösen.',
+          },
+          {
+            heading: 'Antworten fürs Ohr',
+            body: 'Bei Spracheingabe bekommt das Modell eine Zusatzregel: höchstens drei kurze Sätze, keine Listen oder Tabellen. Bestätigungen (Bestellungen, Buchungen) laufen trotzdem über den Button auf dem Bildschirm – „Ja“ per Stimme könnte falsch verstanden werden.',
+          },
+          {
+            heading: 'Datenschutz',
+            body: 'Die Aufnahme wird nur im Arbeitsspeicher verarbeitet und nicht gespeichert. Es wird keine Cloud-Spracherkennung verwendet und zum Vorlesen nur Stimmen, die lokal auf deinem Gerät laufen.',
+          },
+        ],
+      }
+    }
     case 'step': {
       const { step, trace } = topic
       if (step.type === 'node') {

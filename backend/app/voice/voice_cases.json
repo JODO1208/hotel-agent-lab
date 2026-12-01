@@ -1,0 +1,16 @@
+[
+  {"id": "de_towels", "voice": "Anna", "text": "Ich hätte gern zwei zusätzliche Handtücher.", "key_words": ["zwei", "Handtücher"]},
+  {"id": "de_checkout", "voice": "Anna", "text": "Bis wann kann ich morgen auschecken?", "key_words": ["morgen", "auschecken"]},
+  {"id": "de_late", "voice": "Anna", "text": "Ist ein später Check-out um vierzehn Uhr möglich?", "key_words": ["14"]},
+  {"id": "de_extend", "voice": "Anna", "text": "Kann ich meinen Aufenthalt bis Sonntag verlängern?", "key_words": ["Sonntag", "verlängern"]},
+  {"id": "de_room_service", "voice": "Anna", "text": "Ich möchte heute Abend zwei Spaghetti Carbonara aufs Zimmer bestellen.", "key_words": ["zwei", "Carbonara"]},
+  {"id": "de_allergy", "voice": "Anna", "text": "Welche Gerichte sind ohne Nüsse? Ich habe eine Allergie.", "key_words": ["Nüsse", "Allergie"]},
+  {"id": "de_ac", "voice": "Anna", "text": "Die Klimaanlage in meinem Zimmer funktioniert nicht.", "key_words": ["Klimaanlage"]},
+  {"id": "de_breakfast", "voice": "Anna", "text": "Wann gibt es morgen früh Frühstück?", "key_words": ["Frühstück"]},
+  {"id": "de_taxi", "voice": "Anna", "text": "Bitte bestellen Sie mir ein Taxi zum Bahnhof um acht Uhr.", "key_words": ["Taxi", "Bahnhof"]},
+  {"id": "de_noise", "voice": "Anna", "text": "Im Nachbarzimmer ist es seit einer Stunde sehr laut.", "key_words": ["laut"]},
+  {"id": "en_wifi", "voice": "Samantha", "text": "What is the Wi-Fi password?", "key_words": ["password"]},
+  {"id": "en_ac", "voice": "Samantha", "text": "The air conditioning in my room is broken.", "key_words": ["air conditioning", "broken"]},
+  {"id": "en_late", "voice": "Samantha", "text": "Can I get a late check-out tomorrow?", "key_words": ["late", "tomorrow"]},
+  {"id": "en_vegan", "voice": "Samantha", "text": "Do you have vegan dishes for room service?", "key_words": ["vegan", "room service"]}
+]

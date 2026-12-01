@@ -15,12 +15,13 @@ from langchain_core.language_models import BaseChatModel
 from langgraph.checkpoint.memory import InMemorySaver
 
 from app.agent.trace import TraceStore
-from app.api import chat, demo, evals, health, hotel, rag
+from app.api import chat, demo, evals, health, hotel, rag, voice
 from app.config import Settings, get_settings
 from app.db.connection import connect, create_schema, is_initialized
 from app.db.seed import build_database
 from app.evals.store import EvalStore
 from app.services import build_services
+from app.voice.transcriber import Transcriber, WhisperTranscriber
 
 log = logging.getLogger("hotel_agent_lab")
 
@@ -28,6 +29,7 @@ SECURITY_HEADERS = {
     "X-Content-Type-Options": "nosniff",
     "X-Frame-Options": "DENY",
     "Referrer-Policy": "no-referrer",
+    # API responses never need device access. (The guest page itself must allow microphone=(self).)
     "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
     "Cross-Origin-Opener-Policy": "same-origin",
 }
@@ -48,12 +50,20 @@ def ensure_database(settings: Settings) -> None:
     build_database(path)
 
 
+def _build_transcriber(settings: Settings) -> Transcriber | None:
+    """Whisper is optional: without the `voice` extra the microphone is simply not offered."""
+    if not settings.voice_enabled or not WhisperTranscriber.available():
+        return None
+    return WhisperTranscriber(settings.voice_model, settings.voice_model_dir, settings.voice_initial_prompt)
+
+
 def create_app(
     settings: Settings | None = None,
     chat_model: BaseChatModel | None = None,
     embeddings: Embeddings | None = None,
+    transcriber: Transcriber | None = None,
 ) -> FastAPI:
-    """`chat_model` and `embeddings` can be injected (tests use fakes instead of Ollama)."""
+    """`chat_model`, `embeddings` and `transcriber` can be injected (tests use fakes instead of Ollama/Whisper)."""
     settings = settings or get_settings()
 
     @asynccontextmanager
@@ -66,6 +76,8 @@ def create_app(
         app.state.session_rooms = {}  # session_id -> room, see api/chat.py
         app.state.evals = EvalStore(settings.eval_dir)
         app.state.eval_task = None
+        app.state.transcriber = transcriber or _build_transcriber(settings)
+        app.state.voice_pending = 0
         # Building the RAG index calls the embedding model – run it off the event loop.
         services = await asyncio.to_thread(
             build_services, settings, app.state.checkpointer, app.state.traces, chat_model, embeddings
@@ -80,7 +92,7 @@ def create_app(
     production = settings.app_env == "production"
     app = FastAPI(
         title=settings.app_name,
-        version="0.6.0",
+        version="0.7.0",
         lifespan=lifespan,
         # Interactive docs reveal the whole API surface – development only.
         docs_url=None if production else "/docs",
@@ -107,6 +119,7 @@ def create_app(
     app.include_router(health.router, prefix="/api")
     app.include_router(hotel.router, prefix="/api")
     app.include_router(chat.router, prefix="/api")
+    app.include_router(voice.router, prefix="/api")
     if settings.lab_enabled:
         app.include_router(hotel.lab_router, prefix="/api")
         app.include_router(chat.lab_router, prefix="/api")

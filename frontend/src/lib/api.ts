@@ -149,6 +149,39 @@ export interface Trace {
   confirmation: Confirmation | null
   resumed_from: string | null
   plan: { agent: string; request: string }[] | null
+  channel: 'text' | 'voice'
+  voice: VoiceMeta | null
+}
+
+/** Speech-to-text facts sent along with a spoken message (Version 5.2). */
+export interface VoiceMeta {
+  model: string
+  language: string | null
+  confidence: number
+  audio_seconds: number
+  transcribe_ms: number
+  edited: boolean
+}
+
+export interface VoiceStatus {
+  enabled: boolean
+  available: boolean
+  model: string | null
+  loaded: boolean
+  max_seconds: number
+}
+
+export interface Transcription {
+  text: string
+  language: string | null
+  confidence: number
+  no_speech_probability: number
+  audio_seconds: number
+  decode_ms: number
+  transcribe_ms: number
+  model: string
+  needs_review: boolean
+  review_reason: 'no_speech' | 'maybe_no_speech' | 'low_confidence' | null
 }
 
 export interface Source {
@@ -396,6 +429,21 @@ export const api = {
     if (!res.ok) throw new ApiError(res.status, res.statusText)
     return (await res.json()) as { mode: AgentMode }
   },
+  voiceStatus: () => getJson<VoiceStatus>('/voice/status'),
+  /** Upload a recording; the server transcribes it locally and returns text only (audio is not stored). */
+  transcribe: async (audio: Blob, signal?: AbortSignal) => {
+    const res = await fetch('/api/voice/transcribe', {
+      method: 'POST',
+      headers: { 'Content-Type': audio.type.split(';')[0] || 'audio/webm' },
+      body: audio,
+      signal,
+    })
+    if (!res.ok) {
+      const detail = await res.json().catch(() => ({}))
+      throw new ApiError(res.status, (detail as { detail?: string }).detail ?? res.statusText)
+    }
+    return (await res.json()) as Transcription
+  },
   resetSession: async (sessionId: string) => {
     await fetch(`/api/chat/sessions/${encodeURIComponent(sessionId)}`, { method: 'DELETE' })
   },
@@ -403,7 +451,13 @@ export const api = {
 
 /** Send a guest message and call `onEvent` for every streamed agent event. */
 export function streamChat(
-  body: { message: string; session_id: string; room_number: string | null },
+  body: {
+    message: string
+    session_id: string
+    room_number: string | null
+    channel?: 'text' | 'voice'
+    voice?: VoiceMeta
+  },
   onEvent: (event: AgentEvent) => void,
   signal?: AbortSignal,
 ): Promise<void> {
@@ -412,7 +466,13 @@ export function streamChat(
 
 /** The guest's decision on a paused action; streams the continued run. */
 export function streamConfirm(
-  body: { session_id: string; room_number: string | null; approved: boolean; trace_id?: string },
+  body: {
+    session_id: string
+    room_number: string | null
+    approved: boolean
+    trace_id?: string
+    channel?: 'text' | 'voice'
+  },
   onEvent: (event: AgentEvent) => void,
   signal?: AbortSignal,
 ): Promise<void> {

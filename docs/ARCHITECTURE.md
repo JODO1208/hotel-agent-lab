@@ -115,6 +115,24 @@ data/knowledge_base/*.md                          question
 The manifest stores a fingerprint (document hashes, embedding model, chunk settings); any change triggers a
 rebuild. A test checks that numbers in the documents match the database (`test_knowledge_consistency.py`).
 
+## Voice receptionist (`app/voice/`, `frontend/src/guest/useVoice.ts`, `frontend/src/lib/speech.ts`)
+
+```
+Browser                                   Backend
+MediaRecorder (WebM/Opus, MP4) ──POST /api/voice/transcribe──▶ decode (PyAV, 16 kHz mono, ≤ 30 s)
+                                                                 └▶ Whisper small (int8, CPU, VAD,
+                                                                    hotel vocabulary as initial_prompt)
+transcript + confidence  ◀──────────────────────────────────────┘
+   ├─ confidence low / no speech → input field, guest checks and sends
+   └─ otherwise → POST /api/chat {channel: "voice", voice: {model, confidence, …}}
+                         └▶ same agent; system prompt + "Voice channel" rules (≤ 3 sentences, no Markdown)
+answer ─▶ toSpeakable() (strip Markdown, lists → sentences) ─▶ speechSynthesis (local voices only)
+```
+
+Speech-to-text and the agent are deliberately two requests: the guest sees what was understood before the
+agent acts. `faster-whisper` is an optional extra; without it `/api/voice/status` reports
+`available: false` and the microphone is hidden. The trace records `channel` and the STT facts.
+
 ## Tracing
 
 `AgentRunner` consumes `astream_events` and builds both the SSE stream and the trace: workflow nodes, model

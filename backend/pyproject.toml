@@ -1,6 +1,6 @@
 [project]
 name = "hotel-agent-lab-backend"
-version = "0.6.0"
+version = "0.7.0"
 description = "Backend of Hotel Agent Lab: FastAPI, simulated hotel data, LangGraph workflow and RAG."
 requires-python = ">=3.11"
 license = "MIT"
@@ -18,6 +18,11 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+# Voice receptionist (Version 5.2): local Whisper speech-to-text. ~150 MB model download on first use.
+voice = [
+    "faster-whisper>=1.2.1",
+    "av>=16",
+]
 dev = [
     "pytest>=9.2",
 ]
@@ -32,6 +37,7 @@ include = ["app*"]
 [tool.setuptools.package-data]
 "app.db" = ["schema.sql"]
 "app.evals" = ["*.json"]
+"app.voice" = ["*.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

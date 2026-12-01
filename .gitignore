@@ -66,3 +66,6 @@ id_ed25519*
 credentials*.json
 service-account*.json
 .npmrc
+
+# --- Local speech models (Whisper, downloaded on first use) ---
+data/models/

@@ -1,4 +1,4 @@
-import { BookOpen, Bot, ChevronDown, GitBranch, Info, ShieldCheck, Wrench } from 'lucide-react'
+import { BookOpen, Bot, ChevronDown, GitBranch, Info, Mic, ShieldCheck, Wrench } from 'lucide-react'
 import { useState } from 'react'
 import type { Trace, TraceStep } from '../lib/api'
 import { documentLabel } from '../lib/i18n'
@@ -176,6 +176,36 @@ export function TraceDetail({ trace, onExplain }: { trace: Trace; onExplain?: (t
           Reihenfolge: <span className="font-mono">{trace.route.map((n) => NODE_LABELS[n] ?? n).join(' → ') || '—'}</span>
         </p>
       </section>
+
+      {trace.channel === 'voice' && trace.voice && (
+        <section className="mb-5 rounded-xl border border-line p-4 text-sm">
+          <h3 className="mb-2 flex items-center gap-1.5 font-medium">
+            <Mic className="size-4 text-river" aria-hidden />
+            Spracheingabe <span className="font-normal text-muted">· Speech-to-Text vor dem Agenten</span>
+          </h3>
+          <dl className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+            {[
+              ['Modell', `Whisper ${trace.voice.model}`],
+              ['Sprache', trace.voice.language ?? '—'],
+              ['Konfidenz', `${Math.round(trace.voice.confidence * 100)} %`],
+              ['Audio', `${trace.voice.audio_seconds.toFixed(1)} s`],
+              ['Transkription', `${(trace.voice.transcribe_ms / 1000).toFixed(2)} s`],
+            ].map(([k, v]) => (
+              <div key={k}>
+                <dt className="text-[11px] tracking-wide text-muted uppercase">{k}</dt>
+                <dd className="font-mono text-xs">{v}</dd>
+              </div>
+            ))}
+          </dl>
+          <p className="mt-2 text-[11px] text-muted">
+            {trace.voice.edited ? 'Der Gast hat das Transkript vor dem Senden korrigiert. ' : ''}
+            Gesamtlatenz für den Gast ≈ Transkription + Agentenlauf
+            {trace.duration_ms != null &&
+              ` = ${((trace.voice.transcribe_ms + trace.duration_ms) / 1000).toFixed(1)} s`}{' '}
+            (+ Vorlesen im Browser). Der Agent bekam die Zusatzregel „Antwort fürs Ohr“.
+          </p>
+        </section>
+      )}
 
       {trace.plan && trace.plan.length > 0 && (
         <section className="mb-5 rounded-xl border border-line p-4 text-sm">

@@ -62,6 +62,21 @@ class Settings(BaseSettings):
     prompt_variant: Literal["default", "minimal"] = "default"
     rag_enabled: bool = True
 
+    # Voice (Version 5.2): local speech-to-text with Whisper (optional extra: pip install -e ".[voice]")
+    voice_enabled: bool = True
+    # tiny | base | small … – bigger = more accurate, slower, larger download. Benchmark (app.voice.bench):
+    # small + vocabulary hint 1.5 % WER at ~2 s, base + hint 5.5 % at ~0.6 s ("Norden" instead of "morgen").
+    voice_model: str = "small"
+    voice_model_dir: Path = REPO_ROOT / "data" / "models"
+    voice_max_seconds: float = 30.0
+    voice_max_bytes: int = 2_000_000
+    # Below this confidence the transcript is not sent automatically – the guest checks it first.
+    voice_min_confidence: float = 0.55
+    voice_initial_prompt: str = (
+        "Hotelrezeption. Zimmer, Check-in, Check-out, Late Check-out, Room Service, Housekeeping, "
+        "Handtücher, Frühstück, Spa, Taxi, morgen, heute Abend."
+    )
+
     # Safety limits for one agent run
     agent_max_model_calls: int = 8
     agent_max_tool_calls: int = 12
