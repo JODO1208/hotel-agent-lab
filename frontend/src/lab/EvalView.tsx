@@ -183,6 +183,16 @@ export function EvalView() {
                         {r.config.chunk_size} Zeichen · Überlappung {r.config.chunk_overlap} · Instruktion {r.config.query_instruction ? 'an' : 'aus'}
                       </span>
                       <span className="block text-[11px] text-muted">Schwelle {r.min_score} · {r.embedding_model}</span>
+                      {r.summary?.by_language && Object.keys(r.summary.by_language).length > 1 && (
+                        <span
+                          className="mt-1 block font-mono text-[11px] text-muted"
+                          title="Pro Anfragesprache: Hit@3 · Ø Score des besten Treffers (Wissensbasis ist deutsch)"
+                        >
+                          {Object.entries(r.summary.by_language)
+                            .map(([l, m]) => `${l} ${pct(m.hit_at_3)} · ${m.avg_top_score.toFixed(2)}`)
+                            .join('  |  ')}
+                        </span>
+                      )}
                     </td>
                     {r.summary ? (
                       <>

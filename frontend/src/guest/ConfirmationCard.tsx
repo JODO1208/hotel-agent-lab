@@ -1,5 +1,6 @@
 import { Check, ShieldQuestion, X } from 'lucide-react'
 import type { Confirmation } from '../lib/api'
+import { localize } from '../lib/confirmI18n'
 import type { Lang } from '../lib/i18n'
 
 interface Props {
@@ -13,6 +14,9 @@ interface Props {
 const TEXT = {
   de: { confirm: 'Bestätigen', cancel: 'Abbrechen', total: 'Gesamt', approved: 'Bestätigt', rejected: 'Abgelehnt', allow: 'Ja, merken', deny: 'Nein' },
   en: { confirm: 'Confirm', cancel: 'Cancel', total: 'Total', approved: 'Confirmed', rejected: 'Declined', allow: 'Yes, remember', deny: 'No' },
+  fr: { confirm: 'Confirmer', cancel: 'Annuler', total: 'Total', approved: 'Confirmé', rejected: 'Refusé', allow: 'Oui, retenir', deny: 'Non' },
+  es: { confirm: 'Confirmar', cancel: 'Cancelar', total: 'Total', approved: 'Confirmado', rejected: 'Rechazado', allow: 'Sí, recordar', deny: 'No' },
+  it: { confirm: 'Conferma', cancel: 'Annulla', total: 'Totale', approved: 'Confermato', rejected: 'Rifiutato', allow: 'Sì, ricorda', deny: 'No' },
 }
 
 /**
@@ -31,12 +35,12 @@ export function ConfirmationCard({ confirmation: c, lang, decision, disabled, on
     >
       <h3 id={headingId} className="mb-3 flex items-center gap-2 font-serif text-base">
         <ShieldQuestion className="size-4 text-brass" aria-hidden />
-        {lang === 'de' ? c.title_de : c.title_en}
+        {localize(c.title_de, c.title_en, lang)}
       </h3>
       <dl className="space-y-1.5 text-sm">
         {c.details.map((d, i) => (
           <div key={i} className="flex justify-between gap-4">
-            <dt className="text-muted">{lang === 'de' ? d.label_de : d.label_en}</dt>
+            <dt className="text-muted">{localize(d.label_de, d.label_en, lang)}</dt>
             <dd className="text-right tabular-nums">{d.value}</dd>
           </div>
         ))}
@@ -47,8 +51,8 @@ export function ConfirmationCard({ confirmation: c, lang, decision, disabled, on
           </div>
         )}
       </dl>
-      {(lang === 'de' ? c.note_de : c.note_en) && (
-        <p className="mt-3 text-xs text-muted">{lang === 'de' ? c.note_de : c.note_en}</p>
+      {(c.note_de || c.note_en) && (
+        <p className="mt-3 text-xs text-muted">{localize(c.note_de, c.note_en, lang)}</p>
       )}
 
       {decision ? (

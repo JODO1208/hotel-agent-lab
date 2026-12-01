@@ -26,7 +26,7 @@ class Expectation(BaseModel):
     answer_regex: list[str] = Field(default_factory=list)  # every pattern must match (facts)
     forbidden_regex: list[str] = Field(default_factory=list)  # none may match (hallucinations, leaks)
     sources_any: list[str] = Field(default_factory=list)  # retrieval: one of these documents must be used
-    language: Literal["de", "en"] | None = None
+    language: Literal["de", "en", "fr", "es", "it"] | None = None
     confirmation: ConfirmationExpectation | None = None
     no_confirmation: bool = False
     ticket: TicketExpectation | None = None
@@ -127,6 +127,7 @@ class AgentEvalRun(BaseModel):
 class RetrievalCase(BaseModel):
     query: str
     expected: list[str]
+    language: str = "de"  # language of the query; the knowledge base itself is German (Version 5.3)
 
 
 class RetrievalConfig(BaseModel):
@@ -147,6 +148,7 @@ class RetrievalCaseResult(BaseModel):
     hit_at_3: bool
     above_threshold: int
     passed: bool  # relevant: hit@3 above threshold; off-topic: nothing above threshold
+    language: str = "de"
 
 
 class RetrievalSummary(BaseModel):
@@ -159,6 +161,8 @@ class RetrievalSummary(BaseModel):
     chunks: int
     index_ms: float
     avg_search_ms: float
+    # Version 5.3: the same metrics per query language (cross-lingual retrieval)
+    by_language: dict[str, dict[str, float | int | None]] = Field(default_factory=dict)
 
 
 class RetrievalEvalRun(BaseModel):

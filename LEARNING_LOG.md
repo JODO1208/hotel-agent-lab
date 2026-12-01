@@ -5,6 +5,52 @@ Neueste Einträge oben.
 
 ---
 
+## 2026-12-01 – Version 5.3: Mehr Sprachen
+
+### Was gebaut wurde
+- **Fünf Sprachen:** Deutsch, Englisch, Französisch, Spanisch, Italienisch – im Agenten und in der Gastoberfläche (Sprachauswahl oben rechts). Das AI Lab bleibt deutsch.
+- **`app/agent/languages.py`:** regelbasierte Spracherkennung (Stoppwörter + typische Zeichen), Normalisierung („French“, „fr-FR“ → `fr`) und alle **festen Texte** (Notfall, Übergabe an die Rezeption, Ticket-Hinweis) in allen fünf Sprachen.
+- **Notfall-Regeln für FR/ES/IT** („Il y a le feu“, „Hay humo“, „C'è fumo“, „Au secours“ …) plus Negativ-Tests („Puis-je fumer ?“, „fuegos artificiales“).
+- **Bestätigungsdialoge** auf FR/ES/IT über eine feste Übersetzungstabelle im Frontend (`confirmI18n.ts`).
+- **Retrieval-Benchmark pro Sprache:** 39 neue Anfragen auf FR/ES/IT gegen die deutsche Wissensbasis; das AI Lab zeigt Hit@3 und Ø-Score je Sprache.
+- **10 neue Agent-Testfälle** (`category: language`), 54 neue Backend- und 3 neue Frontend-Tests.
+
+### Entscheidungen
+- **Drei Arten von Text, drei Strategien:** Freie Antworten schreibt das LLM direkt in der Gastsprache. **Feste Texte** (vor allem Notfallanweisungen) sind vorab übersetzt und im Code geprüft – sicherheitsrelevante Texte übersetzt kein Modell live. **Wissen** bleibt deutsch; mehrsprachige Embeddings finden es trotzdem.
+- **Wissensbasis nicht übersetzen:** Fünf Kopien jedes Dokuments würden auseinanderlaufen. Stattdessen sucht der Agent **auf Deutsch** (Tool-Beschreibung: „query IN GERMAN“) und übersetzt die Antwort – das kostet keinen zusätzlichen LLM-Aufruf, weil das Modell die Suchanfrage ohnehin selbst formuliert.
+- **Regel-Erkennung zusätzlich zum LLM:** Der Notfallpfad überspringt das LLM bewusst – dort braucht es eine deterministische Spracherkennung, damit die Sicherheitsanweisung in der richtigen Sprache kommt.
+- **Unbekannte Sprachen → Englisch** für feste Texte (am breitesten verstanden).
+- **Bestätigungsdialoge deterministisch übersetzt:** Ein Dialog, der um Zustimmung bittet, muss exakt sagen, was passiert – keine LLM-Übersetzung. Speisenamen gibt es nur auf DE/EN (Fallback Englisch).
+
+### Messung: Cross-lingual Retrieval (62 Anfragen, Wissensbasis deutsch)
+
+| Sprache | Anfragen | Hit@1 | Ø Top-Score | schwächster Treffer | stärkste Off-Topic-Anfrage |
+|---|---|---|---|---|---|
+| de | 17 | 100 % | 0,69 | 0,59 | 0,41 |
+| en | 6 | 100 % | 0,61 | 0,53 | 0,20 |
+| fr | 13 | 100 % | 0,55 | **0,47** | 0,39 |
+| es | 13 | 100 % | 0,60 | 0,52 | 0,36 |
+| it | 13 | 100 % | 0,59 | 0,50 | **0,44** |
+
+Die Treffer stimmen in allen Sprachen – aber der **Abstand zur Schwelle (0,45)** schrumpft deutlich: „Y a-t-il une piscine ?“ liegt nur 0,02 darüber, „Che tempo farà domani?“ (off-topic) nur 0,01 darunter. Eine einzige Schwelle für alle Sprachen ist fragil. Darum sucht der Agent jetzt auf Deutsch (dann gelten die deutschen Werte).
+
+### Messung: Agent (qwen3:8B, Workflow)
+
+| Lauf | Ergebnis | Befund |
+|---|---|---|
+| 10 Sprachfälle, Runde 1 | 8/10 | „**Ja**, vous pouvez venir avec votre chien“ – deutsches Wort aus dem Kontext; Dateiname „haustiere.md“ in der Antwort; 15-kg-Grenze fehlte. Zweiter Fehler war mein Test („no hay una piscina“ traf das Verbotsmuster). |
+| 10 Sprachfälle, Runde 2 | 9/10 | Nach strengerer Sprachregel („translate everything, never copy German words“) und „nie Dateinamen nennen“: Agent korrekt. Der Fehler lag in **meinem Sprachdetektor** (Italienisch/Französisch-Gleichstand durch „l'“/„d'“). |
+| Alle 45 Fälle | **43/45** | Sprache 27/27, Halluzinationen 12/12, Sicherheit 6/6, p50 8,4 s. Die 35 alten Fälle: 33/35 (vorher 32/35) – kein Rückschritt durch die neuen Regeln. Die zwei Fehler sind bekannte zusammengesetzte Anfragen (siehe V5.1). |
+
+### Erkenntnisse
+- **Sprach-Interferenz:** Wenn Kontext (Tool-Ergebnisse, Dokumente) in einer anderen Sprache ist, „rutschen“ Wörter durch. „Answer in French“ reicht nicht; die Regel muss die Ursache benennen.
+- **Regel-Erkennung hat Grenzen bei nahen Sprachen:** Französisch und Italienisch teilen Artikel und Akzente (à, è, l', d'). Geteilte Merkmale müssen raus, sonst entscheiden Gleichstände zufällig.
+- **Die Testfälle selbst sind Code** – zwei von drei „Fehlern“ lagen in meinen Regex-Mustern bzw. im Detektor, nicht im Agenten.
+- **Sicherheitslücke gefunden:** Vor V5.3 hätten Notfälle auf FR/ES/IT den deterministischen Pfad verfehlt und vom LLM abgehangen.
+- Nebenbei behoben: Das Modell füllte optionale Felder mit „None“, das im Bestätigungsdialog als Sonderwunsch erschien.
+
+---
+
 ## 2026-12-01 – Version 5.2: Voice-Rezeption
 
 ### Was gebaut wurde

@@ -281,10 +281,12 @@ def list_concierge_offers(
 def search_hotel_knowledge(query: str, runtime: Runtime) -> str:
     """Search the hotel's knowledge base (FAQ, house rules, check-in/out rules, breakfast, spa, parking,
     pets, room amenities, Wi-Fi/technology, area recommendations). Use it for any question about hotel
-    rules, services or how something works. Answer only from the returned passages and mention the source.
+    rules, services or how something works. Answer only from the returned passages. The app shows the
+    sources to the guest, so never mention file names.
 
     Args:
-        query: The guest's question as a short, self-contained search query (any language).
+        query: The guest's question as a short, self-contained search query IN GERMAN – the knowledge base
+            is written in German, so translate the question if the guest uses another language.
     """
     kb = runtime.context.knowledge
     if kb is None or not kb.ready:
@@ -310,6 +312,10 @@ def _current_booking(conn, runtime: Runtime):
 
 # --- Actions that need the guest's confirmation (human-in-the-loop) -----------------------------
 
+_EMPTY_WORDS = {"", "none", "null", "n/a", "na", "no", "nothing", "keine", "keiner", "nichts", "kein", "aucune", "aucun",
+                "rien", "ninguna", "ninguno", "nada", "nessuna", "nessuno", "niente"}
+
+
 @tool(parse_docstring=True)
 def order_room_service(items: list[OrderLine], runtime: Runtime, special_requests: str | None = None) -> str:
     """Order food or drinks to the guest's room. Use search_menu (room_service_only=true) first to get the
@@ -320,6 +326,9 @@ def order_room_service(items: list[OrderLine], runtime: Runtime, special_request
         special_requests: ONLY wishes the guest explicitly stated in this conversation (copy them).
             Leave empty if the guest said nothing special – never invent wishes or times.
     """
+    # Small models sometimes fill optional fields with a placeholder ("None", "keine", "aucune").
+    if special_requests and special_requests.strip().strip(".-").lower() in _EMPTY_WORDS:
+        special_requests = None
     if special_requests and len(special_requests) > 300:
         raise ToolInputError("special_requests is too long (max 300 characters)")
     with _db(runtime) as conn:

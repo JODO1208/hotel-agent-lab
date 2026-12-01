@@ -327,6 +327,11 @@ export interface RetrievalSummary {
   chunks: number
   index_ms: number
   avg_search_ms: number
+  /** Version 5.3: metrics per query language (the knowledge base is German) */
+  by_language?: Record<
+    string,
+    { queries: number; hit_at_1: number; hit_at_3: number; mrr: number; negative_rejection: number | null; avg_top_score: number }
+  >
 }
 
 interface RunBase {

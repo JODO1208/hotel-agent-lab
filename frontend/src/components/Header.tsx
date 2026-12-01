@@ -1,6 +1,6 @@
 import { Cpu, FlaskConical, GraduationCap, Hotel } from 'lucide-react'
 import type { DemoGuest, Health } from '../lib/api'
-import { type Lang, t } from '../lib/i18n'
+import { LANGUAGES, type Lang, t } from '../lib/i18n'
 
 export type View = 'guest' | 'lab'
 
@@ -81,19 +81,19 @@ export function Header({ view, onView, lang, onLang, guests, room, onRoom, healt
           </span>
         </button>
 
-        <div className="flex rounded-lg border border-line bg-card text-xs" role="group" aria-label="Sprache / Language">
-          {(['de', 'en'] as const).map((l) => (
-            <button
-              key={l}
-              type="button"
-              onClick={() => onLang(l)}
-              aria-pressed={lang === l}
-              className={`px-2 py-1.5 uppercase ${lang === l ? 'font-semibold text-river' : 'text-muted'}`}
-            >
-              {l}
-            </button>
+        <select
+          id="ui-language"
+          aria-label="Sprache / Language / Langue / Idioma / Lingua"
+          value={lang}
+          onChange={(e) => onLang(e.target.value as Lang)}
+          className="cursor-pointer appearance-none rounded-lg border border-line bg-card px-2 py-1.5 text-xs font-semibold text-river hover:border-river"
+        >
+          {LANGUAGES.map((l) => (
+            <option key={l.code} value={l.code} title={l.label}>
+              {l.code.toUpperCase()}
+            </option>
           ))}
-        </div>
+        </select>
 
         <span
           className="inline-flex items-center gap-1.5 text-xs text-muted"
