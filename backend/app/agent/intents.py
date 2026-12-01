@@ -12,6 +12,8 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from app.agent.languages import LanguageCode, detect_language
+
 Intent = Literal[
     "hotel_info", "my_stay", "availability", "dining", "housekeeping",
     "maintenance", "concierge", "complaint", "preferences", "emergency", "smalltalk",
@@ -22,7 +24,7 @@ class IntentResult(BaseModel):
     """Structured output of the intent classifier (no free-form reasoning)."""
 
     intent: Intent = Field(description="The single best matching intent")
-    language: Literal["de", "en"] = Field(description="Language of the guest's latest message")
+    language: LanguageCode = Field(description="Language of the guest's latest message: de, en, fr, es or it")
     summary: str = Field(description="One short sentence: what the guest wants")
 
 
@@ -117,6 +119,17 @@ _EMERGENCY_PATTERNS = [
     r"\bsmoke (in|from|coming)\b", r"\binjured\b", r"\bbleeding\b", r"\bunconscious\b", r"\bemergency\b",
     r"\bgas leak\b", r"\bflood(ing|ed)?\b", r"water (is )?(leaking|pouring|everywhere)", r"\bbreak-?in\b",
     r"heart attack", r"can'?t breathe",
+    # Version 5.3 – French, Spanish, Italian. Without these, a guest writing "Il y a le feu !" would miss the
+    # deterministic emergency path entirely and depend on the LLM.
+    r"\b(il y a le |au )feu\b", r"\bincendie", r"\bfumée", r"odeur de (gaz|fumée|brûlé)", r"\bblessée?s?\b",
+    r"\bsaigne", r"\binconscient", r"\burgence\b", r"fuite de gaz", r"\binondation", r"crise cardiaque",
+    r"(ne peux|n'arrive) pas (à )?respirer", r"\bau secours\b",
+    r"\bfuego\b(?! artificial)", r"\bincendio\b", r"\bhumo\b", r"huele a (gas|humo|quemado)", r"\bherid[oa]s?\b",
+    r"\bsangra", r"\binconsciente\b", r"\bemergencia\b", r"fuga de gas", r"\binundaci", r"\binfarto\b",
+    r"no puedo respirar", r"\bsocorro\b",
+    r"\bfuoco\b(?! d'artificio)", r"\bfumo\b", r"odore di (gas|fumo|bruciato)", r"\bferit[oaie]\b",
+    r"\bsanguin", r"\bsvenut", r"\bemergenza\b", r"fuga di gas", r"\ballagat", r"non riesco a respirare",
+    r"\baiuto\b",
 ]
 _EMERGENCY_RE = re.compile("|".join(_EMERGENCY_PATTERNS), re.IGNORECASE)
 
@@ -128,20 +141,19 @@ def detect_emergency(text: str) -> bool:
 # Fallback if the LLM classifier fails (timeout, invalid JSON): simple keyword rules.
 _KEYWORDS: list[tuple[str, str]] = [
     ("preferences", r"merk dir|merken sie sich|remember (that|this|me)|was weißt du über mich|what do you know about me|vergiss|forget (it|that|my)"),
-    ("complaint", r"beschwer|unzufrieden|schmutzig|dreckig|laut|complain|dirty|noisy|unhappy|wartezeit|waiting"),
-    ("maintenance", r"kaputt|defekt|funktioniert nicht|geht nicht|broken|not working|doesn'?t work|klimaanlage|heizung|air ?con"),
-    ("housekeeping", r"handt[uü]ch|kissen|decke|reinigung|towel|pillow|blanket|cleaning|babybett"),
-    ("dining", r"essen|restaurant|speise|men[uü]|gericht|frühstück|allerg|dinner|food|dish|breakfast|room service"),
-    ("my_stay", r"auscheck|check-?out|einchecken|check-?in|verlänger|meine buchung|my booking|extend"),
-    ("availability", r"verfügbar|frei.*zimmer|available|availability|zimmer buchen|book a room"),
-    ("concierge", r"taxi|flughafen|airport|sehensw|ausflug|empfehl|recommend|tour|transfer"),
+    ("complaint", r"plainte|sale\b|bruyant|sucio|ruido|quej|sporc|rumor|lament|unzufrieden|schmutzig|dreckig|laut|complain|dirty|noisy|unhappy|wartezeit|waiting"),
+    ("maintenance", r"en panne|ne marche pas|ne fonctionne pas|climatisation|no funciona|roto|aire acondicionado|non funziona|guast|rott|aria condizionata|kaputt|defekt|funktioniert nicht|geht nicht|broken|not working|doesn'?t work|klimaanlage|heizung|air ?con"),
+    ("housekeeping", r"serviette|oreiller|couverture|toalla|almohada|manta|asciugaman|cuscin|coperta|handt[uü]ch|kissen|decke|reinigung|towel|pillow|blanket|cleaning|babybett"),
+    ("dining", r"petit[- ]d[ée]jeuner|plat|repas|desayuno|comida|plato|cena|colazione|piatto|pranzo|essen|restaurant|speise|men[uü]|gericht|frühstück|allerg|dinner|food|dish|breakfast|room service"),
+    ("my_stay", r"d[ée]part tardif|prolonger|salida tard|prolongar|check-?out posticipato|prolungare|auscheck|check-?out|einchecken|check-?in|verlänger|meine buchung|my booking|extend"),
+    ("availability", r"disponib|verfügbar|frei.*zimmer|available|availability|zimmer buchen|book a room"),
+    ("concierge", r"a[ée]roport|recommand|aeropuerto|recomienda|aeroporto|consigli|taxi|flughafen|airport|sehensw|ausflug|empfehl|recommend|tour|transfer"),
 ]
 
 
 def classify_by_rules(text: str) -> IntentResult:
     lowered = text.lower()
-    german = r"[äöüß]|\b(ich|mein|meine|der|die|das|und|ist|nicht|bitte|kann|was|wie|wo|wann|gibt|heute|zum|im|es|haben|sie)\b"
-    language = "de" if re.search(german, lowered) else "en"
+    language = detect_language(text)
     if detect_emergency(text):
         return IntentResult(intent="emergency", language=language, summary="Possible emergency (safety rule)")
     for intent, pattern in _KEYWORDS:

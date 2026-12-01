@@ -29,7 +29,7 @@ function store(key: string, value: string) {
 
 export default function App() {
   const [view, setView] = useState<View>(() => (location.hash === '#lab' ? 'lab' : 'guest'))
-  const [lang, setLang] = useState<Lang>(() => readStored('lumen.lang', ['de', 'en'] as const, 'de'))
+  const [lang, setLang] = useState<Lang>(() => readStored('lumen.lang', ['de', 'en', 'fr', 'es', 'it'] as const, 'de'))
   const [health, setHealth] = useState<Health | null>(null)
   const [backendDown, setBackendDown] = useState(false)
   const [guests, setGuests] = useState<DemoGuest[]>([])

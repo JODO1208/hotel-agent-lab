@@ -79,6 +79,10 @@ def main() -> None:
             s = run.summary
             print(f"{run.id} · chunks {s.chunks} · hit@1 {_pct(s.hit_at_1)} · hit@3 {_pct(s.hit_at_3)} · "
                   f"MRR {s.mrr:.2f} · off-topic rejected {_pct(s.negative_rejection)} · pass {_pct(s.pass_rate)}")
+            for lang, m in s.by_language.items():
+                print(f"  {lang}: {m['queries']:>2} queries · hit@1 {_pct(m['hit_at_1'])} · hit@3 {_pct(m['hit_at_3'])} · "
+                      f"MRR {m['mrr']:.2f} · off-topic rejected {_pct(m['negative_rejection'])} · "
+                      f"Ø top score {m['avg_top_score']:.2f}")
         else:
             print("failed:", run.error)
 

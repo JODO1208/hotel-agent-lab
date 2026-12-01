@@ -133,6 +133,20 @@ Speech-to-text and the agent are deliberately two requests: the guest sees what 
 agent acts. `faster-whisper` is an optional extra; without it `/api/voice/status` reports
 `available: false` and the microphone is hidden. The trace records `channel` and the STT facts.
 
+## Languages (`app/agent/languages.py`, `frontend/src/lib/i18n.ts`)
+
+| Text | Source | Languages |
+|---|---|---|
+| Agent answers | LLM, rule "answer entirely in <language>, translate German tool results" | any of de/en/fr/es/it |
+| Emergency, handover, ticket notes | fixed templates in `languages.py` (no LLM) | de, en, fr, es, it |
+| Knowledge base | German Markdown; multilingual embeddings retrieve it for any query; the agent searches in German | de |
+| Confirmation dialogs | backend de/en, frontend table for fr/es/it (`confirmI18n.ts`) | de, en, fr, es, it |
+| Guest UI | `i18n.ts` | de, en, fr, es, it |
+| AI Lab | German (learning area) | de |
+
+Language detection: the LLM classifier returns the language; the deterministic `detect_language()` (stop words,
+typical characters) is used on the emergency path (no LLM) and as fallback. Unknown languages fall back to English.
+
 ## Tracing
 
 `AgentRunner` consumes `astream_events` and builds both the SSE stream and the trace: workflow nodes, model

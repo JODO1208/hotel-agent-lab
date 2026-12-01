@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { ExplainButton } from '../components/ExplainDrawer'
 import { api, type Facility, type StayOverview } from '../lib/api'
 import type { ExplainTopic } from '../lib/explain'
-import { formatDate, type Lang, t } from '../lib/i18n'
+import { formatDate, type Lang, localeOf, t } from '../lib/i18n'
 
 const statusStyle: Record<string, string> = {
   open: 'bg-brass-soft text-brass',
@@ -23,15 +23,27 @@ function hoursLabel(key: string, lang: Lang): string {
     breakfast_mon_fri: 'Breakfast Mon–Fri', breakfast_sat_sun: 'Breakfast Sat–Sun', lunch: 'Lunch',
     dinner: 'Dinner', daily: 'Daily', sauna: 'Sauna',
   }
-  return (lang === 'de' ? de : en)[key] ?? key
+  const fr: Record<string, string> = {
+    breakfast_mon_fri: 'Petit-déj. lun–ven', breakfast_sat_sun: 'Petit-déj. sam–dim', lunch: 'Déjeuner',
+    dinner: 'Dîner', daily: 'Tous les jours', sauna: 'Sauna',
+  }
+  const es: Record<string, string> = {
+    breakfast_mon_fri: 'Desayuno lun–vie', breakfast_sat_sun: 'Desayuno sáb–dom', lunch: 'Almuerzo',
+    dinner: 'Cena', daily: 'Todos los días', sauna: 'Sauna',
+  }
+  const it: Record<string, string> = {
+    breakfast_mon_fri: 'Colazione lun–ven', breakfast_sat_sun: 'Colazione sab–dom', lunch: 'Pranzo',
+    dinner: 'Cena', daily: 'Tutti i giorni', sauna: 'Sauna',
+  }
+  return { de, en, fr, es, it }[lang][key] ?? key
 }
 
-const CATEGORY: Record<string, { de: string; en: string }> = {
-  language: { de: 'Sprache', en: 'Language' },
-  diet: { de: 'Ernährung', en: 'Diet' },
-  allergy: { de: 'Allergie', en: 'Allergy' },
-  room: { de: 'Zimmer', en: 'Room' },
-  service: { de: 'Service', en: 'Service' },
+const CATEGORY: Record<string, Record<Lang, string>> = {
+  language: { de: 'Sprache', en: 'Language', fr: 'Langue', es: 'Idioma', it: 'Lingua' },
+  diet: { de: 'Ernährung', en: 'Diet', fr: 'Alimentation', es: 'Dieta', it: 'Alimentazione' },
+  allergy: { de: 'Allergie', en: 'Allergy', fr: 'Allergie', es: 'Alergia', it: 'Allergia' },
+  room: { de: 'Zimmer', en: 'Room', fr: 'Chambre', es: 'Habitación', it: 'Camera' },
+  service: { de: 'Service', en: 'Service', fr: 'Service', es: 'Servicio', it: 'Servizio' },
 }
 
 interface Props {
@@ -99,10 +111,10 @@ export function StayPanel({ stay, facilities, lang, learning, onExplain, onChang
                 <UtensilsCrossed className="mt-0.5 size-4 shrink-0 text-brass" aria-hidden />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate">
-                    {o.lines.map((l) => `${l.quantity}× ${lang === 'de' ? l.name_de : l.name_en}`).join(', ')}
+                    {o.lines.map((l) => `${l.quantity}× ${lang === 'de' ? l.name_de : l.name_en /* menu names exist in de/en only */}`).join(', ')}
                   </span>
                   <span className="text-xs text-muted">
-                    #{o.id} · {o.total.toFixed(2)} EUR · {new Date(o.created_at).toLocaleTimeString(lang === 'de' ? 'de-DE' : 'en-GB', { hour: '2-digit', minute: '2-digit' })}
+                    #{o.id} · {o.total.toFixed(2)} EUR · {new Date(o.created_at).toLocaleTimeString(localeOf(lang), { hour: '2-digit', minute: '2-digit' })}
                   </span>
                 </span>
               </li>

@@ -44,6 +44,7 @@ from app.agent.intents import (
     classify_by_rules,
     detect_emergency,
 )
+from app.agent.languages import answer_language_rule, emergency_text, forwarded_note, handover_text
 from app.agent.prompts import render_system_prompt
 from app.agent.tools import HOTEL_TOOLS, ToolInputError, tool_error_message
 from app.config import Settings
@@ -197,9 +198,8 @@ def build_workflow(
 
         system = render_system_prompt(ctx.today.isoformat(), ctx.today.strftime("%A"), ctx.room_number,
                                       _guest_name(ctx), settings.prompt_variant, ctx.channel)
-        language = "German" if state.get("language") == "de" else "English"
         system += _guest_memory(ctx)
-        system += f"\nCurrent task ({intent}): {INTENT_GUIDES.get(intent, '')}\nAnswer in {language}."
+        system += f"\nCurrent task ({intent}): {INTENT_GUIDES.get(intent, '')}\n{answer_language_rule(state.get('language'))}"
         if state.get("validation_feedback"):
             system += f"\nImportant correction: {state['validation_feedback']}"
 
@@ -237,9 +237,7 @@ def build_workflow(
                     "validation_feedback": problem, "validation": f"retry: {problem}"}
         if problem and intent in ACTION_DEPARTMENTS and answer and not created and runtime.context.room_number:
             ticket = _create_fallback_ticket(runtime.context, intent, state)
-            note = (f"\n\n_Ich habe Ihr Anliegen an das Team weitergeleitet (Anfrage #{ticket.id})._"
-                    if state.get("language") == "de"
-                    else f"\n\n_I have forwarded your request to the team (request #{ticket.id})._")
+            note = forwarded_note(state.get("language"), ticket.id)
             return {"messages": [RemoveMessage(id=last.id), AIMessage(content=answer + note)],
                     "validation": f"fallback ticket #{ticket.id} created by workflow", "validation_feedback": None}
         return {"validation": "ok" if not problem else f"accepted after retry: {problem}",
@@ -317,19 +315,11 @@ def build_workflow(
 
 
 def _handover_text(language: str | None) -> str:
-    if language == "de":
-        return "Das konnte ich leider nicht vollständig klären. Ich habe Ihr Anliegen notiert – die Rezeption hilft Ihnen gern persönlich weiter (Durchwahl 0)."
-    return "I couldn't fully resolve this, sorry. The front desk will gladly help you in person (dial 0)."
+    return handover_text(language)
 
 
 def _emergency_text(language: str | None, ticket: bool) -> str:
-    if language == "de":
-        msg = ("**Bitte bringen Sie sich in Sicherheit.** Rufen Sie sofort die Rezeption an (**Durchwahl 0**, rund um die Uhr) "
-               "oder den Notruf **112**. Bei Feuer oder Rauch: Zimmer verlassen, Tür schließen, Treppenhaus benutzen – nicht den Aufzug.")
-        return msg + ("\n\nIch habe die Rezeption bereits mit höchster Priorität informiert." if ticket else "")
-    msg = ("**Please get yourself to safety.** Call the front desk immediately (**dial 0**, 24/7) or emergency services "
-           "**112**. In case of fire or smoke: leave the room, close the door, use the stairs – not the lift.")
-    return msg + ("\n\nI have already alerted the front desk with the highest priority." if ticket else "")
+    return emergency_text(language, ticket)
 
 
 def recursion_limit(settings: Settings) -> int:

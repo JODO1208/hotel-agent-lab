@@ -40,6 +40,7 @@ from pydantic import BaseModel, Field
 
 from app.agent.context import GuestContext
 from app.agent.intents import classify_by_rules, detect_emergency
+from app.agent.languages import answer_language_rule, forwarded_note, normalise, unverified_text
 from app.agent.prompts import render_system_prompt
 from app.agent.specialists import INTENT_TO_SPECIALIST, SPECIALISTS, SpecialistName, supervisor_prompt
 from app.agent.tools import HOTEL_TOOLS, tool_error_message
@@ -70,7 +71,7 @@ class Task(BaseModel):
 class Plan(BaseModel):
     """Structured output of the supervisor."""
 
-    language: str = Field(description="'de' or 'en' – language of the latest guest message")
+    language: str = Field(description="language of the latest guest message: de, en, fr, es or it")
     tasks: list[Task] = Field(min_length=1, max_length=3)
     smalltalk: bool = Field(default=False, description="true only if the message contains no request")
     summary: str = Field(description="One short sentence: what the guest wants")
@@ -136,7 +137,7 @@ def build_multi_agent(model: BaseChatModel, settings: Settings, checkpointer: Ba
                 raise RuntimeError("model has no structured output support")
             plan: Plan = await planner.ainvoke([SystemMessage(supervisor_prompt()), *recent])
             tasks = _merge_tasks([t.model_dump() for t in plan.tasks[:3]])
-            language = plan.language if plan.language in ("de", "en") else classify_by_rules(text).language
+            language = normalise(plan.language, classify_by_rules(text).language)
             summary, smalltalk, source = plan.summary, plan.smalltalk, "llm"
         except Exception as exc:  # noqa: BLE001 – planning must never break the run
             log.warning("Supervisor failed, using keyword rules: %s", exc)
@@ -152,13 +153,12 @@ def build_multi_agent(model: BaseChatModel, settings: Settings, checkpointer: Ba
         if state.get("model_calls", 0) >= settings.agent_max_model_calls:
             return {"scratch": [AIMessage(content=_handover_text(state.get("language")))]}
         ctx = runtime.context
-        language = "German" if state.get("language") == "de" else "English"
         system = render_system_prompt(ctx.today.isoformat(), ctx.today.strftime("%A"), ctx.room_number,
                                       _guest_name(ctx), settings.prompt_variant, ctx.channel)
         system += _guest_memory(ctx)
         system += (f"\nYou are the {spec.title_en} specialist. Handle ONLY this task: {task['request']}\n"
                    f"{spec.guide}\nOther parts of the guest's message are handled by colleagues – do not mention "
-                   f"them. Answer in {language}.")
+                   f"them. {answer_language_rule(state.get('language'))}")
         if state.get("validation_feedback"):
             system += f"\nImportant correction: {state['validation_feedback']}"
         # Earlier turns for context, but the latest guest message is replaced by THIS task only –
@@ -202,9 +202,7 @@ def build_multi_agent(model: BaseChatModel, settings: Settings, checkpointer: Ba
         elif problem and spec.action_department and answer and not created and room:
             department = "maintenance" if spec.name == "service" and _BROKEN.search(task["request"]) else spec.action_department
             ticket = create_ticket(runtime.context, department, task["request"], complaint=spec.complaint)
-            answer += (f"\n\n_Ich habe Ihr Anliegen an das Team weitergeleitet (Anfrage #{ticket.id})._"
-                       if state.get("language") == "de"
-                       else f"\n\n_I have forwarded your request to the team (request #{ticket.id})._")
+            answer += forwarded_note(state.get("language"), ticket.id)
             log_line += f"fallback ticket #{ticket.id}; "
         else:
             log_line += "ok; " if not problem else "accepted after retry; "
@@ -295,11 +293,8 @@ def build_multi_agent(model: BaseChatModel, settings: Settings, checkpointer: Ba
 
 
 def _unverified_text(language: str | None, title_de: str, title_en: str) -> str:
-    if language == "de":
-        return (f"Dazu kann ich Ihnen gerade keine verlässliche Auskunft geben ({title_de}). "
-                "Die Rezeption hilft Ihnen gern persönlich weiter (Durchwahl 0).")
-    return (f"I can't give you reliable information on this right now ({title_en}). "
-            "The front desk will gladly help you in person (dial 0).")
+    code = normalise(language)
+    return unverified_text(code, title_de if code == "de" else title_en if code == "en" else None)
 
 
 def multi_recursion_limit(settings: Settings) -> int:

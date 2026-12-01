@@ -12,17 +12,14 @@ import re
 import statistics
 from collections import defaultdict
 
+from app.agent.languages import language_scores
 from app.evals.models import AgentCase, AgentEvalSummary, CaseResult, CheckResult
 
-_GERMAN = re.compile(r"\b(sie|ihr|ihre|ihnen|und|der|die|das|ist|nicht|gerne|bitte|uhr|können|wir|für|mit)\b", re.I)
-_ENGLISH = re.compile(r"\b(you|your|the|and|is|not|please|can|we|for|with|would|are)\b", re.I)
-
-
 def detect_language(text: str) -> str | None:
-    de, en = len(_GERMAN.findall(text)), len(_ENGLISH.findall(text))
-    if de == en == 0:
-        return None
-    return "de" if de > en else "en"
+    """Language of an answer by stop-word rules (same detector the agent uses, Version 5.3)."""
+    scores = language_scores(text)
+    best = max(scores, key=lambda k: scores[k])
+    return best if scores[best] > 0 else None
 
 
 def _rx(pattern: str) -> re.Pattern:

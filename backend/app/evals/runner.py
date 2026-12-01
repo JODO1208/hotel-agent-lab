@@ -197,6 +197,24 @@ async def _run_case(runner: AgentRunner, traces: TraceStore, case: AgentCase, co
 
 # --- retrieval evaluation ----------------------------------------------------------------------
 
+def _retrieval_by_language(results: list[RetrievalCaseResult]) -> dict[str, dict]:
+    out: dict[str, dict] = {}
+    for lang in dict.fromkeys(r.language for r in results):
+        rows = [r for r in results if r.language == lang]
+        pos, neg = [r for r in rows if r.expected], [r for r in rows if not r.expected]
+        n = len(pos) or 1
+        out[lang] = {
+            "queries": len(rows),
+            "hit_at_1": round(sum(r.hit_at_1 for r in pos) / n, 3),
+            "hit_at_3": round(sum(r.hit_at_3 for r in pos) / n, 3),
+            "mrr": round(sum(1 / r.rank for r in pos if r.rank) / n, 3),
+            "negative_rejection": round(sum(r.passed for r in neg) / len(neg), 3) if neg else None,
+            "pass_rate": round(sum(r.passed for r in rows) / len(rows), 3),
+            "avg_top_score": round(sum(r.retrieved[0]["score"] for r in pos if r.retrieved) / n, 3),
+        }
+    return out
+
+
 def run_retrieval_eval(
     run: RetrievalEvalRun,
     settings: Settings,
@@ -231,6 +249,7 @@ def run_retrieval_eval(
             run.results.append(RetrievalCaseResult(
                 query=case.query, expected=case.expected, retrieved=retrieved, rank=rank,
                 hit_at_1=rank == 1, hit_at_3=rank is not None and rank <= 3, above_threshold=above, passed=passed,
+                language=case.language,
             ))
             run.progress = len(run.results)
             if on_progress:
@@ -249,6 +268,7 @@ def run_retrieval_eval(
             chunks=report.chunks,
             index_ms=round(index_ms, 1),
             avg_search_ms=round(sum(search_ms) / (len(search_ms) or 1), 1),
+            by_language=_retrieval_by_language(run.results),
         )
         run.status = "done"
     except Exception as exc:  # noqa: BLE001

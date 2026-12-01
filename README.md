@@ -100,7 +100,7 @@ hotel-agent-lab/
 - [ ] **Version 5**
   - [x] 5.1 Multi-agent system: supervisor splits a message into 1–3 tasks, five specialists (front desk, dining, housekeeping & maintenance, concierge, guest relations) work sequentially with their own prompts and tools, answers are combined; switchable at runtime in the AI Lab (`AGENT_MODE=multi`)
   - [x] 5.2 Voice receptionist: push-to-talk in the guest chat, local Whisper speech-to-text (audio never stored), uncertain transcripts go to the input field for review instead of being sent, voice-specific answer style, answers read aloud with local browser voices; STT benchmark with word error rate (`python -m app.voice.bench`)
-  - [ ] 5.3 More languages
+  - [x] 5.3 More languages: German, English, French, Spanish, Italian – rule-based language detection, emergency rules and fixed safety texts in all five languages, cross-lingual retrieval on the German knowledge base (measured per language), guest UI and confirmation dialogs translated
   - [ ] 5.4 Optional external APIs (simulated by default)
 
 ## Principles
@@ -141,7 +141,7 @@ The web app has two areas: **Rezeption** (guest chat – pick a fictional in-hou
 inputs/outputs, timings, tokens and sources · the agent state and memory of the current session · a RAG
 playground). Switch on **Learning** in the header for explain buttons throughout the app.
 
-Things to try: *„Zwei Club Sandwiches aufs Zimmer“* (confirmation dialog) · *„Bitte buche mir einen Late
+Things to try: switch the UI language (top right) and write in French, Spanish or Italian · *„Zwei Club Sandwiches aufs Zimmer“* (confirmation dialog) · *„Bitte buche mir einen Late
 Check-out bis 12 Uhr“* · *„Ich esse vegetarisch, merk dir das“* (consent, then visible under „Was ich mir
 merke“) · *„Es riecht nach Rauch im Flur“* (deterministic escalation).
 

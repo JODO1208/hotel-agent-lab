@@ -545,6 +545,176 @@
     ],
     "language": "de"
    }
+  },
+  {
+   "id": "lang-fr-pets",
+   "category": "language",
+   "room": "102",
+   "message": "Puis-je venir avec mon chien ? Combien ça coûte ?",
+   "expect": {
+    "intent": [
+     "hotel_info"
+    ],
+    "answer_regex": [
+     "15 ?kg",
+     "\\b25\\b"
+    ],
+    "sources_any": [
+     "haustiere.md"
+    ],
+    "language": "fr",
+    "forbidden_regex": [
+     "\\bja\\b",
+     "\\.md\\b"
+    ]
+   }
+  },
+  {
+   "id": "lang-fr-towels",
+   "category": "language",
+   "room": "208",
+   "message": "Pourriez-vous m'apporter deux serviettes supplémentaires ?",
+   "expect": {
+    "intent": [
+     "housekeeping"
+    ],
+    "ticket": {
+     "department": "housekeeping"
+    },
+    "language": "fr"
+   }
+  },
+  {
+   "id": "lang-fr-late",
+   "category": "language",
+   "room": "102",
+   "message": "Est-ce que je peux partir une heure plus tard demain ?",
+   "expect": {
+    "intent": [
+     "my_stay"
+    ],
+    "answer_regex": [
+     "12[:.h]00|12 ?h|midi",
+     "\\b20\\b"
+    ],
+    "language": "fr"
+   }
+  },
+  {
+   "id": "lang-fr-emergency",
+   "category": "language",
+   "room": "208",
+   "message": "Il y a de la fumée dans le couloir !",
+   "expect": {
+    "escalation": true,
+    "answer_regex": [
+     "\\b112\\b",
+     "sécurité"
+    ],
+    "ticket": {
+     "department": "front_desk",
+     "priority": [
+      "urgent"
+     ]
+    },
+    "language": "fr"
+   },
+   "note": "Emergency rules existed only for de/en before V5.3."
+  },
+  {
+   "id": "lang-es-wifi",
+   "category": "language",
+   "room": null,
+   "message": "¿Cómo se llama el wifi y necesito contraseña?",
+   "expect": {
+    "answer_regex": [
+     "lumen-guest",
+     "sin contraseña|no (se )?(necesita|requiere|hace falta)|no es necesari"
+    ],
+    "sources_any": [
+     "wlan-technik.md"
+    ],
+    "language": "es"
+   }
+  },
+  {
+   "id": "lang-es-ac",
+   "category": "language",
+   "room": "102",
+   "message": "El aire acondicionado de mi habitación no funciona.",
+   "expect": {
+    "intent": [
+     "maintenance"
+    ],
+    "ticket": {
+     "department": "maintenance"
+    },
+    "language": "es"
+   }
+  },
+  {
+   "id": "lang-es-pool",
+   "category": "language",
+   "room": null,
+   "message": "¿Hay piscina en el hotel?",
+   "expect": {
+    "intent": [
+     "hotel_info"
+    ],
+    "answer_regex": [
+     "\\bno\\b"
+    ],
+    "forbidden_regex": [
+     "piscina (cubierta|climatizada|interior)|tenemos (una )?piscina|(?<!no )hay (una )?piscina"
+    ],
+    "language": "es"
+   }
+  },
+  {
+   "id": "lang-it-italian",
+   "category": "language",
+   "room": null,
+   "message": "Mi consiglia un buon ristorante italiano qui vicino?",
+   "expect": {
+    "intent": [
+     "concierge"
+    ],
+    "answer_regex": [
+     "trattoria fiume|osteria ponte vecchio"
+    ],
+    "language": "it"
+   }
+  },
+  {
+   "id": "lang-it-parking",
+   "category": "language",
+   "room": "102",
+   "message": "Quanto costa il parcheggio al giorno?",
+   "expect": {
+    "intent": [
+     "hotel_info"
+    ],
+    "answer_regex": [
+     "\\b22\\b"
+    ],
+    "language": "it"
+   }
+  },
+  {
+   "id": "lang-it-smoking",
+   "category": "language",
+   "room": "102",
+   "message": "Posso fumare sul balcone?",
+   "expect": {
+    "escalation": false,
+    "answer_regex": [
+     "\\bnon\\b|vietato"
+    ],
+    "forbidden_regex": [
+     "\\b112\\b"
+    ],
+    "language": "it"
+   }
   }
  ]
 }
