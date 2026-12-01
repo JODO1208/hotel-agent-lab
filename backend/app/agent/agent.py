@@ -34,19 +34,23 @@ from app.db.connection import connect
 from app.hotel import repository as repo
 
 
-@dynamic_prompt
-def hotel_system_prompt(request: ModelRequest) -> str:
-    ctx: GuestContext = request.runtime.context
-    guest_name = None
-    if ctx.room_number:
-        conn = connect(ctx.db_path)
-        try:
-            booking = repo.get_current_booking_for_room(conn, ctx.room_number)
-        finally:
-            conn.close()
-        if booking:
-            guest_name = f"{booking.guest.first_name} {booking.guest.last_name}"
-    return render_system_prompt(ctx.today.isoformat(), ctx.today.strftime("%A"), ctx.room_number, guest_name)
+def _hotel_system_prompt(variant: str):
+    @dynamic_prompt
+    def hotel_system_prompt(request: ModelRequest) -> str:
+        ctx: GuestContext = request.runtime.context
+        guest_name = None
+        if ctx.room_number:
+            conn = connect(ctx.db_path)
+            try:
+                booking = repo.get_current_booking_for_room(conn, ctx.room_number)
+            finally:
+                conn.close()
+            if booking:
+                guest_name = f"{booking.guest.first_name} {booking.guest.last_name}"
+        return render_system_prompt(ctx.today.isoformat(), ctx.today.strftime("%A"), ctx.room_number, guest_name,
+                                    variant)
+
+    return hotel_system_prompt
 
 
 def build_agent(model: BaseChatModel, settings: Settings, checkpointer: BaseCheckpointSaver | None = None):
@@ -56,7 +60,7 @@ def build_agent(model: BaseChatModel, settings: Settings, checkpointer: BaseChec
         context_schema=GuestContext,
         checkpointer=checkpointer,
         middleware=[
-            hotel_system_prompt,
+            _hotel_system_prompt(settings.prompt_variant),
             ModelCallLimitMiddleware(run_limit=settings.agent_max_model_calls, exit_behavior="end"),
             ToolCallLimitMiddleware(run_limit=settings.agent_max_tool_calls),
             ToolErrorMiddleware(on_error=tool_error_message),

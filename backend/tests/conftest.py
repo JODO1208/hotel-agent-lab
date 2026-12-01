@@ -33,7 +33,8 @@ def settings(db_path):
     # Own vector store dir per test: tests never touch the real index in data/vectorstore.
     # The hashing fake has no query instruction and lower absolute scores, hence the lower threshold.
     return Settings(database_path=db_path, hotel_today=REF.isoformat(), vector_store_dir=db_path.parent / "vs",
-                    embedding_query_instruction="", rag_min_score=0.1, _env_file=None)
+                    eval_dir=db_path.parent / "evals", embedding_query_instruction="", rag_min_score=0.1,
+                    _env_file=None)
 
 
 @pytest.fixture

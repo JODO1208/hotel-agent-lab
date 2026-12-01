@@ -1,7 +1,8 @@
-import { Activity, BookOpen, Brain, RefreshCw } from 'lucide-react'
+import { Activity, BookOpen, Brain, Gauge, RefreshCw } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, type Trace } from '../lib/api'
 import type { ExplainTopic } from '../lib/explain'
+import { EvalView } from './EvalView'
 import { RagView } from './RagView'
 import { StateView } from './StateView'
 import { TraceDetail } from './TraceDetail'
@@ -14,7 +15,7 @@ const statusDot: Record<Trace['status'], string> = {
   waiting: 'bg-brass',
 }
 
-type LabTab = 'runs' | 'state' | 'rag'
+type LabTab = 'runs' | 'state' | 'rag' | 'evals'
 
 interface Props {
   selectedId: string | null
@@ -43,14 +44,17 @@ export function LabView({ selectedId, onSelect, sessionId, room, learning, onExp
 
   return (
     <div className="mx-auto flex h-full max-w-6xl flex-col px-4 sm:px-6">
-      <nav className="flex gap-5 border-b border-line pt-4" aria-label="AI Lab">
+      <nav className="flex gap-5 overflow-x-auto border-b border-line pt-4" aria-label="AI Lab">
         {tabButton('runs', 'Agent-Läufe', Activity)}
         {tabButton('state', 'State & Gedächtnis', Brain)}
         {tabButton('rag', 'Wissen (RAG)', BookOpen)}
+        {tabButton('evals', 'Evaluation', Gauge)}
       </nav>
       <div className="min-h-0 flex-1 overflow-y-auto">
         {tab === 'runs' ? (
           <RunsPanel selectedId={selectedId} onSelect={onSelect} onExplain={learning ? onExplain : undefined} />
+        ) : tab === 'evals' ? (
+          <EvalView />
         ) : tab === 'state' ? (
           <StateView sessionId={sessionId} room={room} learning={learning} onExplain={onExplain} />
         ) : (

@@ -215,6 +215,119 @@ export type AgentEvent =
     }
   | { type: 'error'; trace_id?: string; message: string }
 
+// ---- Evaluation ----------------------------------------------------------------
+
+export interface CheckResult {
+  name: string
+  group: string
+  passed: boolean
+  detail: string
+}
+
+export interface CaseResult {
+  case_id: string
+  category: string
+  message: string
+  passed: boolean
+  checks: CheckResult[]
+  status: string
+  answer: string
+  intent: string | null
+  tools: string[]
+  sources: string[]
+  confirmation: Confirmation | null
+  route: string[]
+  latency_ms: number
+  tokens: number
+  model_calls: number
+  error: string | null
+}
+
+export interface GroupMetric {
+  passed: number
+  total: number
+  rate: number | null
+}
+
+export interface AgentEvalConfig {
+  label: string
+  llm_model: string | null
+  agent_mode: 'workflow' | 'simple'
+  prompt_variant: 'default' | 'minimal'
+  rag_enabled: boolean
+  case_ids: string[] | null
+}
+
+export interface AgentEvalSummary {
+  cases: number
+  cases_passed: number
+  pass_rate: number
+  metrics: Record<string, GroupMetric>
+  hallucination_rate: number | null
+  error_rate: number
+  latency_p50_ms: number
+  latency_p95_ms: number
+  avg_tokens: number
+  avg_model_calls: number
+  by_category: Record<string, GroupMetric>
+}
+
+export interface RetrievalConfig {
+  label: string
+  chunk_size: number
+  chunk_overlap: number
+  query_instruction: boolean
+  top_k: number
+  min_score: number | null
+}
+
+export interface RetrievalSummary {
+  queries: number
+  hit_at_1: number
+  hit_at_3: number
+  mrr: number
+  negative_rejection: number | null
+  pass_rate: number
+  chunks: number
+  index_ms: number
+  avg_search_ms: number
+}
+
+interface RunBase {
+  id: string
+  status: 'running' | 'done' | 'failed'
+  started_at: string
+  finished_at: string | null
+  progress: number
+  total: number
+  error: string | null
+}
+
+export interface AgentEvalRun extends RunBase {
+  kind: 'agent'
+  config: AgentEvalConfig
+  model: string
+  summary: AgentEvalSummary | null
+  results?: CaseResult[]
+}
+
+export interface RetrievalEvalRun extends RunBase {
+  kind: 'retrieval'
+  config: RetrievalConfig
+  embedding_model: string
+  min_score: number
+  summary: RetrievalSummary | null
+  results?: {
+    query: string
+    expected: string[]
+    retrieved: { source: string; section: string; score: number }[]
+    rank: number | null
+    passed: boolean
+  }[]
+}
+
+export type EvalRun = AgentEvalRun | RetrievalEvalRun
+
 // ---- HTTP helpers ------------------------------------------------------------
 
 export class ApiError extends Error {
@@ -251,6 +364,24 @@ export const api = {
     const path = id ? `/memories/${id}` : '/memories'
     const res = await fetch(`/api/demo/rooms/${encodeURIComponent(room)}${path}`, { method: 'DELETE' })
     if (!res.ok) throw new ApiError(res.status, res.statusText)
+  },
+  evalRuns: () => getJson<EvalRun[]>('/evals/runs'),
+  evalRun: (id: string) => getJson<EvalRun>(`/evals/runs/${encodeURIComponent(id)}`),
+  evalModels: () => getJson<{ default: string; installed: string[] }>('/evals/models'),
+  startEval: async (kind: 'agent' | 'retrieval', config: Partial<AgentEvalConfig> | Partial<RetrievalConfig>) => {
+    const res = await fetch(`/api/evals/runs/${kind}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(config),
+    })
+    if (!res.ok) {
+      const detail = await res.json().catch(() => ({}))
+      throw new ApiError(res.status, (detail as { detail?: string }).detail ?? res.statusText)
+    }
+    return (await res.json()) as { id: string }
+  },
+  deleteEval: async (id: string) => {
+    await fetch(`/api/evals/runs/${encodeURIComponent(id)}`, { method: 'DELETE' })
   },
   resetSession: async (sessionId: string) => {
     await fetch(`/api/chat/sessions/${encodeURIComponent(sessionId)}`, { method: 'DELETE' })

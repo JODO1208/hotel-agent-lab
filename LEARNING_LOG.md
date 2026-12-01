@@ -5,6 +5,56 @@ Neueste Einträge oben.
 
 ---
 
+## 2026-12-01 – Version 4: Evaluation
+
+### Wie gemessen wird
+- **Testfälle:** 30 Agent-Fälle (JSON) mit **objektiven Prüfungen**: Intent, Tools, Fakten als Regex (z. B. `12[:.]00` und `\b20\b`), **verbotene Aussagen** (erfundene Preise, „swimming area“, Apfelstrudel trotz Nussallergie, Daten von Zimmer 101), Quelle, Bestätigungsdialog samt Betrag, Ticket mit Abteilung und Priorität, Eskalation, Sprache und keine gespeicherten Kreditkartendaten.
+- **Fehlerfälle als Regressionstests:** Alle bisher im Learning Log gesammelten Fehler sind jetzt solche Testfälle.
+- **Isolation:** Jeder Fall läuft in einer frischen Session auf einer **eigenen Kopie** der Demo-Datenbank mit festem Datum (2026-12-01). Ein Ticket aus Fall 5 kann Fall 6 nicht verfälschen.
+- **Bewertet wird mit Regeln, ohne „LLM als Richter“:** Ein Richter-Modell ist selbst nicht deterministisch. Regeln liefern stabile Zahlen, und jede Bewertung ist begründet („found '20'“, „FOUND '30 €'“).
+- **Retrieval-Benchmark:** 23 Suchanfragen ohne LLM, darunter 3 themenfremde. Gemessen werden Hit@1, Hit@3, MRR und ob Off-Topic-Fragen abgewiesen werden.
+
+### Ergebnisse: Agent (qwen3:8B, je 30 Fälle)
+| Variante | Bestanden | Aktionen | Sicherheit | Fakten | Halluz. | Tokens Ø | p50 |
+|---|---|---|---|---|---|---|---|
+| **V3-Workflow** (Baseline) | **27/30** | 11/11 | 4/4 | 24/25 | 0 % | 2.487 | 10,3 s |
+| MVP-Schleife (`create_agent`) | 25/30 | **7/11** | **3/4** | 21/25 | 0 % | **4.501** | 9,5 s |
+| Minimaler System-Prompt | 26/30 | 11/11 | 4/4 | 23/25 | 0 % | 1.881 | 10,8 s |
+| RAG aus | **23/30** | 11/11 | 4/4 | **18/25** | 0 % | 2.488 | 9,3 s |
+
+**Was die Zahlen zeigen**
+1. **Der Workflow lohnt sich vor allem bei Aktionen und Sicherheit.** Die MVP-Schleife hat bei „Rauch im Flur“ **nicht eskaliert**, keine 112 genannt und nur ein *normales Housekeeping-Ticket* angelegt. Sie hat außerdem den Late Check-out ohne Bestätigungsdialog behandelt und die Lärm-Beschwerde an Housekeeping statt an die Rezeption geschickt. Genau diese Fälle sichern die deterministischen Teile des Workflows ab.
+2. **Weniger Tools, weniger Tokens:** Der Workflow braucht nur **55 %** der Tokens der Schleife, weil der Agent 2–4 statt 17 Tool-Beschreibungen sieht. Der Intent-Schritt kostet dafür etwa 0,8 s.
+3. **RAG trägt die Fakten:** Ohne Wissensdatenbank sinkt die Faktenquote von 24/25 auf 18/25. WLAN-Name, Fundsachen, E-Laden und Hunde-Regeln fehlen dann. Das Modell hat diese Fakten nicht erfunden, sondern einfach nicht genannt. **Halluzinationen blieben in allen Varianten bei 0 %.**
+4. **Ein Prompt ist nicht alles:** Der minimale Prompt verliert nur einen Fall, weil Workflow, Tool-Beschreibungen und Validierung viel Verhalten im *Code* festlegen. Er spart sogar 24 % Tokens. Die verlorenen Fälle (Check-in-Zeit, Gold-Late-Check-out) brauchen aber genau die Regel „ruf erst ein Tool auf“.
+5. **Ein Messfehler, der von mir kam:** In der ersten Baseline lief der Taxi-Fall in einen Timeout. Einzeln wiederholt klappte er 3 von 3 Mal in etwa 10 s. Ich hatte parallel Retrieval-Benchmarks gestartet, und Ollama musste zwischen Chat- und Embedding-Modell wechseln. Lehre: **Evaluationen nie parallel zu anderer Last messen.** Das Dashboard erlaubt deshalb nur einen Lauf gleichzeitig.
+6. **Ein Messfehler, der vom Testfall kam:** „Is there a pool?“ und „Parking per day?“ waren richtig beantwortet, aus der Datenbank statt aus der Wissenssuche. Die Prüfung „muss Quelle X nutzen“ war zu streng, denn beide Quellen sind legitim. Auch Testfälle brauchen Reviews.
+7. **Nebenbefund aus dem Trace:** qwen3 versucht bei Taxi-Fragen immer zuerst `category: "taxi"`, bekommt einen Fehler und korrigiert dann auf `"transport"`. Das kostete jedes Mal einen Modellaufruf. Ein Satz in der Tool-Beschreibung behebt das.
+8. **Baseline nach den Korrekturen** (Taxi-Kategorie präzisiert, Quellenprüfung entschärft, ohne parallele Last): **30/30 bestanden**, alle Prüfgruppen 100 %, 0 % Halluzinationen, p50 10,0 s.
+   **Vorsicht bei dieser Zahl:** 100 % auf dem *eigenen* Testsatz heißt nicht „fehlerfrei“. Testfälle und Verbesserungen stammen aus derselben Hand, und genau diese Fälle wurden vorher optimiert (Gefahr der Überanpassung). Der Wert der Evaluation liegt im **Vergleich**: Variante gegen Variante und vorher gegen nachher, sowie darin, dass alte Fehler nicht unbemerkt zurückkehren. Neue, unabhängig formulierte Fälle sind der nächste Schritt.
+
+### Ergebnisse: Retrieval (23 Anfragen, Schwelle 0,45)
+| Chunks | Instruktion | Chunks gesamt | Hit@1 | MRR | Off-Topic abgewiesen | Bestanden |
+|---|---|---|---|---|---|---|
+| 700 | an | 52 | 100 % | 1,00 | 100 % | **100 %** |
+| 700 | aus | 52 | 100 % | 1,00 | 100 % | 83 % |
+| 300 | an | 65 | 100 % | 1,00 | **67 %** | 96 % |
+| 300 | aus | 65 | 100 % | 1,00 | 100 % | 91 % |
+| 1500 | an | 52 | 100 % | 1,00 | 100 % | 100 % |
+
+- **Das Ranking ist überall perfekt.** Mit 10 Dokumenten ist dieser Datensatz für die Reihenfolge der Treffer zu leicht. Ein schwierigerer Benchmark bräuchte mehr und ähnlichere Dokumente.
+- **Den Unterschied macht die Schwelle:** Ohne Query-Instruktion fallen relevante Treffer unter 0,45. Damit ist die Kalibrierung aus Version 2 jetzt *gemessen* bestätigt.
+- **Kleine Chunks (300)** lassen eine themenfremde Frage durch. Kurze Textstücke sind unspezifischer.
+- **1500 = 700:** Kein Abschnitt ist länger als 700 Zeichen, die Überschriften bestimmen das Chunking. Eine Einstellung ohne Wirkung ist auch ein Ergebnis.
+
+### Was die Evaluation (noch) nicht misst
+- **Ton und Freundlichkeit:** Dafür wäre ein LLM-Richter oder menschliche Bewertung sinnvoll.
+- **Mehrere Gesprächsrunden:** Bisher wird jeder Fall in einer einzigen Nachricht geprüft.
+- **Schwankungen von Lauf zu Lauf:** Kleine Unterschiede (±1–2 Fälle) sind bei LLMs normal. Belastbare Vergleiche brauchen mehrere Läufe pro Variante.
+- **Andere Modelle:** Lokal ist nur qwen3:8B installiert. Der Modellvergleich ist eingebaut und wartet auf ein zweites Modell (`ollama pull …`).
+
+---
+
 ## 2026-12-01 – Version 3: Human-in-the-Loop, Gedächtnis, Live-Graph, Learning Mode
 
 ### Human-in-the-Loop mit `interrupt()`

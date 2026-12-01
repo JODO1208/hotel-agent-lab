@@ -42,6 +42,7 @@ hotel-agent-lab/
 │   ├── app/
 │   │   ├── agent/      # workflow (LangGraph), intents, tools, confirmations (interrupt), runner, traces
 │   │   ├── rag/        # chunking, FAISS vector store, knowledge base (ingest + search)
+│   │   ├── evals/      # test cases (JSON), grading, eval runner, results store, CLI
 │   │   ├── api/        # REST endpoints (health, hotel data, chat, traces)
 │   │   ├── llm/        # model providers (Ollama)
 │   │   ├── db/         # schema.sql, connection, demo seed
@@ -54,7 +55,7 @@ hotel-agent-lab/
 │   └── src/
 │       ├── components/ # header, Learning-Mode drawer
 │       ├── guest/      # chat, confirmation card, stay & memory panel, useChat (SSE + resume)
-│       ├── lab/        # traces, live workflow graph, state & memory, RAG playground
+│       ├── lab/        # traces, live workflow graph, state & memory, RAG playground, evaluation
 │       └── lib/        # API client, SSE parser, i18n
 ├── data/
 │   └── knowledge_base/ # 10 fictional hotel documents (Markdown) for RAG
@@ -89,7 +90,12 @@ hotel-agent-lab/
   - [x] Memory: short-term (checkpointer state, visible in the AI Lab) and long-term guest preferences (SQLite, consent required, allow-listed categories, sensitive-data filter, deletable)
   - [x] Live workflow graph (React Flow): executed, skipped, active and paused nodes; edges with visit counts
   - [x] Learning Mode: explain buttons on intent, tools, sources, confirmations, memory and every trace step
-- [ ] **Version 4** – Evaluation dashboard, benchmarking, model & prompt comparison
+- [x] **Version 4**
+  - [x] 30 agent test cases with objective, rule-based checks: intent, tools, facts, forbidden statements (hallucinations, data leaks), sources, confirmations, tickets, escalation, language
+  - [x] Isolated runs: every case on its own copy of the demo database with a fixed date
+  - [x] Variants: model, LangGraph workflow vs. simple loop, prompt A/B, RAG on/off
+  - [x] Retrieval benchmark (23 queries, no LLM): hit@1/3, MRR, off-topic rejection across chunk sizes and query instruction
+  - [x] Evaluation dashboard in the AI Lab: start runs, metrics, side-by-side comparison case by case; CLI `python -m app.evals.cli`
 - [ ] **Version 5** – Multi-agent system, specialised hotel agents, voice receptionist, more languages, optional external APIs
 
 ## Principles
@@ -157,6 +163,14 @@ Open http://localhost:8010/docs for the interactive API, or check `GET /api/heal
 ```json
 {"status":"ok","database":true,"ollama_reachable":true,
  "llm":{"provider":"ollama","name":"qwen3:8B","installed":true}, ...}
+```
+
+Evaluations (real model, results appear in AI Lab → Evaluation):
+
+```bash
+.venv/bin/python -m app.evals.cli agent --label baseline         # 30 cases, a few minutes
+.venv/bin/python -m app.evals.cli agent --mode simple --label mvp # compare with the MVP loop
+.venv/bin/python -m app.evals.cli retrieval --chunk-size 400      # retrieval only, seconds
 ```
 
 Tests: `.venv/bin/pytest` (backend) and `npm test` (frontend). CI runs both plus a gitleaks secret scan on every push.

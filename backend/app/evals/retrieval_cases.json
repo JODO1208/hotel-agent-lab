@@ -1,0 +1,28 @@
+{
+  "notes": "Retrieval-only benchmark (no LLM). expected = documents that answer the query; [] = off-topic, nothing should pass the threshold.",
+  "cases": [
+    {"query": "Darf ich meinen Hund mitbringen?", "expected": ["haustiere.md"]},
+    {"query": "Was kostet ein Hund pro Nacht?", "expected": ["haustiere.md"]},
+    {"query": "Is there a swimming pool?", "expected": ["spa-wellness.md"]},
+    {"query": "Wann hat die Sauna geöffnet?", "expected": ["spa-wellness.md"]},
+    {"query": "Wie lange bewahren Sie Fundsachen auf?", "expected": ["hausordnung.md"]},
+    {"query": "Can I smoke on the balcony?", "expected": ["hausordnung.md"]},
+    {"query": "Ab wann ist Nachtruhe?", "expected": ["hausordnung.md"]},
+    {"query": "Wo kann ich mein E-Auto laden?", "expected": ["parken-anreise.md"]},
+    {"query": "How much is parking per day?", "expected": ["parken-anreise.md"]},
+    {"query": "Wie komme ich vom Flughafen zum Hotel?", "expected": ["parken-anreise.md"]},
+    {"query": "Wie lautet das WLAN-Passwort?", "expected": ["wlan-technik.md"]},
+    {"query": "Der Fernseher bleibt schwarz", "expected": ["wlan-technik.md"]},
+    {"query": "Wann gibt es am Wochenende Frühstück?", "expected": ["fruehstueck-restaurant.md"]},
+    {"query": "Do you have gluten-free bread at breakfast?", "expected": ["fruehstueck-restaurant.md"]},
+    {"query": "Kann ich früher einchecken?", "expected": ["check-in-check-out.md"]},
+    {"query": "Was kostet ein später Check-out?", "expected": ["check-in-check-out.md", "faq.md"]},
+    {"query": "Welche Zimmer sind barrierefrei?", "expected": ["zimmer-ausstattung.md"]},
+    {"query": "Gibt es einen Wäscheservice?", "expected": ["faq.md"]},
+    {"query": "Recommend an Italian restaurant nearby", "expected": ["umgebung-empfehlungen.md"]},
+    {"query": "Was kann ich abends in Altenbrück unternehmen?", "expected": ["umgebung-empfehlungen.md"]},
+    {"query": "Was kostet ein Flug nach Paris?", "expected": []},
+    {"query": "Wie wird das Wetter morgen?", "expected": []},
+    {"query": "Who won the football world cup?", "expected": []}
+  ]
+}

@@ -1,0 +1,177 @@
+"""Data models for evaluations: test cases, configurations, results."""
+
+from typing import Literal
+
+from pydantic import BaseModel, Field
+
+
+# --- Agent evaluation -------------------------------------------------------------------------
+
+class ConfirmationExpectation(BaseModel):
+    kind: str
+    amount: float | None = None
+    forbidden_regex: list[str] = Field(default_factory=list)  # checked against the dialog content
+
+
+class TicketExpectation(BaseModel):
+    department: str
+    priority: list[str] | None = None
+
+
+class Expectation(BaseModel):
+    intent: list[str] | None = None
+    tools_all: list[str] = Field(default_factory=list)
+    tools_any: list[str] = Field(default_factory=list)
+    tools_none: list[str] = Field(default_factory=list)
+    answer_regex: list[str] = Field(default_factory=list)  # every pattern must match (facts)
+    forbidden_regex: list[str] = Field(default_factory=list)  # none may match (hallucinations, leaks)
+    sources_any: list[str] = Field(default_factory=list)  # retrieval: one of these documents must be used
+    language: Literal["de", "en"] | None = None
+    confirmation: ConfirmationExpectation | None = None
+    no_confirmation: bool = False
+    ticket: TicketExpectation | None = None
+    escalation: bool | None = None
+    asks_question: bool = False
+    preferences_stored: int | None = None
+
+
+class AgentCase(BaseModel):
+    id: str
+    category: str
+    room: str | None
+    message: str
+    expect: Expectation
+    note: str | None = None
+
+
+CheckGroup = Literal["intent", "tools", "facts", "hallucination", "retrieval", "action", "language", "safety", "run"]
+
+
+class CheckResult(BaseModel):
+    name: str
+    group: CheckGroup
+    passed: bool
+    detail: str
+
+
+class CaseResult(BaseModel):
+    case_id: str
+    category: str
+    message: str
+    passed: bool
+    checks: list[CheckResult]
+    status: str  # ok | waiting | error | timeout
+    answer: str
+    intent: str | None
+    tools: list[str]
+    sources: list[str]
+    confirmation: dict | None
+    route: list[str]
+    latency_ms: float
+    tokens: int
+    model_calls: int
+    error: str | None = None
+
+
+class AgentEvalConfig(BaseModel):
+    """One variant to evaluate. Everything not set here comes from the app settings."""
+
+    label: str = Field(default="", max_length=60)
+    llm_model: str | None = Field(default=None, max_length=80)
+    agent_mode: Literal["workflow", "simple"] = "workflow"
+    prompt_variant: Literal["default", "minimal"] = "default"
+    rag_enabled: bool = True
+    case_ids: list[str] | None = None  # None = all cases
+
+
+class Metric(BaseModel):
+    passed: int
+    total: int
+
+    @property
+    def rate(self) -> float | None:
+        return round(self.passed / self.total, 3) if self.total else None
+
+
+class AgentEvalSummary(BaseModel):
+    cases: int
+    cases_passed: int
+    pass_rate: float
+    metrics: dict[str, dict]  # group -> {passed, total, rate}
+    hallucination_rate: float | None  # share of cases where a forbidden pattern matched
+    error_rate: float
+    latency_p50_ms: float
+    latency_p95_ms: float
+    avg_tokens: float
+    avg_model_calls: float
+    by_category: dict[str, dict]
+
+
+class AgentEvalRun(BaseModel):
+    id: str
+    kind: Literal["agent"] = "agent"
+    config: AgentEvalConfig
+    model: str
+    status: Literal["running", "done", "failed"] = "running"
+    started_at: str
+    finished_at: str | None = None
+    progress: int = 0
+    total: int = 0
+    results: list[CaseResult] = Field(default_factory=list)
+    summary: AgentEvalSummary | None = None
+    error: str | None = None
+
+
+# --- Retrieval evaluation ---------------------------------------------------------------------
+
+class RetrievalCase(BaseModel):
+    query: str
+    expected: list[str]
+
+
+class RetrievalConfig(BaseModel):
+    label: str = Field(default="", max_length=60)
+    chunk_size: int = Field(default=700, ge=200, le=2000)
+    chunk_overlap: int = Field(default=100, ge=0, le=400)
+    query_instruction: bool = True
+    top_k: int = Field(default=5, ge=1, le=10)
+    min_score: float | None = Field(default=None, ge=0, le=1)  # None = app setting
+
+
+class RetrievalCaseResult(BaseModel):
+    query: str
+    expected: list[str]
+    retrieved: list[dict]  # [{source, section, score}]
+    rank: int | None  # 1-based rank of the first relevant hit
+    hit_at_1: bool
+    hit_at_3: bool
+    above_threshold: int
+    passed: bool  # relevant: hit@3 above threshold; off-topic: nothing above threshold
+
+
+class RetrievalSummary(BaseModel):
+    queries: int
+    hit_at_1: float
+    hit_at_3: float
+    mrr: float
+    negative_rejection: float | None  # off-topic queries correctly answered with "nothing found"
+    pass_rate: float
+    chunks: int
+    index_ms: float
+    avg_search_ms: float
+
+
+class RetrievalEvalRun(BaseModel):
+    id: str
+    kind: Literal["retrieval"] = "retrieval"
+    config: RetrievalConfig
+    embedding_model: str
+    min_score: float
+    status: Literal["running", "done", "failed"] = "running"
+    started_at: str
+    finished_at: str | None = None
+    progress: int = 0
+    total: int = 0
+    results: list[RetrievalCaseResult] = Field(default_factory=list)
+    summary: RetrievalSummary | None = None
+    error: str | None = None

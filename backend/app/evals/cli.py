@@ -1,0 +1,87 @@
+"""Run evaluations from the terminal; results land in data/runtime/evals and show up in the AI Lab.
+
+    python -m app.evals.cli agent                         # current settings
+    python -m app.evals.cli agent --mode simple --label "MVP loop"
+    python -m app.evals.cli agent --prompt minimal --no-rag --cases stay-late-1h info-pool-en
+    python -m app.evals.cli retrieval --chunk-size 400 --no-instruction
+"""
+
+import argparse
+import asyncio
+from datetime import datetime, timezone
+
+from app.config import get_settings
+from app.evals.models import AgentEvalConfig, AgentEvalRun, RetrievalConfig, RetrievalEvalRun
+from app.evals.runner import new_run_id, run_agent_eval, run_retrieval_eval
+from app.evals.store import EvalStore
+from app.llm.providers import get_embeddings
+from app.services import build_knowledge_base
+
+
+def _pct(v) -> str:
+    return "—" if v is None else f"{v * 100:.0f} %"
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Hotel Agent Lab evaluations")
+    sub = parser.add_subparsers(dest="kind", required=True)
+    a = sub.add_parser("agent")
+    a.add_argument("--label", default="")
+    a.add_argument("--model")
+    a.add_argument("--mode", choices=["workflow", "simple"], default="workflow")
+    a.add_argument("--prompt", choices=["default", "minimal"], default="default")
+    a.add_argument("--no-rag", action="store_true")
+    a.add_argument("--cases", nargs="*")
+    r = sub.add_parser("retrieval")
+    r.add_argument("--label", default="")
+    r.add_argument("--chunk-size", type=int, default=700)
+    r.add_argument("--chunk-overlap", type=int, default=100)
+    r.add_argument("--no-instruction", action="store_true")
+    r.add_argument("--top-k", type=int, default=5)
+    args = parser.parse_args()
+
+    settings = get_settings()
+    store = EvalStore(settings.eval_dir)
+    now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+    if args.kind == "agent":
+        config = AgentEvalConfig(label=args.label, llm_model=args.model, agent_mode=args.mode,
+                                 prompt_variant=args.prompt, rag_enabled=not args.no_rag, case_ids=args.cases)
+        knowledge = build_knowledge_base(settings)
+        knowledge.ensure_index()
+        run = AgentEvalRun(id=new_run_id(), config=config, model=args.model or settings.llm_model, started_at=now)
+
+        def progress(r: AgentEvalRun) -> None:
+            last = r.results[-1]
+            print(f"[{r.progress:>2}/{r.total}] {'PASS' if last.passed else 'FAIL'}  {last.case_id:<26} "
+                  f"{last.latency_ms / 1000:5.1f}s  " + "; ".join(c.name for c in last.checks if not c.passed))
+
+        asyncio.run(run_agent_eval(run, settings, knowledge, on_progress=progress))
+        store.save(run)
+        if run.summary:
+            s = run.summary
+            print(f"\n{run.id} · {run.model} · {config.agent_mode} · prompt {config.prompt_variant} · "
+                  f"RAG {'on' if config.rag_enabled else 'off'}")
+            print(f"cases passed {s.cases_passed}/{s.cases} ({_pct(s.pass_rate)}) · hallucination rate "
+                  f"{_pct(s.hallucination_rate)} · errors {_pct(s.error_rate)} · p50 {s.latency_p50_ms / 1000:.1f}s")
+            for group, m in sorted(s.metrics.items()):
+                print(f"  {group:<14} {m['passed']:>3}/{m['total']:<3} {_pct(m['rate'])}")
+        else:
+            print("failed:", run.error)
+    else:
+        config = RetrievalConfig(label=args.label, chunk_size=args.chunk_size, chunk_overlap=args.chunk_overlap,
+                                 query_instruction=not args.no_instruction, top_k=args.top_k)
+        run = RetrievalEvalRun(id=new_run_id(), config=config, embedding_model=settings.embedding_model,
+                               min_score=settings.rag_min_score, started_at=now)
+        run_retrieval_eval(run, settings, get_embeddings(settings))
+        store.save(run)
+        if run.summary:
+            s = run.summary
+            print(f"{run.id} · chunks {s.chunks} · hit@1 {_pct(s.hit_at_1)} · hit@3 {_pct(s.hit_at_3)} · "
+                  f"MRR {s.mrr:.2f} · off-topic rejected {_pct(s.negative_rejection)} · pass {_pct(s.pass_rate)}")
+        else:
+            print("failed:", run.error)
+
+
+if __name__ == "__main__":
+    main()

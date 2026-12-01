@@ -1,0 +1,122 @@
+"""Evaluation endpoints (lab only). Runs execute in the background; the UI polls their progress.
+
+Only one evaluation runs at a time – they all share the local model, and parallel
+runs would distort latency measurements.
+"""
+
+import asyncio
+import logging
+import re
+from datetime import datetime, timezone
+from typing import Annotated
+
+import httpx
+from fastapi import APIRouter, HTTPException, Path, Request
+from pydantic import BaseModel
+
+from app.evals.models import AgentEvalConfig, AgentEvalRun, RetrievalConfig, RetrievalEvalRun
+from app.evals.runner import load_agent_cases, load_retrieval_cases, new_run_id, run_agent_eval, run_retrieval_eval
+from app.evals.store import EvalStore
+
+log = logging.getLogger("hotel_agent_lab.evals")
+lab_router = APIRouter(prefix="/evals", tags=["lab"])
+RunId = Annotated[str, Path(pattern=r"^[0-9]{8}-[0-9]{6}-[a-f0-9]{4}$")]
+_MODEL_NAME = re.compile(r"^[A-Za-z0-9._:/-]{1,80}$")
+
+
+class Started(BaseModel):
+    id: str
+
+
+def _store(request: Request) -> EvalStore:
+    return request.app.state.evals
+
+
+def _now() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def _start(request: Request, run, coro_factory) -> Started:
+    state = request.app.state
+    if state.eval_task is not None and not state.eval_task.done():
+        raise HTTPException(status_code=409, detail="An evaluation is already running. Please wait for it to finish.")
+    store = _store(request)
+    store.live[run.id] = run
+
+    async def job():
+        try:
+            await coro_factory()
+        finally:
+            store.save(run)
+            store.live.pop(run.id, None)
+
+    state.eval_task = asyncio.create_task(job())
+    return Started(id=run.id)
+
+
+async def _installed_chat_models(base_url: str) -> list[str]:
+    try:
+        async with httpx.AsyncClient(timeout=3.0) as client:
+            resp = await client.get(f"{base_url}/api/tags")
+            resp.raise_for_status()
+            names = [m["name"] for m in resp.json().get("models", [])]
+    except (httpx.HTTPError, ValueError, KeyError):
+        return []
+    return sorted(n for n in names if "embed" not in n.lower())
+
+
+@lab_router.get("/cases")
+def cases():
+    ref, agent_cases = load_agent_cases()
+    return {"reference_date": ref, "agent": agent_cases, "retrieval": load_retrieval_cases()}
+
+
+@lab_router.get("/models")
+async def models(request: Request):
+    """Locally installed chat models that can be compared."""
+    settings = request.app.state.settings
+    return {"default": settings.llm_model, "installed": await _installed_chat_models(settings.ollama_base_url)}
+
+
+@lab_router.get("/runs")
+def runs(request: Request):
+    return _store(request).list()
+
+
+@lab_router.get("/runs/{run_id}")
+def run(request: Request, run_id: RunId):
+    found = _store(request).get(run_id)
+    if found is None:
+        raise HTTPException(status_code=404, detail="Unknown run")
+    return found
+
+
+@lab_router.delete("/runs/{run_id}", status_code=204)
+def delete_run(request: Request, run_id: RunId):
+    if run_id in _store(request).live:
+        raise HTTPException(status_code=409, detail="Run is still in progress")
+    if not _store(request).delete(run_id):
+        raise HTTPException(status_code=404, detail="Unknown run")
+
+
+@lab_router.post("/runs/agent", status_code=202, response_model=Started)
+async def start_agent_eval(request: Request, config: AgentEvalConfig):
+    settings = request.app.state.settings
+    if config.llm_model:
+        installed = await _installed_chat_models(settings.ollama_base_url)
+        if not _MODEL_NAME.match(config.llm_model) or (installed and config.llm_model not in installed):
+            raise HTTPException(status_code=422, detail="Model is not installed locally (see /api/evals/models)")
+    run = AgentEvalRun(id=new_run_id(), config=config, model=config.llm_model or settings.llm_model,
+                       started_at=_now())
+    knowledge = request.app.state.knowledge if request.app.state.knowledge.ready else None
+    chat_model = getattr(request.app.state, "eval_chat_model", None)  # tests inject a fake
+    return _start(request, run, lambda: run_agent_eval(run, settings, knowledge, chat_model))
+
+
+@lab_router.post("/runs/retrieval", status_code=202, response_model=Started)
+async def start_retrieval_eval(request: Request, config: RetrievalConfig):
+    settings = request.app.state.settings
+    run = RetrievalEvalRun(id=new_run_id(), config=config, embedding_model=settings.embedding_model,
+                           min_score=settings.rag_min_score, started_at=_now())
+    embeddings = request.app.state.knowledge.embeddings
+    return _start(request, run, lambda: asyncio.to_thread(run_retrieval_eval, run, settings, embeddings))

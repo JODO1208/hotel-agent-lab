@@ -53,9 +53,13 @@ class Settings(BaseSettings):
     rag_top_k: int = 4
     # Calibrated for qwen3-embedding + query instruction: relevant hits ~0.5–0.7, off-topic ~0.4
     rag_min_score: float = 0.45
+    eval_dir: Path = REPO_ROOT / "data" / "runtime" / "evals"
 
     # "workflow" = LangGraph workflow with intent routing (V2); "simple" = MVP create_agent loop (for comparison)
     agent_mode: Literal["workflow", "simple"] = "workflow"
+    # Experiments (evaluation): system prompt variant and whether the knowledge base is used at all
+    prompt_variant: Literal["default", "minimal"] = "default"
+    rag_enabled: bool = True
 
     # Safety limits for one agent run
     agent_max_model_calls: int = 8
