@@ -147,6 +147,22 @@ agent acts. `faster-whisper` is an optional extra; without it `/api/voice/status
 Language detection: the LLM classifier returns the language; the deterministic `detect_language()` (stop words,
 typical characters) is used on the emergency path (no LLM) and as fallback. Unknown languages fall back to English.
 
+## External APIs (`app/integrations/`)
+
+```
+tool get_weather_forecast / convert_currency
+   └▶ WeatherService / CurrencyService        mode: simulated | live (settings, switchable in the AI Lab)
+         ├─ simulated: deterministic from the date / fixed rates (tests, evaluations, demos)
+         └─ live: SafeHttp ─▶ api.open-meteo.com / api.frankfurter.dev
+               allow-list · HTTPS · no redirects · timeout · size limit · Pydantic schema · TTL cache · stats
+```
+
+Every result carries `source` and `simulated`. The runner copies them into the trace and the `final` event
+(`external_sources`), and the guest UI shows them under the answer – the app labels the data, not the model.
+The validator rejects answers that call simulated data "current"/"live" (one retry). Live failures become a
+tool error ("unavailable – do not guess"); there is no silent fallback to simulated data. Evaluations always
+use the simulated services.
+
 ## Tracing
 
 `AgentRunner` consumes `astream_events` and builds both the SSE stream and the trace: workflow nodes, model

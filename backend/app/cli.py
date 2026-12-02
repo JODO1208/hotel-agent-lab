@@ -17,6 +17,7 @@ from langgraph.checkpoint.memory import InMemorySaver
 from app.agent.context import GuestContext
 from app.agent.trace import TraceStore
 from app.config import get_settings
+from app.integrations.services import build_integrations
 from app.main import ensure_database
 from app.services import build_services
 
@@ -35,7 +36,7 @@ async def main(room: str | None) -> None:
     today = date.fromisoformat(settings.hotel_today) if settings.hotel_today else date.today()
     context = GuestContext(db_path=str(settings.database_path), today=today, room_number=room,
                            knowledge=services.knowledge, rag_top_k=settings.rag_top_k,
-                           rag_min_score=settings.rag_min_score)
+                           rag_min_score=settings.rag_min_score, integrations=build_integrations(settings))
     session = uuid.uuid4().hex
     print(f"{BOLD}Maison Lumen – digital front desk{RESET}  (model {settings.llm_model}, room {room or '–'})")
     print(f"{GREY}/reset · /trace · /quit{RESET}\n")

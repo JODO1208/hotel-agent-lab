@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState } from 'react'
-import { type AgentEvent, api, type Confirmation, newSessionId, type Source, streamChat, streamConfirm, type VoiceMeta } from '../lib/api'
+import { type AgentEvent, api, type Confirmation, type ExternalSource, newSessionId, type Source, streamChat, streamConfirm, type VoiceMeta } from '../lib/api'
 
 export interface ToolStepView {
   id: string
@@ -17,6 +17,7 @@ export interface ChatMessage {
   durationMs?: number
   intent?: string
   sources?: Source[]
+  externalSources?: ExternalSource[]
   /** set while the workflow is paused and waits for the guest's decision */
   confirmation?: Confirmation
   decision?: 'approved' | 'rejected'
@@ -106,6 +107,7 @@ export function useChat(roomNumber: string | null, onSettled?: () => void) {
           durationMs: ev.duration_ms,
           intent: ev.intent ?? m.intent,
           sources: ev.sources,
+          externalSources: ev.external_sources,
         }))
         break
       case 'error':

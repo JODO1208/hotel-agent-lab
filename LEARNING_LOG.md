@@ -5,6 +5,42 @@ Neueste Einträge oben.
 
 ---
 
+## 2026-12-01 – Version 5.4: Externe APIs (optional, simuliert als Standard)
+
+### Was gebaut wurde
+- **Zwei externe Dienste hinter einer Schnittstelle** (`app/integrations/`): Wetter (live: **Open-Meteo**) und Wechselkurse (live: **Frankfurter / EZB-Referenzkurse**). Beide brauchen keinen API-Schlüssel.
+- **Zwei neue Tools:** `get_weather_forecast` (bis 6 Tage, Concierge/Hotelinfo) und `convert_currency` (EUR → 12 Währungen, Rezeption/Restaurant).
+- **Standard „simuliert“:** deterministische Demo-Daten ohne Netzwerk. „Live“ ist per `.env` (`WEATHER_MODE`, `CURRENCY_MODE`) oder im **AI Lab → Integrationen** umschaltbar – mit Aufrufen, Cache-Treffern, Fehlern und Latenz pro Dienst.
+- **Quellen-Kennzeichnung durch die App:** Unter jeder Antwort mit externen Daten steht z. B. „Wechselkurs · simulierte Demo-Daten“ oder „Wetter · Open-Meteo“; dazu ein Abschnitt „Externe Daten“ im Trace.
+- **Neue Prüfregel:** Bezeichnet die Antwort simulierte Daten als „aktuell“, „current“, „actuel“ … → ein Korrekturversuch.
+- 23 neue Backend-Tests (alle ohne Netzwerk, Live-Modus gegen `httpx.MockTransport`), 3 neue Eval-Fälle (`category: external`).
+
+### Entscheidungen
+- **Provider-Muster:** Das Tool kennt nur „Wetter-Dienst“. Simuliert oder live ist Konfiguration – derselbe Agent, dieselben Tests. Evaluationen nutzen **immer** den simulierten Dienst, sonst wären Ergebnisse nicht reproduzierbar.
+- **Kein stiller Fallback auf Demo-Daten:** Fällt Open-Meteo aus, bekommt das Modell „unavailable – tell the guest, do not guess“. Simuliertes Wetter als Ersatz sähe echt aus – eine Halluzination mit Ansage.
+- **Strenger HTTP-Client** (`SafeHttp`): feste Host-Allow-List (URLs entstehen nie aus Modell-Eingaben → kein SSRF), nur HTTPS, keine Weiterleitungen, 4 s Timeout, 200 KB Antwortlimit, Pydantic-Schemas. Nur Zahlen und bekannte Codes erreichen das Modell – kein Freitext eines Dritten, also keine Prompt Injection über die API.
+- **Datensparsamkeit:** Open-Meteo bekommt nur die Koordinaten des Hotels, Frankfurter nur Währungscodes – nie Gastdaten. Ein Test prüft die gesendeten Parameter.
+- **Schlüssellose APIs bewusst gewählt:** Es gibt kein Geheimnis, das leaken kann. Bräuchte ein Dienst einen Schlüssel, läge er nur in der `.env` des Servers als `SecretStr`.
+- **Frankfurter v2 statt v1:** v1 meldet sich per `Deprecation`-Header als veraltet; v2 liefert eine Liste `{date, base, quote, rate}`. API-Versionen ändern sich – Schemas fangen das ab, statt still falsche Zahlen durchzureichen.
+- **Cache:** Wetter 30 min, Kurse 6 h – schont kostenlose APIs und spart Latenz.
+
+### Messung
+
+| Lauf | Ergebnis | Befund |
+|---|---|---|
+| 3 externe Fälle, Runde 1 | 3/3 | Bestanden – aber **keine** Antwort erwähnte „simuliert“; Englisch: „based on the **current** exchange rate“ (falsch). Mein Test hatte das nicht geprüft. |
+| Runde 2 (Tool sagt „SIMULATED … never 'current'“) | 1/3 | Wetter jetzt ehrlich („estimation basée sur des données simulées“), Währung **weiterhin** „current exchange rate“. Ein FR-Fehler war mein Regex („il pleuvra“). |
+| Runde 3 (+ Prüfregel im Validator) | **3/3** | „based on a simulated exchange rate“. |
+| Alle 48 Fälle | **45/48** | Sprache 30/30, Halluzination 14/14, Sicherheit 6/6, Tools 14/14. Fehler: die zwei bekannten zusammengesetzten Anfragen und einmal fehlende 15-kg-Angabe (FR, schwankt zwischen Läufen). p50 9,6 s – während des Laufs nutzte jemand parallel die App. |
+| Live (Open-Meteo, Frankfurter) | ok | Wetter 190 ms, Kurse 336 ms; Werte identisch mit direktem API-Aufruf (24 € → 20,03 £ bei 0,83458). |
+
+### Erkenntnisse
+- **Eine Anweisung ist eine Bitte, eine Prüfregel ist eine Regel.** Selbst „SIMULATED – never say current“ im Tool-Ergebnis hat qwen3:8B nicht davon abgehalten, „current exchange rate“ zu schreiben. Erst die deterministische Prüfung im Validator hat es zuverlässig behoben – dasselbe Muster wie bei erfundenen Tickets (V2) und Speisekarten (V5.1).
+- **Die App kennzeichnet, nicht das Modell:** Wie bei den RAG-Quellen zeigt die Oberfläche selbst, woher Daten stammen. Das bleibt korrekt, egal was das Modell formuliert.
+- **„Bestanden“ heißt nur: das Geprüfte stimmt.** Runde 1 war 3/3 grün, obwohl eine Antwort einen simulierten Kurs als aktuell ausgab – der Test hatte danach schlicht nicht gefragt.
+
+---
+
 ## 2026-12-01 – Version 5.3: Mehr Sprachen
 
 ### Was gebaut wurde

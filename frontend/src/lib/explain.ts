@@ -38,16 +38,18 @@ const TOOL_PURPOSE: Record<string, string> = {
   remember_preference: 'Speichert eine Präferenz im Langzeitgedächtnis – nur mit Einwilligung des Gastes.',
   list_my_preferences: 'Liest, was im Langzeitgedächtnis über den Gast gespeichert ist.',
   forget_preference: 'Löscht gespeicherte Präferenzen (ohne Rückfrage – Löschen ist immer erlaubt).',
+  get_weather_forecast: 'Externer Dienst: Wettervorhersage (simuliert oder live von Open-Meteo, Quelle steht im Ergebnis).',
+  convert_currency: 'Externer Dienst: rechnet EUR-Preise um (simulierter Kurs oder EZB-Referenzkurs via Frankfurter).',
 }
 
 const INTENT_TOOLS: Record<string, string[]> = {
-  hotel_info: ['search_hotel_knowledge', 'get_hotel_information'],
-  my_stay: ['get_my_booking', 'check_late_checkout', 'book_late_checkout', 'extend_stay', 'check_room_availability', 'search_hotel_knowledge'],
+  hotel_info: ['search_hotel_knowledge', 'get_hotel_information', 'convert_currency', 'get_weather_forecast'],
+  my_stay: ['get_my_booking', 'check_late_checkout', 'book_late_checkout', 'extend_stay', 'check_room_availability', 'search_hotel_knowledge', 'convert_currency'],
   availability: ['check_room_availability', 'search_hotel_knowledge'],
-  dining: ['get_restaurant_specials', 'search_menu', 'order_room_service', 'remember_preference', 'search_hotel_knowledge'],
+  dining: ['get_restaurant_specials', 'search_menu', 'order_room_service', 'remember_preference', 'search_hotel_knowledge', 'convert_currency'],
   housekeeping: ['create_service_request', 'get_my_service_requests', 'search_hotel_knowledge'],
   maintenance: ['create_service_request', 'get_my_service_requests', 'search_hotel_knowledge'],
-  concierge: ['recommend_local_places', 'list_concierge_offers', 'search_hotel_knowledge', 'create_service_request'],
+  concierge: ['recommend_local_places', 'list_concierge_offers', 'search_hotel_knowledge', 'create_service_request', 'get_weather_forecast'],
   complaint: ['create_service_request', 'get_my_booking', 'get_my_service_requests', 'search_hotel_knowledge'],
   preferences: ['remember_preference', 'list_my_preferences', 'forget_preference'],
   emergency: [],

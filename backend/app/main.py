@@ -16,10 +16,12 @@ from langgraph.checkpoint.memory import InMemorySaver
 
 from app.agent.trace import TraceStore
 from app.api import chat, demo, evals, health, hotel, rag, voice
+from app.api import integrations as integrations_api
 from app.config import Settings, get_settings
 from app.db.connection import connect, create_schema, is_initialized
 from app.db.seed import build_database
 from app.evals.store import EvalStore
+from app.integrations.services import Integrations, build_integrations
 from app.services import build_services
 from app.voice.transcriber import Transcriber, WhisperTranscriber
 
@@ -62,6 +64,7 @@ def create_app(
     chat_model: BaseChatModel | None = None,
     embeddings: Embeddings | None = None,
     transcriber: Transcriber | None = None,
+    integrations: Integrations | None = None,
 ) -> FastAPI:
     """`chat_model`, `embeddings` and `transcriber` can be injected (tests use fakes instead of Ollama/Whisper)."""
     settings = settings or get_settings()
@@ -78,6 +81,7 @@ def create_app(
         app.state.eval_task = None
         app.state.transcriber = transcriber or _build_transcriber(settings)
         app.state.voice_pending = 0
+        app.state.integrations = integrations or build_integrations(settings)
         # Building the RAG index calls the embedding model – run it off the event loop.
         services = await asyncio.to_thread(
             build_services, settings, app.state.checkpointer, app.state.traces, chat_model, embeddings
@@ -92,7 +96,7 @@ def create_app(
     production = settings.app_env == "production"
     app = FastAPI(
         title=settings.app_name,
-        version="0.8.0",
+        version="0.9.0",
         lifespan=lifespan,
         # Interactive docs reveal the whole API surface – development only.
         docs_url=None if production else "/docs",
@@ -126,6 +130,7 @@ def create_app(
         app.include_router(demo.lab_router, prefix="/api")
         app.include_router(rag.lab_router, prefix="/api")
         app.include_router(evals.lab_router, prefix="/api")
+        app.include_router(integrations_api.lab_router, prefix="/api")
     return app
 
 

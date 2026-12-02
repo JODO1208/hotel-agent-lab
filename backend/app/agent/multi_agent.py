@@ -54,6 +54,7 @@ from app.agent.workflow import (
     create_emergency_ticket,
     create_ticket,
     is_clarifying_question,
+    simulated_claim_problem,
 )
 from app.config import Settings
 
@@ -189,6 +190,8 @@ def build_multi_agent(model: BaseChatModel, settings: Settings, checkpointer: Ba
                        "Never promise an action you did not perform.")
         elif not state.get("smalltalk") and not tool_msgs and not is_question:
             problem = "You answered without using a tool. Call the matching tool first or ask a clarifying question."
+        else:
+            problem = simulated_claim_problem(tool_msgs, answer)
 
         log_line = f"{task['agent']}: "
         if problem and not state.get("retried"):

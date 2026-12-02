@@ -77,6 +77,18 @@ class Settings(BaseSettings):
         "Handtücher, Frühstück, Spa, Taxi, morgen, heute Abend."
     )
 
+    # External APIs (Version 5.4). "simulated" (default) = deterministic demo data, no network.
+    # "live" = real public APIs without API keys: Open-Meteo (weather), Frankfurter/ECB (exchange rates).
+    # Switchable at runtime in the AI Lab. If a service ever needs a key, it goes into .env as SecretStr.
+    weather_mode: Literal["simulated", "live"] = "simulated"
+    currency_mode: Literal["simulated", "live"] = "simulated"
+    integration_timeout_seconds: float = 4.0
+    # The hotel is fictional; the weather comes from these coordinates (default: Hamburg).
+    hotel_latitude: float = 53.55
+    hotel_longitude: float = 9.99
+    hotel_timezone: str = "Europe/Berlin"
+    hotel_location_label: str = "Altenbrück (weather data for Hamburg)"
+
     # Safety limits for one agent run
     agent_max_model_calls: int = 8
     agent_max_tool_calls: int = 12
