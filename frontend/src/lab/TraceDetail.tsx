@@ -207,6 +207,24 @@ export function TraceDetail({ trace, onExplain }: { trace: Trace; onExplain?: (t
         </section>
       )}
 
+      {trace.external_sources?.length > 0 && (
+        <section className="mb-5 rounded-xl border border-line p-4 text-sm">
+          <h3 className="mb-2 font-medium">
+            Externe Daten <span className="font-normal text-muted">· von der App gekennzeichnet, nicht vom Modell</span>
+          </h3>
+          <ul className="space-y-1">
+            {trace.external_sources.map((x) => (
+              <li key={`${x.tool}-${x.source}`} className="flex gap-3">
+                <span className="w-44 shrink-0 font-mono text-xs">{x.tool}</span>
+                <span className={x.simulated ? 'text-brass' : 'text-river'}>
+                  {x.simulated ? 'simuliert (Demo-Daten, kein Netzwerk)' : `live · ${x.source}`}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       {trace.plan && trace.plan.length > 0 && (
         <section className="mb-5 rounded-xl border border-line p-4 text-sm">
           <h3 className="mb-2 font-medium">

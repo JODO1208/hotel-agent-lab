@@ -28,6 +28,7 @@ ALL_NODE_NAMES = set(NODE_NAMES) | {"supervisor", "specialist", "specialist_tool
 
 log = logging.getLogger("hotel_agent_lab.agent")
 KNOWLEDGE_TOOL = "search_hotel_knowledge"
+EXTERNAL_TOOLS = {"get_weather_forecast", "convert_currency"}
 BLOCKED_PREFIXES = ("Error: tool '", "Error: tool call limit", "Error: only one action")
 # Nodes whose tokens are streamed to the guest: workflow "agent", simple loop "model",
 # multi-agent "specialist" (single task) and "synthesize" (combined answer)
@@ -158,7 +159,8 @@ class AgentRunner:
             rec.finish("ok", final_answer=final)
             yield {"type": "final", "trace_id": trace.id, "answer": final, "duration_ms": trace.duration_ms,
                    "iterations": trace.iterations, "tokens": trace.tokens.model_dump(),
-                   "intent": trace.intent, "sources": [s.model_dump() for s in trace.sources]}
+                   "intent": trace.intent, "sources": [s.model_dump() for s in trace.sources],
+                   "external_sources": trace.external_sources}
         except TimeoutError:
             rec.finish("timeout", error=f"Agent run exceeded {self.timeout:.0f}s")
             yield {"type": "error", "trace_id": trace.id, "message": "The agent took too long to respond."}
@@ -230,6 +232,12 @@ class AgentRunner:
                 for r in output.get("results", []):
                     if not any(s.source == r["source"] and s.section == r["section"] for s in rec.trace.sources):
                         rec.trace.sources.append(Source(source=r["source"], section=r["section"], score=r["score"]))
+            # External data (Version 5.4): the app labels the source itself – the evaluation showed the model
+            # ignores "simulated" notes and even calls a simulated rate "the current exchange rate".
+            if name in EXTERNAL_TOOLS and isinstance(output, dict) and "source" in output:
+                item = {"tool": name, "source": str(output["source"]), "simulated": bool(output.get("simulated"))}
+                if item not in rec.trace.external_sources:
+                    rec.trace.external_sources.append(item)
             return [{"type": "tool_end", "step_id": run_id, "name": name, "output": output,
                      "status": "error" if failed else "ok"}]
 

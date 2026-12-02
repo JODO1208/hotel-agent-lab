@@ -32,10 +32,10 @@ SPECIALISTS: dict[str, Specialist] = {
         name="front_desk", title_de="Rezeption", title_en="Front desk",
         role="hotel facts and rules (check-in/out times, Wi-Fi, parking, pets, spa, breakfast hours), the guest's "
              "own booking, late check-out, early check-in, extending the stay, room availability, remembering or "
-             "forgetting guest preferences",
+             "forgetting guest preferences, converting a hotel price into another currency",
         tools=("search_hotel_knowledge", "get_hotel_information", "get_my_booking", "check_late_checkout",
                "book_late_checkout", "extend_stay", "check_room_availability", "remember_preference",
-               "list_my_preferences", "forget_preference"),
+               "list_my_preferences", "forget_preference", "convert_currency"),
         guide=" ".join([INTENT_GUIDES["hotel_info"], INTENT_GUIDES["my_stay"], INTENT_GUIDES["preferences"]]),
     ),
     "dining": Specialist(
@@ -43,7 +43,7 @@ SPECIALISTS: dict[str, Specialist] = {
         role="restaurant, tonight's special, menu, dishes, allergens, and ALL food or drinks ordered to the "
              "room (room service)",
         tools=("get_restaurant_specials", "search_menu", "order_room_service", "remember_preference",
-               "search_hotel_knowledge"),
+               "search_hotel_knowledge", "convert_currency"),
         guide=INTENT_GUIDES["dining"],
     ),
     "service": Specialist(
@@ -57,8 +57,9 @@ SPECIALISTS: dict[str, Specialist] = {
     ),
     "concierge": Specialist(
         name="concierge", title_de="Concierge", title_en="Concierge",
-        role="restaurants and sights nearby, taxi, airport transfer, tours, activities, day planning",
-        tools=("recommend_local_places", "list_concierge_offers", "search_hotel_knowledge", "create_service_request"),
+        role="restaurants and sights nearby, taxi, airport transfer, tours, activities, day planning, weather forecast",
+        tools=("recommend_local_places", "list_concierge_offers", "search_hotel_knowledge", "create_service_request",
+               "get_weather_forecast"),
         guide=INTENT_GUIDES["concierge"],
     ),
     "guest_relations": Specialist(

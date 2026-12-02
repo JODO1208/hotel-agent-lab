@@ -151,6 +151,7 @@ export interface Trace {
   plan: { agent: string; request: string }[] | null
   channel: 'text' | 'voice'
   voice: VoiceMeta | null
+  external_sources: ExternalSource[]
 }
 
 /** Speech-to-text facts sent along with a spoken message (Version 5.2). */
@@ -161,6 +162,27 @@ export interface VoiceMeta {
   audio_seconds: number
   transcribe_ms: number
   edited: boolean
+}
+
+/** External service status (Version 5.4) */
+/** Where external data in an answer came from (Version 5.4) – labelled by the app, not by the model */
+export interface ExternalSource {
+  tool: string
+  source: string
+  simulated: boolean
+}
+
+export interface IntegrationStatus {
+  name: string
+  mode: 'simulated' | 'live'
+  live_provider: string
+  host: string
+  calls: number
+  cache_hits: number
+  errors: number
+  last_error: string | null
+  avg_latency_ms: number | null
+  last_latency_ms: number | null
 }
 
 export interface VoiceStatus {
@@ -246,6 +268,7 @@ export type AgentEvent =
       tokens: TokenUsage
       intent: string | null
       sources: Source[]
+      external_sources?: ExternalSource[]
     }
   | { type: 'error'; trace_id?: string; message: string }
 
@@ -433,6 +456,16 @@ export const api = {
     })
     if (!res.ok) throw new ApiError(res.status, res.statusText)
     return (await res.json()) as { mode: AgentMode }
+  },
+  integrations: () => getJson<IntegrationStatus[]>('/integrations'),
+  setIntegrationMode: async (name: string, mode: 'simulated' | 'live') => {
+    const res = await fetch(`/api/integrations/${encodeURIComponent(name)}/mode`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ mode }),
+    })
+    if (!res.ok) throw new ApiError(res.status, res.statusText)
+    return (await res.json()) as IntegrationStatus[]
   },
   voiceStatus: () => getJson<VoiceStatus>('/voice/status'),
   /** Upload a recording; the server transcribes it locally and returns text only (audio is not stored). */

@@ -77,6 +77,7 @@ def _context(request: Request, settings: Settings, room_number: str | None, chan
         db_path=str(settings.database_path), today=hotel_today(settings), room_number=room_number,
         knowledge=request.app.state.knowledge if settings.rag_enabled else None,
         rag_top_k=settings.rag_top_k, rag_min_score=settings.rag_min_score, channel=channel,
+        integrations=request.app.state.integrations,
     )
 
 

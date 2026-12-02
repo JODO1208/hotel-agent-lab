@@ -47,6 +47,7 @@ from app.evals.models import (
 )
 from app.hotel import repository as repo
 from app.llm.providers import get_chat_model
+from app.integrations.services import build_integrations
 from app.rag.knowledge_base import KnowledgeBase
 
 log = logging.getLogger("hotel_agent_lab.evals")
@@ -121,6 +122,9 @@ async def run_agent_eval(
             "special_en": re.escape(specials[0].name_en) if specials else "-",
         }
 
+        # Evaluations always use the simulated services: live weather would make results irreproducible.
+        integrations = build_integrations(settings.model_copy(update={"weather_mode": "simulated",
+                                                                       "currency_mode": "simulated"}))
         for case in cases:
             case = _fill_placeholders(case, placeholders)
             db = tmp / f"{case.id}.db"
@@ -129,6 +133,7 @@ async def run_agent_eval(
                 db_path=str(db), today=ref, room_number=case.room,
                 knowledge=knowledge if variant.rag_enabled else None,
                 rag_top_k=variant.rag_top_k, rag_min_score=variant.rag_min_score,
+                integrations=integrations,
             )
             run.results.append(await _run_case(runner, traces, case, context, db, base_ticket_id, run.id,
                                                 variant.agent_mode))

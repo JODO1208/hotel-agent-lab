@@ -97,11 +97,11 @@ hotel-agent-lab/
   - [x] Variants: model, LangGraph workflow vs. simple loop, prompt A/B, RAG on/off
   - [x] Retrieval benchmark (23 queries, no LLM): hit@1/3, MRR, off-topic rejection across chunk sizes and query instruction
   - [x] Evaluation dashboard in the AI Lab: start runs, metrics, side-by-side comparison case by case; CLI `python -m app.evals.cli`
-- [ ] **Version 5**
+- [x] **Version 5**
   - [x] 5.1 Multi-agent system: supervisor splits a message into 1–3 tasks, five specialists (front desk, dining, housekeeping & maintenance, concierge, guest relations) work sequentially with their own prompts and tools, answers are combined; switchable at runtime in the AI Lab (`AGENT_MODE=multi`)
   - [x] 5.2 Voice receptionist: push-to-talk in the guest chat, local Whisper speech-to-text (audio never stored), uncertain transcripts go to the input field for review instead of being sent, voice-specific answer style, answers read aloud with local browser voices; STT benchmark with word error rate (`python -m app.voice.bench`)
   - [x] 5.3 More languages: German, English, French, Spanish, Italian – rule-based language detection, emergency rules and fixed safety texts in all five languages, cross-lingual retrieval on the German knowledge base (measured per language), guest UI and confirmation dialogs translated
-  - [ ] 5.4 Optional external APIs (simulated by default)
+  - [x] 5.4 Optional external APIs: weather (Open-Meteo) and exchange rates (Frankfurter/ECB) behind a provider interface – simulated by default, live switchable in the AI Lab; strict HTTP client (host allow-list, HTTPS only, timeouts, size limit, strict schemas, cache), honest errors instead of fake fallbacks, data source labelled by the app
 
 ## Principles
 

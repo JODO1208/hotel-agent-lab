@@ -29,13 +29,14 @@ class IntentResult(BaseModel):
 
 
 INTENT_DESCRIPTIONS: dict[str, str] = {
-    "hotel_info": "questions about hotel rules, services, times, fees, facilities, Wi-Fi, parking, pets, spa, breakfast",
+    "hotel_info": "questions about hotel rules, services, times, fees, facilities, Wi-Fi, parking, pets, spa, breakfast, "
+                  "converting a price into another currency",
     "my_stay": "the guest's own booking: check-out date, late check-out (asking or booking it), early check-in, extending the stay",
     "availability": "free rooms or prices for new dates (a new or additional booking)",
     "dining": "restaurant, tonight's dinner, menu, dishes, allergens, ordering room service food or drinks",
     "housekeeping": "towels, pillows, blankets, cleaning, baby cot, amenities brought to the room",
     "maintenance": "something in the room is broken: air conditioning, heating, light, TV, Wi-Fi, water, toilet",
-    "concierge": "restaurants or sights nearby, taxi, airport transfer, tours, activities, day planning",
+    "concierge": "restaurants or sights nearby, taxi, airport transfer, tours, activities, day planning, the weather",
     "complaint": "dissatisfaction: dirty room, noise, long wait, bad service, wrong order",
     "preferences": "the guest states a lasting preference to remember (diet, allergy, language, room wish), "
                    "asks what you remember about them, or asks you to forget it",
@@ -44,15 +45,16 @@ INTENT_DESCRIPTIONS: dict[str, str] = {
 }
 
 TOOLSETS: dict[str, list[str]] = {
-    "hotel_info": ["search_hotel_knowledge", "get_hotel_information"],
+    "hotel_info": ["search_hotel_knowledge", "get_hotel_information", "convert_currency", "get_weather_forecast"],
     "my_stay": ["get_my_booking", "check_late_checkout", "book_late_checkout", "extend_stay",
-                "check_room_availability", "search_hotel_knowledge"],
+                "check_room_availability", "search_hotel_knowledge", "convert_currency"],
     "availability": ["check_room_availability", "search_hotel_knowledge"],
     "dining": ["get_restaurant_specials", "search_menu", "order_room_service", "remember_preference",
-               "search_hotel_knowledge"],
+               "search_hotel_knowledge", "convert_currency"],
     "housekeeping": ["create_service_request", "get_my_service_requests", "search_hotel_knowledge"],
     "maintenance": ["create_service_request", "get_my_service_requests", "search_hotel_knowledge"],
-    "concierge": ["recommend_local_places", "list_concierge_offers", "search_hotel_knowledge", "create_service_request"],
+    "concierge": ["recommend_local_places", "list_concierge_offers", "search_hotel_knowledge", "create_service_request",
+                  "get_weather_forecast"],
     "complaint": ["create_service_request", "get_my_booking", "get_my_service_requests", "search_hotel_knowledge"],
     "preferences": ["remember_preference", "list_my_preferences", "forget_preference"],
     "emergency": [],
@@ -63,7 +65,8 @@ TOOLSETS: dict[str, list[str]] = {
 GROUNDED_INTENTS = {k for k, v in TOOLSETS.items() if v} - {"preferences"}
 
 INTENT_GUIDES: dict[str, str] = {
-    "hotel_info": "Search the knowledge base first. Answer only from the passages and name the source document.",
+    "hotel_info": ("Search the knowledge base first and answer only from the passages. For prices in another currency "
+                   "use convert_currency with the EUR price from a tool; for the weather use get_weather_forecast."),
     "my_stay": (
         "Look up the guest's booking first. For a late check-out, pick the option in late_checkout_options whose "
         "requested_time matches the wish (e.g. 'one hour later' than 11:00 = 12:00) and quote exactly its fee. "
@@ -90,7 +93,8 @@ INTENT_GUIDES: dict[str, str] = {
     ),
     "concierge": (
         "Recommend places or offers from the tools. For a taxi or transfer, ask for the pickup time if missing, "
-        "then create a front_desk request with time and destination. Nothing is booked for real."
+        "then create a front_desk request with time and destination. Nothing is booked for real. "
+        "For the weather use get_weather_forecast with the exact date; if it is simulated, say it is an estimate."
     ),
     "complaint": (
         "Respond with empathy and apologise. Only if you cannot tell WHAT the problem is, ask one short question. "
@@ -147,7 +151,7 @@ _KEYWORDS: list[tuple[str, str]] = [
     ("dining", r"petit[- ]d[ée]jeuner|plat|repas|desayuno|comida|plato|cena|colazione|piatto|pranzo|essen|restaurant|speise|men[uü]|gericht|frühstück|allerg|dinner|food|dish|breakfast|room service"),
     ("my_stay", r"d[ée]part tardif|prolonger|salida tard|prolongar|check-?out posticipato|prolungare|auscheck|check-?out|einchecken|check-?in|verlänger|meine buchung|my booking|extend"),
     ("availability", r"disponib|verfügbar|frei.*zimmer|available|availability|zimmer buchen|book a room"),
-    ("concierge", r"a[ée]roport|recommand|aeropuerto|recomienda|aeroporto|consigli|taxi|flughafen|airport|sehensw|ausflug|empfehl|recommend|tour|transfer"),
+    ("concierge", r"wetter|regen|weather|rain|météo|pluie|tiempo|lluvia|meteo|pioggia|a[ée]roport|recommand|aeropuerto|recomienda|aeroporto|consigli|taxi|flughafen|airport|sehensw|ausflug|empfehl|recommend|tour|transfer"),
 ]
 
 

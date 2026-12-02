@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from datetime import date
 from typing import Literal
 
+from app.integrations.services import Integrations
 from app.rag.knowledge_base import KnowledgeBase
 
 
@@ -23,3 +24,5 @@ class GuestContext:
     rag_min_score: float = 0.45
     # Version 5.2: how the guest talks to us. "voice" = spoken input, answer is read aloud.
     channel: Literal["text", "voice"] = "text"
+    # Version 5.4: external services (weather, exchange rates) – simulated or live
+    integrations: Integrations | None = None

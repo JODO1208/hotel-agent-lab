@@ -5,6 +5,7 @@ import {
   ChevronRight,
   Hourglass,
   Loader2,
+  Globe,
   Mic,
   ShieldAlert,
   Volume2,
@@ -169,6 +170,20 @@ export function MessageBubble({ message, lang, busy, learning, onOpenTrace, onDe
           </div>
         )}
 
+        {message.externalSources && message.externalSources.length > 0 && (
+          <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs text-muted">
+            <Globe className="size-3.5 text-river" aria-hidden />
+            {message.externalSources.map((x) => (
+              <span
+                key={`${x.tool}-${x.source}`}
+                className={`rounded-md px-2 py-0.5 ${x.simulated ? 'bg-brass-soft text-brass' : 'bg-river-soft text-river'}`}
+              >
+                {x.tool === 'get_weather_forecast' ? s.extWeather : s.extCurrency} ·{' '}
+                {x.simulated ? s.simulatedData : x.source}
+              </span>
+            ))}
+          </div>
+        )}
         {message.status === 'done' && message.text && ttsSupported() && (
           <button
             type="button"

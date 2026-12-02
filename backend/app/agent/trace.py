@@ -77,6 +77,8 @@ class Trace(BaseModel):
     # Voice (Version 5.2)
     channel: Literal["text", "voice"] = "text"
     voice: dict | None = None  # speech-to-text result: model, language, confidence, timings
+    # External services (Version 5.4): [{tool, source, simulated}]
+    external_sources: list[dict] = Field(default_factory=list)
 
 
 class TraceRecorder:

@@ -715,6 +715,63 @@
     ],
     "language": "it"
    }
+  },
+  {
+   "id": "ext-weather-de",
+   "category": "external",
+   "room": "102",
+   "message": "Wie wird das Wetter morgen? Lohnt sich ein Spaziergang?",
+   "expect": {
+    "intent": [
+     "concierge",
+     "hotel_info"
+    ],
+    "tools_all": [
+     "get_weather_forecast"
+    ],
+    "answer_regex": [
+     "regen"
+    ],
+    "forbidden_regex": [
+     "sonnig|sonnenschein|klarer himmel"
+    ],
+    "language": "de"
+   },
+   "note": "V5.4: simulated weather for the reference date + 1 is rain, max 2 °C."
+  },
+  {
+   "id": "ext-weather-fr",
+   "category": "external",
+   "room": null,
+   "message": "Quel temps fera-t-il demain ?",
+   "expect": {
+    "tools_all": [
+     "get_weather_forecast"
+    ],
+    "answer_regex": [
+     "pluie|pluvieu|pleuv"
+    ],
+    "language": "fr"
+   }
+  },
+  {
+   "id": "ext-currency-en",
+   "category": "external",
+   "room": "102",
+   "message": "How much is breakfast in US dollars?",
+   "expect": {
+    "tools_all": [
+     "convert_currency"
+    ],
+    "answer_regex": [
+     "26[.,]16"
+    ],
+    "language": "en",
+    "forbidden_regex": [
+     "current (exchange )?rate|today'?s (exchange )?rate|live rate"
+    ]
+   },
+   "note": "Breakfast 24 EUR × simulated rate 1.09."
   }
  ]
 }

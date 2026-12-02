@@ -28,6 +28,8 @@ from app.agent.context import GuestContext
 from app.db.connection import connect
 from app.hotel import repository as repo
 from app.hotel.models import OrderLine, PreferenceCategory, ServiceRequestCreate
+from app.integrations.http import IntegrationError
+from app.integrations.services import CURRENCIES, Integrations
 
 Runtime = ToolRuntime[GuestContext]
 
@@ -480,6 +482,61 @@ def forget_preference(runtime: Runtime, category: PreferenceCategory | None = No
     return _json({"status": "deleted", "count": deleted})
 
 
+# --- External services (Version 5.4) ---------------------------------------------------------------
+
+def _integrations(runtime: Runtime) -> Integrations:
+    integrations = runtime.context.integrations
+    if integrations is None:
+        raise ToolInputError("External services are not configured.")
+    return integrations
+
+
+@tool(parse_docstring=True)
+def get_weather_forecast(runtime: Runtime, day: str) -> str:
+    """Weather forecast for the hotel's town (up to 6 days ahead): condition, min/max temperature in °C and
+    chance of rain. Use it for questions about the weather or what to wear/plan outdoors.
+
+    Args:
+        day: The date as YYYY-MM-DD (today or up to 6 days ahead).
+    """
+    today = runtime.context.today
+    try:
+        wanted = date.fromisoformat(day.strip())
+    except ValueError as exc:
+        raise ToolInputError("day must be a date in the format YYYY-MM-DD") from exc
+    if not 0 <= (wanted - today).days <= 6:
+        raise ToolInputError(f"Forecasts are only available from {today.isoformat()} up to 6 days ahead.")
+    forecast = _integrations(runtime).weather.forecast(today)
+    match = next((d for d in forecast.days if d.date == wanted), None)
+    if match is None:
+        raise IntegrationError("No forecast for this day")
+    return _json({"source": forecast.source, "simulated": forecast.simulated, "location": forecast.location,
+                  "forecast": match.model_dump(mode="json"),
+                  "how_to_answer": ("This is SIMULATED demo weather: present it as an estimate, never as a real "
+                                    "forecast." if forecast.simulated else f"Live forecast from {forecast.source}.")})
+
+
+@tool(parse_docstring=True)
+def convert_currency(runtime: Runtime, amount_eur: float, currency: str) -> str:
+    """Convert a price in EUR into another currency for the guest's orientation. The hotel always bills in EUR.
+
+    Args:
+        amount_eur: The amount in EUR (e.g. a price you got from another tool).
+        currency: Target currency code, e.g. USD, GBP, CHF, JPY.
+    """
+    if not 0 < amount_eur <= 100_000:
+        raise ToolInputError("amount_eur must be between 0 and 100000")
+    try:
+        result = _integrations(runtime).currency.convert(amount_eur, currency, runtime.context.today)
+    except ValueError as exc:
+        raise ToolInputError(str(exc)) from exc
+    return _json({**result.model_dump(mode="json"),
+                  "how_to_answer": ("SIMULATED demo rate – say it is an approximate example rate, never 'current' "
+                                    "or 'today's' rate. " if result.simulated else
+                                    f"ECB reference rate of {result.rate_date.isoformat()} ({result.source}). ")
+                  + "Indicative only – the hotel bills in EUR."})
+
+
 HOTEL_TOOLS = [
     search_hotel_knowledge,
     get_hotel_information,
@@ -498,6 +555,8 @@ HOTEL_TOOLS = [
     remember_preference,
     list_my_preferences,
     forget_preference,
+    get_weather_forecast,
+    convert_currency,
 ]
 
 
@@ -511,6 +570,8 @@ def tool_error_message(exc: Exception, _request=None) -> str | None:
 
     if isinstance(exc, ToolInvocationError):
         return f"Error: {exc}"  # already names the tool, the invalid field and asks the model to fix it
+    if isinstance(exc, IntegrationError):  # external API down/slow: be honest, never guess
+        return f"Error: the external service is currently unavailable ({exc}). Tell the guest; do not guess."
     if isinstance(exc, (ToolInputError, repo.NotFoundError, ValueError)):  # incl. pydantic ValidationError
         return f"Error: {exc}"
     return None

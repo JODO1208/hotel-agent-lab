@@ -22,7 +22,9 @@ Learning note – LangGraph concepts used here
 - **Checkpointer**: saves the state per `thread_id` → conversation memory.
 """
 
+import json
 import logging
+import re
 from datetime import datetime
 from typing import Any
 
@@ -78,6 +80,28 @@ def is_clarifying_question(answer: str) -> bool:
     """
     text = answer.strip()
     return text.endswith("?") and len(text) <= 220
+
+
+# Version 5.4: words that present data as real-time. Used only when a tool returned SIMULATED data.
+_REALTIME_CLAIM = re.compile(
+    r"\b(current|today'?s|live|real[- ]time|up[- ]to[- ]date|aktuell\w*|heutig\w*|tagesaktuell\w*|actuel\w*|"
+    r"en temps réel|actual(es)?|en tiempo real|attual[ei]|in tempo reale)\b", re.IGNORECASE)
+
+
+def simulated_claim_problem(tool_msgs, answer: str) -> str | None:
+    """The evaluation showed: even with an explicit instruction, the model calls a simulated exchange rate
+    "the current exchange rate". A prompt is a request, this check is a rule."""
+    simulated = False
+    for m in tool_msgs:
+        if m.name in ("convert_currency", "get_weather_forecast") and m.status != "error":
+            try:
+                simulated = simulated or bool(json.loads(str(m.content)).get("simulated"))
+            except (ValueError, AttributeError):
+                pass
+    if simulated and _REALTIME_CLAIM.search(answer):
+        return ("The exchange rate / weather you used is SIMULATED demo data. Do not call it current, today's, "
+                "live or real-time. Say it is an approximate example value, then answer again.")
+    return None
 
 
 def _last_human_index(messages) -> int:
@@ -231,6 +255,8 @@ def build_workflow(
         elif intent in GROUNDED_INTENTS and not tool_msgs and not is_question:
             problem = ("You answered without using a tool. Hotel facts must come from tools – "
                        "call the matching tool first, or ask the guest a clarifying question.")
+        else:
+            problem = simulated_claim_problem(tool_msgs, answer)
 
         if problem and not state.get("retried"):
             return {"messages": [RemoveMessage(id=last.id)], "retried": True,
