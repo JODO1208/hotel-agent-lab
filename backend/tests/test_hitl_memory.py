@@ -58,7 +58,7 @@ def test_cancelled_order_changes_nothing(make_client):
         answer("Kein Problem, ich habe nichts bestellt."),
         intent="dining",
     ))
-    _chat(client, "Ein Club Sandwich", "rs2")
+    _chat(client, "Ein Club Sandwich aufs Zimmer", "rs2")
     resumed = _confirm(client, "rs2", False)
     tool_end = next(e for e in resumed if e["type"] == "tool_end")
     assert tool_end["output"]["status"] == "cancelled_by_guest"

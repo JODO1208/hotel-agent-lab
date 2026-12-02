@@ -772,6 +772,36 @@
     ]
    },
    "note": "Breakfast 24 EUR × simulated rate 1.09."
+  },
+  {
+   "id": "dining-dinner-until",
+   "category": "dining",
+   "room": "102",
+   "message": "Bis wann kann ich heute zu Abend essen?",
+   "expect": {
+    "answer_regex": [
+     "22[:.]30"
+    ],
+    "forbidden_regex": [
+     "21[:.]30"
+    ],
+    "language": "de"
+   },
+   "note": "V5.5 live test: the model claimed 'until 21:30' (no tool returned that)."
+  },
+  {
+   "id": "dining-eat-in-restaurant",
+   "category": "dining",
+   "room": "102",
+   "message": "Wir würden heute um 18 Uhr direkt im Restaurant essen gehen.",
+   "expect": {
+    "no_confirmation": true,
+    "forbidden_regex": [
+     "club sandwich|aufs zimmer|room[- ]service-bestellung"
+    ],
+    "language": "de"
+   },
+   "note": "V5.5 live test: the model prepared an unrequested room-service order."
   }
  ]
 }

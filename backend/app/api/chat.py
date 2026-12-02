@@ -45,6 +45,9 @@ class ChatRequest(BaseModel):
     room_number: str | None = Field(default=None, pattern=r"^[0-9]{3}$", description="Simulated logged-in guest room")
     channel: Literal["text", "voice"] = "text"
     voice: VoiceMeta | None = None
+    # The client shows earlier messages of this session. If the server no longer has them (restart,
+    # architecture switch), the stream starts with a `context_lost` event instead of silently pretending.
+    continues: bool = False
 
 
 def get_runner(request: Request) -> AgentRunner:
@@ -107,7 +110,16 @@ async def chat(
         raise HTTPException(status_code=409, detail="Please confirm or cancel the pending action first.")
     context = _context(request, settings, body.room_number, body.channel)
     voice = body.voice.model_dump() if body.channel == "voice" and body.voice else None
-    return _sse(runner.stream(body.message, session_id, context, voice=voice))
+    stream = runner.stream(body.message, session_id, context, voice=voice)
+    if body.continues and not await runner.has_history(session_id):
+        stream = _prepend({"type": "context_lost", "session_id": session_id}, stream)
+    return _sse(stream)
+
+
+async def _prepend(event: dict, stream):
+    yield event
+    async for item in stream:
+        yield item
 
 
 @router.post("/chat/confirm")

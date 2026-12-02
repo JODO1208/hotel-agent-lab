@@ -33,7 +33,7 @@ START → safety_check ──(emergency, rules)───────────
 | `classify_intent` | LLM, structured output | `IntentResult(intent, language, summary)`; falls back to keyword rules if the LLM fails |
 | `agent` | LLM + tools | System prompt + intent guide + only that intent's tools; answers in the detected language |
 | `tools` | `ToolNode` | Runs tool calls; a wrapper blocks tools outside the intent and enforces the per-run limit |
-| `validate` | deterministic | Empty answer → retry. Action intents without a created request → retry, then the workflow creates the ticket itself. Fact intents without any tool result (and not a question) → retry |
+| `validate` | deterministic | Empty answer → retry. Action intents without a created request → retry, then the workflow creates the ticket itself. Fact intents without any tool result (and not a question) → retry. Simulated external data called "current"/"live" → retry. Clock times stated as facts that appear in no tool result and nowhere in the conversation → retry (questions are exempt) |
 | `escalate` | deterministic | Urgent front-desk ticket + fixed bilingual safety message |
 
 Intents, tool sets and guides live in `app/agent/intents.py`. `AGENT_MODE=simple` switches back to the

@@ -29,7 +29,8 @@ ALL_NODE_NAMES = set(NODE_NAMES) | {"supervisor", "specialist", "specialist_tool
 log = logging.getLogger("hotel_agent_lab.agent")
 KNOWLEDGE_TOOL = "search_hotel_knowledge"
 EXTERNAL_TOOLS = {"get_weather_forecast", "convert_currency"}
-BLOCKED_PREFIXES = ("Error: tool '", "Error: tool call limit", "Error: only one action")
+BLOCKED_PREFIXES = ("Error: tool '", "Error: tool call limit", "Error: only one action",
+                    "Error: the guest did not ask")
 # Nodes whose tokens are streamed to the guest: workflow "agent", simple loop "model",
 # multi-agent "specialist" (single task) and "synthesize" (combined answer)
 ANSWER_NODES = {"agent", "model", "specialist", "synthesize"}
@@ -109,6 +110,11 @@ class AgentRunner:
         """The payload of an interrupt the session is waiting on, if any."""
         state = await self.workflow.aget_state({"configurable": {"thread_id": session_id}})
         return state.interrupts[0].value if state.interrupts else None
+
+    async def has_history(self, session_id: str) -> bool:
+        """Does the checkpointer (short-term memory) still hold messages for this session?"""
+        state = await self.workflow.aget_state({"configurable": {"thread_id": session_id}})
+        return bool((state.values or {}).get("messages"))
 
     async def _pending_interrupt_id(self, session_id: str) -> str | None:
         state = await self.workflow.aget_state({"configurable": {"thread_id": session_id}})

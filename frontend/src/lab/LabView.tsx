@@ -25,6 +25,7 @@ interface Props {
   room: string | null
   learning: boolean
   onExplain: (topic: ExplainTopic) => void
+  onArchitectureChange?: () => void
 }
 
 const MODES: { id: AgentMode; label: string }[] = [
@@ -35,7 +36,7 @@ const MODES: { id: AgentMode; label: string }[] = [
 ]
 
 /** Switch the agent architecture of the running app (lab only). Conversations start fresh afterwards. */
-function ArchitectureSwitch() {
+function ArchitectureSwitch({ onChanged }: { onChanged?: () => void }) {
   const [mode, setMode] = useState<AgentMode | null>(null)
   const [busy, setBusy] = useState(false)
 
@@ -47,7 +48,7 @@ function ArchitectureSwitch() {
   return (
     <label
       className="ml-auto flex shrink-0 items-center gap-2 pb-2 text-xs text-muted"
-      title="Neue Gespräche nutzen danach die gewählte Architektur"
+      title="Wechseln beendet alle laufenden Gespräche – der Gast-Chat startet neu"
     >
       Architektur
       <select
@@ -56,7 +57,10 @@ function ArchitectureSwitch() {
         onChange={async (e) => {
           setBusy(true)
           const next = await api.setAgentMode(e.target.value as AgentMode).catch(() => null)
-          if (next) setMode(next.mode)
+          if (next) {
+            setMode(next.mode)
+            onChanged?.()
+          }
           setBusy(false)
         }}
         className="rounded-lg border border-line bg-card px-2 py-1 text-xs text-ink"
@@ -71,7 +75,7 @@ function ArchitectureSwitch() {
   )
 }
 
-export function LabView({ selectedId, onSelect, sessionId, room, learning, onExplain }: Props) {
+export function LabView({ selectedId, onSelect, sessionId, room, learning, onExplain, onArchitectureChange }: Props) {
   const [tab, setTab] = useState<LabTab>('runs')
   const tabButton = (id: LabTab, label: string, Icon: typeof Activity) => (
     <button
@@ -95,7 +99,7 @@ export function LabView({ selectedId, onSelect, sessionId, room, learning, onExp
         {tabButton('rag', 'Wissen (RAG)', BookOpen)}
         {tabButton('evals', 'Evaluation', Gauge)}
         {tabButton('integrations', 'Integrationen', Plug)}
-        <ArchitectureSwitch />
+        <ArchitectureSwitch onChanged={onArchitectureChange} />
       </nav>
       <div className="min-h-0 flex-1 overflow-y-auto">
         {tab === 'runs' ? (

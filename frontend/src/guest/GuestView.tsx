@@ -19,6 +19,8 @@ interface Props {
   learning: boolean
   onExplain: (topic: ExplainTopic) => void
   onSession: (sessionId: string) => void
+  /** changes when the agent architecture was switched in the AI Lab */
+  resetSignal?: number
 }
 
 export function GuestView({
@@ -31,9 +33,15 @@ export function GuestView({
   learning,
   onExplain,
   onSession,
+  resetSignal = 0,
 }: Props) {
   const s = t(lang)
-  const { messages, busy, pending, send, decide, stop, reset, sessionId } = useChat(room, refreshStay)
+  // Short hints above the input (voice review, architecture switch, lost history)
+  const [notice, setNotice] = useState<string | null>(null)
+  // The server no longer knows the earlier messages (e.g. after a restart): say so instead of pretending.
+  const { messages, busy, pending, send, decide, stop, reset, sessionId } = useChat(room, refreshStay, () =>
+    setNotice(s.contextLost),
+  )
 
   // Let the app know the session id (the AI Lab shows its state)
   useEffect(() => onSession(sessionId), [sessionId, onSession])
@@ -43,7 +51,6 @@ export function GuestView({
 
   // --- Voice (Version 5.2) -------------------------------------------------------------------
   const [readAloud, setReadAloud] = useState(true)
-  const [notice, setNotice] = useState<string | null>(null)
   // A transcript the guest is checking in the input field (low confidence): sent as voice on submit.
   const voiceDraft = useRef<{ meta: VoiceMeta; original: string } | null>(null)
   const spokenIds = useRef(new Set<string>())
@@ -97,6 +104,17 @@ export function GuestView({
   useEffect(() => {
     onRoomChange()
   }, [room])
+
+  // Switching the architecture in the AI Lab ends all conversations on the server – show that honestly.
+  const [seenReset, setSeenReset] = useState(resetSignal)
+  if (resetSignal !== seenReset) {
+    setSeenReset(resetSignal)
+    setNotice(s.architectureChanged)
+  }
+  const onArchitectureChange = useEffectEvent(() => void reset())
+  useEffect(() => {
+    if (resetSignal > 0) onArchitectureChange()
+  }, [resetSignal])
 
   useEffect(() => {
     listRef.current?.scrollTo({

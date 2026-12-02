@@ -107,7 +107,7 @@ def test_placeholder_special_request_is_dropped(make_client, placeholder):
         tool_call("order_room_service", {"items": [{"menu_item_id": CLUB_SANDWICH, "quantity": 1}],
                                          "special_requests": placeholder}),
         answer("ok"), intent="dining"))
-    events = sse_events(client.post("/api/chat", json={"message": "Un club sandwich", "session_id": "p",
+    events = sse_events(client.post("/api/chat", json={"message": "Je voudrais commander un club sandwich", "session_id": "p",
                                                        "room_number": "102"}))
     labels = [d["label_en"] for d in events[-1]["confirmation"]["details"]]
     assert "Special request" not in labels

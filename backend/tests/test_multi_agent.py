@@ -154,7 +154,7 @@ def test_ungrounded_specialist_answer_is_not_passed_on(make_multi_client):
 def test_tasks_of_the_same_specialist_are_merged(make_multi_client):
     client = make_multi_client(planned(
         tool_call("search_hotel_knowledge", {"query": "WLAN Frühstück"}),
-        answer("Das WLAN heißt Lumen-Guest, Frühstück am Wochenende 07:00–11:00 Uhr."),
+        answer("Das WLAN heißt Lumen-Guest, am Wochenende gibt es länger Frühstück."),
         tasks=[("front_desk", "Wie heißt das WLAN?"), ("front_desk", "Wann gibt es am Wochenende Frühstück?")],
     ))
     events = _chat(client, "Wie heißt das WLAN, und wann gibt es Frühstück?")

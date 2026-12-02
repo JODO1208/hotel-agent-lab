@@ -105,6 +105,77 @@ def simulated_claim_problem(tool_msgs, answer: str) -> str | None:
     return None
 
 
+# Room service only when the guest asks for it. Live test: "we'd go eating at 18:00" (in the restaurant,
+# after asking about a taxi) made the model prepare a room-service order with "taxi at 18:00" as special
+# request. The confirmation dialog caught it – this guard stops it one step earlier.
+_ORDER_RE = re.compile(
+    r"room ?service|zimmerservice|aufs? (mein |das )?zimmer|ins zimmer|auf (mein|das) zimmer|bestell|liefer|"
+    r"to (my|the|our) room|deliver|\border\b|bring (me|us)|dans (ma|la|notre) chambre|command|livr|"
+    r"(a|en) (mi|la|nuestra) habitaci[oó]n|pedir|pedido|tra(e|i)ga|in camera|ordin|portar",
+    re.IGNORECASE)
+_OFFER_RE = re.compile(r"bestell|order|command|ped(ir|ido)|ordin", re.IGNORECASE)
+_YES_RE = re.compile(r"^\W*(ja|yes|oui|s[ií]|gerne?|bitte|ok(ay)?|klar|genau|d'accord|vale|certo|perfetto)\b",
+                     re.IGNORECASE)
+
+
+# Times in an answer must come from somewhere. Live test: "Dinner is possible until 21:30" – no tool had
+# returned that (the restaurant closes at 22:30); the old check passed because *a* tool had been used.
+_TIME_PATTERNS = [
+    re.compile(r"\b([01]?\d|2[0-3]):([0-5]\d)\b"),                                   # 22:30
+    re.compile(r"(?<![\d:.])([01]?\d|2[0-3])(?:\.([0-5]\d))?\s?(?:uhr|heures?)\b", re.I),     # 18 Uhr, 18.30 Uhr
+    re.compile(r"(?<![\d:.])([01]?\d|2[0-3])\s?h\s?([0-5]\d)?\b", re.I),                       # 18h, 18 h 30
+    re.compile(r"(?<![\d:.])(1[0-2]|0?[1-9])(?::([0-5]\d))?\s?(am|pm)\b", re.I),               # 7 pm, 6:30 am
+]
+
+
+def extract_times(text: str) -> set[str]:
+    """All clock times in a text, normalised to H:MM (e.g. "18 Uhr" -> "18:00", "7 pm" -> "19:00")."""
+    found = set()
+    for i, pattern in enumerate(_TIME_PATTERNS):
+        for m in pattern.finditer(text):
+            hour, minute = int(m.group(1)), int(m.group(2) or 0)
+            if i == 3:
+                ampm = m.group(3).lower()
+                hour = (hour % 12) + (12 if ampm == "pm" else 0)
+            found.add(f"{hour}:{minute:02d}")
+    return found
+
+
+def unsupported_times(answer: str, sources: list[str]) -> list[str]:
+    """Times stated as facts in the answer that appear in no tool result and nowhere in the conversation.
+    Times inside a question ("Shall I book the taxi for 20:00?") are suggestions, not facts – ignored."""
+    statements = " ".join(s for s in re.split(r"(?<=[.!?])\s+", answer) if not s.rstrip().endswith("?"))
+    known = set().union(*(extract_times(s) for s in sources)) if sources else set()
+    return sorted(extract_times(statements) - known)
+
+
+def unsupported_time_problem(answer: str, tool_msgs, conversation) -> str | None:
+    sources = [str(m.content) for m in tool_msgs if m.status != "error"]
+    sources += [str(m.content) for m in conversation if isinstance(m, (HumanMessage, AIMessage))]
+    missing = unsupported_times(answer, sources)
+    if missing:
+        return (f"Your answer states times ({', '.join(missing)}) that no tool returned. Get opening hours and "
+                "times from get_hotel_information or search_hotel_knowledge, or leave the times out.")
+    return None
+
+
+def room_service_requested(messages) -> bool:
+    """Did the guest ask for room service – or say yes to an order the agent offered just before?"""
+    i = _last_human_index(messages)
+    if i < 0:
+        return False
+    text = str(messages[i].content)
+    if _ORDER_RE.search(text):
+        return True
+    offer = next((m for m in reversed(messages[:i]) if isinstance(m, AIMessage) and m.content), None)
+    return bool(offer and _OFFER_RE.search(str(offer.content)) and _YES_RE.search(text) and len(text) < 80)
+
+
+ROOM_SERVICE_BLOCKED = ("Error: the guest did not ask for room service. Do not order anything. If they want to eat "
+                        "in the restaurant, give the opening hours from a tool and offer help (e.g. a table or a "
+                        "taxi afterwards).")
+
+
 def _last_human_index(messages) -> int:
     return max((i for i, m in enumerate(messages) if isinstance(m, HumanMessage)), default=-1)
 
@@ -259,7 +330,9 @@ def build_workflow(
             problem = ("You answered without using a tool. Hotel facts must come from tools – "
                        "call the matching tool first, or ask the guest a clarifying question.")
         else:
-            problem = simulated_claim_problem(tool_msgs, answer)
+            earlier = state["messages"][:-1]  # the conversation so far (the guest may have named a time)
+            problem = (simulated_claim_problem(tool_msgs, answer)
+                       or unsupported_time_problem(answer, tool_msgs, earlier))
 
         if problem and not state.get("retried"):
             return {"messages": [RemoveMessage(id=last.id)], "retried": True,
@@ -288,6 +361,9 @@ def build_workflow(
         if name not in TOOLSETS.get(intent, []):
             return ToolMessage(content=f"Error: tool '{name}' is not available for this request.",
                                tool_call_id=request.tool_call["id"], name=name, status="error")
+        if name == "order_room_service" and not room_service_requested(messages):
+            return ToolMessage(content=ROOM_SERVICE_BLOCKED, tool_call_id=request.tool_call["id"], name=name,
+                               status="error")
         # Only ONE confirmation-gated action per step: parallel interrupts inside one node are resumed by
         # position, and threads make that order non-deterministic – a decision could hit the wrong action.
         if name in CONFIRMATION_TOOLS:

@@ -45,6 +45,20 @@ Dasselbe Feld liefert 0 % oder 100 % – je nachdem, ob es im JSON-Schema **Pfli
 - Der verbleibende Fehler (`multi-towels-dinner`): das Tagesgericht wird nicht namentlich genannt – in allen drei Architekturen.
 - **Gemeinsame Ressourcen verfälschen Messungen:** Ein lokales Modell für Eval und App zugleich führt zu Timeouts – die Evaluation hat dabei ganz nebenbei die Grenze des 120-s-Limits unter Last gezeigt.
 
+### Nachtrag: Was der Live-Test in der App gezeigt hat
+- **Scheinbar fehlender Kontext:** Nach einem Architekturwechsel im AI Lab beginnt der Server alle Gespräche neu – der Chat zeigte aber weiter den alten Verlauf. „würden um 18:00 direkt essen gehen“ kam dadurch ohne jeden Vorlauf beim Modell an (Trace: nur diese eine Nachricht im Kontext). **Fix:** Der Chat startet beim Wechsel sichtbar neu; außerdem schickt der Chat `continues: true`, und der Server antwortet mit `context_lost`, wenn er den Verlauf nicht mehr hat (z. B. nach einem Neustart). Die Oberfläche darf nie mehr Kontext vortäuschen, als das Modell hat.
+- **Unverlangter Room Service:** Mit Kontext machte das Modell aus „um 18 Uhr essen gehen“ eine Club-Sandwich-Bestellung mit „Taxi zum Bahnhof um 18:00“ als Sonderwunsch. Der Bestätigungsdialog fing es ab. **Fix:** Der Tool-Guard lässt `order_room_service` nur zu, wenn die Gast-Nachricht danach fragt („aufs Zimmer“, „bestellen“, „commander“ …) oder einem eben angebotenen Bestellvorschlag zustimmt.
+- **Erfundene Uhrzeit:** „Abendessen bis 21:30 Uhr“ – kein Tool hatte das geliefert (richtig: 22:30). Die Prüfregel ließ es durch, weil *irgendein* Tool benutzt worden war. **Fix:** Neue Prüfregel – Uhrzeiten, die als Fakt genannt werden, müssen in einem Tool-Ergebnis oder im Gespräch vorkommen; sonst ein Korrekturversuch. Fragen („Soll ich das Taxi für 20 Uhr bestellen?“) sind ausgenommen. Mein erster Zeit-Parser las aus „11:00 Uhr“ zusätzlich „00 Uhr“ – ein Unit-Test fand es sofort.
+
+| Hybrid, 50 Fälle | Ergebnis |
+|---|---|
+| Bestanden | **49/50** (neu: `dining-dinner-until` ✓, `dining-eat-in-restaurant` ✓) |
+| Halluzinationsprüfungen | 16/16 |
+| Korrekturversuche ausgelöst | 4 Fälle |
+| Fehler | `stay-late-gold` („bis 14:00 kostenlos“ statt 13:00) – die Zeit stand im Tool-Ergebnis, nur falsch zugeordnet. Die Zeitregel prüft Herkunft, nicht Bedeutung. |
+
+Grenzen, die bleiben: „Das Restaurant ist ab 18:00 geöffnet. Möchten Sie …?“ ohne Tool-Aufruf ging durch, weil die Antwort mit einer Frage endet (Rückfrage-Ausnahme) und 18:00 vom Gast stammte. Und nach der Zeitregel wich das Modell einmal auf „das Restaurant ist bis spät geöffnet“ aus – vage statt falsch. Regeln verschieben Fehler; sie messen zu können ist der eigentliche Gewinn. Der Median der Antwortzeit stieg auf 12,9 s (vorher 8,9 s). Vier Korrekturversuche erklären das allein nicht – vermutlich lief zeitweise Last parallel; das muss ein ungestörter Lauf klären.
+
 ---
 
 ## 2026-12-01 – Version 5.4: Externe APIs (optional, simuliert als Standard)
