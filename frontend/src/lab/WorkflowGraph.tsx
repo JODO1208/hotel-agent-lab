@@ -62,6 +62,45 @@ const MULTI_EDGES: [string, string][] = [
   ['escalate', '__end__'],
 ]
 
+// Layout mirrors backend/app/agent/hybrid.py: workflow path on top, multi-agent path below
+const HYBRID_LAYOUT: Layout = [
+  { id: '__start__', x: 0, y: 170 },
+  { id: 'safety_check', x: 90, y: 160 },
+  { id: 'classify_intent', x: 250, y: 160 },
+  { id: 'agent', x: 470, y: 60 },
+  { id: 'tools', x: 470, y: -50 },
+  { id: 'validate', x: 650, y: 60 },
+  { id: 'supervisor', x: 440, y: 260 },
+  { id: 'specialist', x: 600, y: 260 },
+  { id: 'specialist_tools', x: 620, y: 370 },
+  { id: 'specialist_check', x: 770, y: 260 },
+  { id: 'synthesize', x: 940, y: 260 },
+  { id: '__end__', x: 1090, y: 170 },
+  { id: 'escalate', x: 250, y: 370 },
+]
+
+const HYBRID_EDGES: [string, string][] = [
+  ['__start__', 'safety_check'],
+  ['safety_check', 'classify_intent'],
+  ['safety_check', 'escalate'],
+  ['classify_intent', 'escalate'],
+  ['classify_intent', 'agent'],
+  ['classify_intent', 'supervisor'],
+  ['agent', 'tools'],
+  ['tools', 'agent'],
+  ['agent', 'validate'],
+  ['validate', 'agent'],
+  ['validate', '__end__'],
+  ['supervisor', 'specialist'],
+  ['specialist', 'specialist_tools'],
+  ['specialist_tools', 'specialist'],
+  ['specialist', 'specialist_check'],
+  ['specialist_check', 'specialist'],
+  ['specialist_check', 'synthesize'],
+  ['synthesize', '__end__'],
+  ['escalate', '__end__'],
+]
+
 const STYLE: Record<NodeState, string> = {
   done: 'border-river bg-river-soft text-river',
   active: 'border-brass bg-brass-soft text-brass ring-4 ring-brass/20 animate-pulse',
@@ -100,9 +139,10 @@ const nodeTypes = { wf: WfNode }
  */
 export function WorkflowGraph({ trace }: { trace: Trace }) {
   const { nodes, edges } = useMemo(() => {
-    const multi = trace.route.includes('supervisor') || !!trace.plan
-    const LAYOUT = multi ? MULTI_LAYOUT : WORKFLOW_LAYOUT
-    const EDGES = multi ? MULTI_EDGES : WORKFLOW_EDGES
+    const hybrid = trace.architecture === 'hotel_hybrid'
+    const multi = !hybrid && (trace.route.includes('supervisor') || !!trace.plan)
+    const LAYOUT = hybrid ? HYBRID_LAYOUT : multi ? MULTI_LAYOUT : WORKFLOW_LAYOUT
+    const EDGES = hybrid ? HYBRID_EDGES : multi ? MULTI_EDGES : WORKFLOW_EDGES
     const route = trace.route
     const running = trace.status === 'running'
     const waiting = trace.status === 'waiting'

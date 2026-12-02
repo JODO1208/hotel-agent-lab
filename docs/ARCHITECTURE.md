@@ -69,6 +69,24 @@ order, see V3); each specialist works in its own **scratchpad**, only the combin
 memory; synthesis is skipped for single-task requests. Emergency rules, confirmations, validation rules and the
 tool guard are shared with the workflow.
 
+## Hybrid (`app/agent/hybrid.py`, `AGENT_MODE=hybrid`)
+
+```
+START → safety_check ─(emergency)─────────────────────────────▶ escalate → END
+             ▼
+       classify_intent          + multiple_requests (required field of the structured output)
+        │            │
+  one request   several different requests
+        ▼            ▼
+  agent ⇄ tools   supervisor → specialist ⇄ specialist_tools → specialist_check → … → synthesize → END
+        ▼
+     validate → END
+```
+
+Both builders expose their nodes (`parts_only=True`); the hybrid graph wires them into one `StateGraph`
+with the union of both states. Conversation history, checkpoints, confirmations (interrupts) and memory are
+shared. Single requests cost the same as in the workflow; only multi-part messages pay for the supervisor.
+
 ## Human-in-the-loop (`app/agent/confirmations.py`)
 
 ```

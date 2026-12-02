@@ -175,7 +175,7 @@ def get_trace(trace_id: str, store: TraceStore = Depends(get_trace_store)):
 
 
 class AgentMode(BaseModel):
-    mode: Literal["workflow", "multi", "simple"]
+    mode: Literal["workflow", "multi", "hybrid", "simple"]
 
 
 @lab_router.get("/agent/mode", response_model=AgentMode)

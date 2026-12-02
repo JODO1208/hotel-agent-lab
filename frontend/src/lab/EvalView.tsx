@@ -2,6 +2,7 @@ import { Check, ChevronDown, FlaskConical, Info, Loader2, Play, Trash2, X } from
 import { type FormEvent, useCallback, useEffect, useRef, useState } from 'react'
 import {
   type AgentEvalConfig,
+  type AgentMode,
   type AgentEvalRun,
   api,
   type CaseResult,
@@ -248,7 +249,7 @@ export function EvalView() {
 function AgentForm({ models, disabled, onStart }: { models: string[]; disabled: boolean; onStart: (c: Partial<AgentEvalConfig>) => void }) {
   const [label, setLabel] = useState('')
   const [model, setModel] = useState('')
-  const [mode, setMode] = useState<'workflow' | 'multi' | 'simple'>('workflow')
+  const [mode, setMode] = useState<AgentMode>('workflow')
   const [prompt, setPrompt] = useState<'default' | 'minimal'>('default')
   const [rag, setRag] = useState(true)
 
@@ -279,9 +280,10 @@ function AgentForm({ models, disabled, onStart }: { models: string[]; disabled: 
         </label>
         <label className="flex flex-col gap-1">
           <span className="text-xs text-muted">Agent</span>
-          <select value={mode} onChange={(e) => setMode(e.target.value as 'workflow' | 'multi' | 'simple')} className={inputCls}>
+          <select value={mode} onChange={(e) => setMode(e.target.value as AgentMode)} className={inputCls}>
             <option value="workflow">LangGraph-Workflow (V2/V3)</option>
             <option value="multi">Multi-Agent (V5)</option>
+            <option value="hybrid">Hybrid (Workflow + Multi)</option>
             <option value="simple">Einfache Schleife (MVP)</option>
           </select>
         </label>

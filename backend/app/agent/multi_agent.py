@@ -115,7 +115,8 @@ def _current(state) -> dict | None:
     return plan[i] if i < len(plan) else None
 
 
-def build_multi_agent(model: BaseChatModel, settings: Settings, checkpointer: BaseCheckpointSaver | None = None):
+def build_multi_agent(model: BaseChatModel, settings: Settings, checkpointer: BaseCheckpointSaver | None = None,
+                      parts_only: bool = False):
     planner = model.with_structured_output(Plan, method="json_schema") if hasattr(model, "with_structured_output") else None
 
     # --- nodes ------------------------------------------------------------------------
@@ -275,6 +276,11 @@ def build_multi_agent(model: BaseChatModel, settings: Settings, checkpointer: Ba
         if state.get("retried") or _current(state) is not None:
             return "specialist"  # retry the same task, or start the next one
         return "synthesize"
+
+    if parts_only:  # building blocks for the hybrid graph (app/agent/hybrid.py)
+        return {"safety_check": safety_check, "supervisor": supervisor, "specialist": specialist,
+                "specialist_tools": tool_node, "specialist_check": specialist_check, "synthesize": synthesize,
+                "after_specialist": after_specialist, "after_check": after_check}
 
     graph = StateGraph(MultiState, context_schema=GuestContext)
     graph.add_node("safety_check", safety_check)

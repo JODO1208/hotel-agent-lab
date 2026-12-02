@@ -63,8 +63,10 @@ def answer(text: str) -> AIMessage:
     return AIMessage(content=text, usage_metadata={"input_tokens": 150, "output_tokens": 20, "total_tokens": 170})
 
 
-def scripted(*messages: AIMessage, intent: str | None = None, language: str = "de") -> ScriptedToolModel:
-    result = IntentResult(intent=intent, language=language, summary=f"test: {intent}") if intent else None
+def scripted(*messages: AIMessage, intent: str | None = None, language: str = "de",
+             multi: bool = False) -> ScriptedToolModel:
+    result = IntentResult(intent=intent, language=language, summary=f"test: {intent}",
+                          multiple_requests=multi) if intent else None
     return ScriptedToolModel(messages=iter(messages), intent=result)
 
 
@@ -89,9 +91,13 @@ class HashingEmbeddings(Embeddings):
         return self._embed(text)
 
 
-def planned(*messages: AIMessage, tasks: list[tuple[str, str]], language: str = "de") -> ScriptedToolModel:
-    """Scripted model for the multi-agent system: the supervisor returns these (agent, request) tasks."""
+def planned(*messages: AIMessage, tasks: list[tuple[str, str]], language: str = "de",
+            intent: str | None = None, multi: bool = True) -> ScriptedToolModel:
+    """Scripted model for the multi-agent system: the supervisor returns these (agent, request) tasks.
+    With `intent`, the workflow classifier (used by hybrid mode) returns it too."""
     from app.agent.multi_agent import Plan, Task
 
     plan = Plan(language=language, tasks=[Task(agent=a, request=r) for a, r in tasks], summary="test plan")
-    return ScriptedToolModel(messages=iter(messages), plan=plan)
+    result = IntentResult(intent=intent, language=language, summary=f"test: {intent}",
+                          multiple_requests=multi) if intent else None
+    return ScriptedToolModel(messages=iter(messages), plan=plan, intent=result)

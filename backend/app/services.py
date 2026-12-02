@@ -8,6 +8,7 @@ from langchain_core.language_models import BaseChatModel
 from langgraph.checkpoint.base import BaseCheckpointSaver
 
 from app.agent.agent import build_agent
+from app.agent.hybrid import build_hybrid, hybrid_recursion_limit
 from app.agent.multi_agent import build_multi_agent, multi_recursion_limit
 from app.agent.runner import AgentRunner
 from app.agent.trace import TraceStore
@@ -63,6 +64,8 @@ def build_graph(settings: Settings, model: BaseChatModel, checkpointer: BaseChec
     """The agent architecture selected by AGENT_MODE."""
     if settings.agent_mode == "simple":
         return build_agent(model, settings, checkpointer), recursion_limit(settings)
+    if settings.agent_mode == "hybrid":
+        return build_hybrid(model, settings, checkpointer), hybrid_recursion_limit(settings)
     if settings.agent_mode == "multi":
         return build_multi_agent(model, settings, checkpointer), multi_recursion_limit(settings)
     return build_workflow(model, settings, checkpointer), recursion_limit(settings)

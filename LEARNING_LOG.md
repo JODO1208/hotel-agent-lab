@@ -5,6 +5,48 @@ Neueste Einträge oben.
 
 ---
 
+## 2026-12-02 – Version 5.5: Hybrid aus Workflow und Multi-Agent
+
+### Was gebaut wurde
+- **`AGENT_MODE=hybrid`** (`app/agent/hybrid.py`): ein Graph mit beiden Pfaden. Die Intent-Erkennung des Workflows meldet zusätzlich `multiple_requests`. Einteilige Nachrichten laufen durch den Workflow (Agent ⇄ Tools → Prüfung), nur mehrteilige durch Supervisor und Spezialisten.
+- **Bausteine statt Kopien:** `build_workflow(..., parts_only=True)` und `build_multi_agent(..., parts_only=True)` geben ihre Knoten heraus; der Hybrid verdrahtet sie in **einem** `StateGraph` mit der Vereinigung beider States. Gesprächsverlauf, Checkpoints, Bestätigungen (interrupt/resume) und Gedächtnis sind geteilt.
+- AI Lab: Architektur-Schalter und Eval-Auswahl um „Hybrid“ erweitert, eigener Graph mit zwei Zeilen (oben Workflow-Pfad, unten Multi-Agent-Pfad); der Trace kennt jetzt seine `architecture`.
+- 6 neue Tests (Routing in beide Pfade, Notfall, geteilter Verlauf, Bestätigung im Multi-Pfad mit Fortsetzung, Moduswechsel).
+
+### Messung 1: Wie zuverlässig ist das Routing-Signal? (54 Nachrichten, davon 8 mehrteilig)
+
+| Variante im Klassifikator | erkannt | Fehlalarme | übersehen |
+|---|---|---|---|
+| `multiple_requests: bool = False` (optional) | **0/8** | 0 | 8 |
+| `multiple_requests: bool` (Pflichtfeld) | **8/8** | 3 | 0 |
+| `other_intents: list[Intent]` | 5/8 | 1 | 3 |
+
+Dasselbe Feld liefert 0 % oder 100 % – je nachdem, ob es im JSON-Schema **Pflicht** ist. Optionale Felder lässt das Modell einfach weg (dann gilt der Default). Die Fehlalarme waren Doppelfragen zu einem Thema („WLAN-Name und Passwort?“) – sie kosten nur Zeit, keine Qualität.
+
+### Messung 2: Drei Architekturen, 48 Fälle, qwen3:8B
+
+| | Workflow | Multi-Agent | **Hybrid** |
+|---|---|---|---|
+| Bestanden | 45/48 | 44/48* | **47/48** |
+| Zusammengesetzte Anfragen | 3/5 | 4/5 | **4/5** |
+| Halluzinationsprüfungen | 14/14 | 13/14 | **14/14** |
+| Sprache | 30/30 | 28/30 | **30/30** |
+| Antwortzeit p50 | 11,0 s** | 19,6 s | **8,9 s** |
+| Ø Tokens | 3.002 | 4.549 | 3.531 |
+| An Supervisor geroutet | – | 48/48 | 9/48 (5 echte + 4 Fehlalarme) |
+
+\* Im ersten Lauf 41/48: drei spanische Fälle brachen nach 120 s ab, weil gleichzeitig die App benutzt wurde (eine Gast-Anfrage lief zur selben Zeit ebenfalls in den Timeout). Einzeln wiederholt: 3/3.
+\*\* Die Latenzen sind nur grob vergleichbar – alle Läufe teilen sich ein lokales Modell, und zeitweise lief parallel die App.
+
+### Erkenntnisse
+- **Der Hybrid nimmt sich von beiden das Beste:** Qualität bei Einzelanfragen wie der Workflow (keine Halluzination, alle Sprachen korrekt), zusammengesetzte Anfragen wie der Multi-Agent – bei 18 % mehr Tokens statt 52 %.
+- **Fehlalarme sind billig, Übersehen ist teuer:** Ein fälschlich an den Supervisor geschickter Einzelfall wird trotzdem richtig beantwortet (nur langsamer); eine übersehene Zweitfrage bleibt unbeantwortet. Darum ist ein Signal mit 8/8 Treffern und 3 Fehlalarmen besser als eines mit 5/8 und 1.
+- **Strukturierte Ausgabe: Pflichtfelder statt Defaults**, wenn das Modell etwas entscheiden soll.
+- Der verbleibende Fehler (`multi-towels-dinner`): das Tagesgericht wird nicht namentlich genannt – in allen drei Architekturen.
+- **Gemeinsame Ressourcen verfälschen Messungen:** Ein lokales Modell für Eval und App zugleich führt zu Timeouts – die Evaluation hat dabei ganz nebenbei die Grenze des 120-s-Limits unter Last gezeigt.
+
+---
+
 ## 2026-12-01 – Version 5.4: Externe APIs (optional, simuliert als Standard)
 
 ### Was gebaut wurde

@@ -28,7 +28,7 @@ def main() -> None:
     a = sub.add_parser("agent")
     a.add_argument("--label", default="")
     a.add_argument("--model")
-    a.add_argument("--mode", choices=["workflow", "multi", "simple"], default="workflow")
+    a.add_argument("--mode", choices=["workflow", "multi", "hybrid", "simple"], default="workflow")
     a.add_argument("--prompt", choices=["default", "minimal"], default="default")
     a.add_argument("--no-rag", action="store_true")
     a.add_argument("--cases", nargs="*")

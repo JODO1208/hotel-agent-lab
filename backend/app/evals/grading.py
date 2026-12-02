@@ -37,7 +37,10 @@ def grade(case: AgentCase, observed: dict) -> list[CheckResult]:
     checks.append(CheckResult(name="run completed", group="run", passed=ok_status,
                               detail=f"status={observed.get('status')}" + (f", {observed.get('error')}" if observed.get("error") else "")))
 
-    if e.intent is not None and observed.get("mode") == "workflow":
+    # Intent labels only exist on the workflow path (the multi-agent path reports specialists instead)
+    workflow_path = observed.get("mode") == "workflow" or (
+        observed.get("mode") == "hybrid" and "supervisor" not in observed.get("route", []))
+    if e.intent is not None and workflow_path:
         intent = observed.get("intent")
         checks.append(CheckResult(name="intent", group="intent", passed=intent in e.intent,
                                   detail=f"got {intent}, expected {' | '.join(e.intent)}"))

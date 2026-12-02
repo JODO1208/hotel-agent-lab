@@ -56,8 +56,9 @@ class Settings(BaseSettings):
     eval_dir: Path = REPO_ROOT / "data" / "runtime" / "evals"
 
     # "workflow" = LangGraph workflow with intent routing (V2); "multi" = supervisor + specialists (V5);
+    # "hybrid" = workflow, but multi-part messages go to the supervisor + specialists (V5.5);
     # "simple" = MVP create_agent loop (for comparison)
-    agent_mode: Literal["workflow", "multi", "simple"] = "workflow"
+    agent_mode: Literal["workflow", "multi", "hybrid", "simple"] = "workflow"
     # Experiments (evaluation): system prompt variant and whether the knowledge base is used at all
     prompt_variant: Literal["default", "minimal"] = "default"
     rag_enabled: bool = True

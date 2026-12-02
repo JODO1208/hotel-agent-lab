@@ -70,6 +70,7 @@ class HotelState(MessagesState):
     retried: bool
     validation_feedback: str | None
     validation: str | None
+    multi_part: bool  # classifier: the message contains several different requests (used by hybrid mode)
 
 
 def is_clarifying_question(answer: str) -> bool:
@@ -185,6 +186,7 @@ def build_workflow(
     settings: Settings,
     checkpointer: BaseCheckpointSaver | None = None,
     classifier_model: BaseChatModel | None = None,
+    parts_only: bool = False,
 ):
     classifier = (classifier_model or model).with_structured_output(IntentResult, method="json_schema") \
         if hasattr(classifier_model or model, "with_structured_output") else None
@@ -213,7 +215,8 @@ def build_workflow(
             log.warning("Intent classifier failed, using keyword rules: %s", exc)
             result, source = classify_by_rules(text), "fallback"
         return {"intent": result.intent, "language": result.language,
-                "intent_summary": result.summary, "intent_source": source}
+                "intent_summary": result.summary, "intent_source": source,
+                "multi_part": bool(getattr(result, "multiple_requests", False))}
 
     async def agent(state: HotelState, runtime: Runtime[GuestContext]) -> dict:
         ctx, intent = runtime.context, state.get("intent") or "hotel_info"
@@ -322,6 +325,11 @@ def build_workflow(
 
     def after_validate(state: HotelState) -> str:
         return "agent" if str(state.get("validation") or "").startswith("retry") else END
+
+    if parts_only:  # building blocks for the hybrid graph (app/agent/hybrid.py)
+        return {"safety_check": safety_check, "classify_intent": classify_intent, "agent": agent,
+                "tools": tool_node, "validate": validate, "escalate": escalate,
+                "after_agent": after_agent, "after_validate": after_validate}
 
     graph = StateGraph(HotelState, context_schema=GuestContext)
     graph.add_node("safety_check", safety_check)
