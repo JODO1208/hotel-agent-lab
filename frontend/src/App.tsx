@@ -38,6 +38,9 @@ export default function App() {
   const [facilities, setFacilities] = useState<Facility[]>([])
   const [traceId, setTraceId] = useState<string | null>(null)
   const [labLoaded, setLabLoaded] = useState(() => location.hash === '#lab')
+  // Incremented when the agent architecture is switched: the backend then forgets all conversations,
+  // so the guest chat must start fresh too (otherwise it shows a history the agent no longer knows).
+  const [chatEpoch, setChatEpoch] = useState(0)
   const [learning, setLearning] = useState(() => readStored('lumen.learning', ['on', 'off'] as const, 'off') === 'on')
   const [explainTopic, setExplainTopic] = useState<ExplainTopic | null>(null)
   const [sessionId, setSessionId] = useState<string | null>(null)
@@ -125,6 +128,7 @@ export default function App() {
             learning={learning}
             onExplain={setExplainTopic}
             onSession={setSessionId}
+            resetSignal={chatEpoch}
           />
         </div>
         {labLoaded && (
@@ -137,6 +141,7 @@ export default function App() {
                 room={room}
                 learning={learning}
                 onExplain={setExplainTopic}
+                onArchitectureChange={() => setChatEpoch((n) => n + 1)}
               />
             </Suspense>
           </div>

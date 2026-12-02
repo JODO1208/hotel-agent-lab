@@ -153,3 +153,89 @@ def test_long_answer_with_question_mark_is_not_a_clarifying_question():
     assert is_clarifying_question("Für welche Daten und wie viele Personen?")
     invented = "Heute gibt es Lachs mit Spinat, Rinderbraten, Käseauflauf, Tiramisu und Schokoladenkuchen. " * 3 + "Möchten Sie bestellen?"
     assert not is_clarifying_question(invented)
+
+
+# --- Room service only on explicit request (live-test finding, Version 5.5) ------------------------------
+
+import pytest  # noqa: E402
+
+from app.agent.workflow import room_service_requested  # noqa: E402
+from langchain_core.messages import AIMessage as _AI, HumanMessage as _Human  # noqa: E402
+
+
+@pytest.mark.parametrize("text,expected", [
+    ("Zwei Club Sandwiches aufs Zimmer bitte", True),
+    ("Can you bring us two burgers to our room?", True),
+    ("Je voudrais commander une soupe", True),
+    ("¿Me pueden traer una ensalada a la habitación?", True),
+    ("würden um 18:00 direkt essen gehen.", False),
+    ("Wann hat das Restaurant geöffnet?", False),
+    ("We'll have dinner in the restaurant at 7", False),
+])
+def test_room_service_requested(text, expected):
+    assert room_service_requested([_Human(text)]) is expected
+
+
+def test_yes_to_an_offered_order_counts():
+    history = [_Human("Was gibt es heute?"), _AI("Heute gibt es Gnocchi. Soll ich sie Ihnen aufs Zimmer bestellen?"),
+               _Human("Ja, gerne")]
+    assert room_service_requested(history) is True
+    assert room_service_requested([_Human("Was gibt es heute?"), _AI("Heute gibt es Gnocchi."), _Human("Ja")]) is False
+
+
+def test_unrequested_room_service_is_blocked(make_client):
+    from tests.conftest import sse_events
+    from tests.fake_model import answer, scripted, tool_call
+
+    client = make_client(scripted(
+        tool_call("order_room_service", {"items": [{"menu_item_id": 12, "quantity": 1}]}),
+        answer("Gern – das Restaurant Lene hat ab 18:00 Uhr geöffnet."),
+        intent="dining"))
+    events = sse_events(client.post("/api/chat", json={"message": "Wir würden um 18 Uhr essen gehen.",
+                                                       "room_number": "102", "session_id": "nors"}))
+    assert all(e["type"] != "confirmation_required" for e in events)
+    end = next(e for e in events if e["type"] == "tool_end")
+    assert end["status"] == "error" and "did not ask for room service" in str(end["output"])
+
+
+# --- Times must come from tools or the conversation (live-test finding, Version 5.5) -----------------------
+
+from app.agent.workflow import extract_times, unsupported_times  # noqa: E402
+
+
+@pytest.mark.parametrize("text,times", [
+    ("Das Restaurant hat von 18:00 bis 22:30 geöffnet.", {"18:00", "22:30"}),
+    ("Frühstück ab 7 Uhr, am Wochenende ab 7.30 Uhr", {"7:00", "7:30"}),
+    ("Le dîner est servi de 18 h à 22h30.", {"18:00", "22:30"}),
+    ("Breakfast starts at 6:30 am, dinner until 10 pm.", {"6:30", "22:00"}),
+    ("Das kostet 24,50 € am 2.12.", set()),
+])
+def test_extract_times(text, times):
+    assert extract_times(text) == times
+
+
+def test_unsupported_times():
+    tool = '{"restaurant": {"dinner": "18:00–22:30"}}'
+    assert unsupported_times("Abendessen bis 21:30 Uhr.", [tool]) == ["21:30"]
+    assert unsupported_times("Abendessen von 18:00 bis 22:30 Uhr.", [tool]) == []
+    assert unsupported_times("Soll ich das Taxi für 20:00 Uhr bestellen?", [tool]) == []  # a question
+    assert unsupported_times("Dann bis 18 Uhr!", [tool, "Wir kommen um 18 Uhr"]) == []  # the guest said it
+
+
+def test_invented_time_triggers_a_retry(make_client):
+    from tests.conftest import sse_events
+    from tests.fake_model import answer, scripted, tool_call
+
+    client = make_client(scripted(
+        tool_call("get_restaurant_specials", {}),
+        answer("Abendessen ist heute bis 21:30 Uhr möglich."),
+        tool_call("get_hotel_information", {}),
+        answer("Das Restaurant Lene hat abends von 18:00 bis 22:30 Uhr geöffnet."),
+        intent="dining"))
+    events = sse_events(client.post("/api/chat", json={"message": "Bis wann kann ich heute essen?",
+                                                       "room_number": "102", "session_id": "time"}))
+    assert events[-1]["answer"] == "Das Restaurant Lene hat abends von 18:00 bis 22:30 Uhr geöffnet."
+
+
+def test_extract_times_does_not_double_count():
+    assert extract_times("um 11:00 Uhr, 9:30 am, 18:00 h") == {"11:00", "9:30", "18:00"}

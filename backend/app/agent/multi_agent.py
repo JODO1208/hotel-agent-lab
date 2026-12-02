@@ -55,6 +55,9 @@ from app.agent.workflow import (
     create_ticket,
     is_clarifying_question,
     simulated_claim_problem,
+    room_service_requested,
+    unsupported_time_problem,
+    ROOM_SERVICE_BLOCKED,
 )
 from app.config import Settings
 
@@ -192,7 +195,8 @@ def build_multi_agent(model: BaseChatModel, settings: Settings, checkpointer: Ba
         elif not state.get("smalltalk") and not tool_msgs and not is_question:
             problem = "You answered without using a tool. Call the matching tool first or ask a clarifying question."
         else:
-            problem = simulated_claim_problem(tool_msgs, answer)
+            problem = (simulated_claim_problem(tool_msgs, answer)
+                       or unsupported_time_problem(answer, tool_msgs, state.get("messages", [])))
 
         log_line = f"{task['agent']}: "
         if problem and not state.get("retried"):
@@ -242,6 +246,9 @@ def build_multi_agent(model: BaseChatModel, settings: Settings, checkpointer: Ba
         if name not in allowed:
             return ToolMessage(content=f"Error: tool '{name}' is not available for this specialist.",
                                tool_call_id=request.tool_call["id"], name=name, status="error")
+        if name == "order_room_service" and not room_service_requested(state.get("messages", [])):
+            return ToolMessage(content=ROOM_SERVICE_BLOCKED, tool_call_id=request.tool_call["id"], name=name,
+                               status="error")
         if name in CONFIRMATION_TOOLS:
             last_ai = next((m for m in reversed(scratch) if isinstance(m, AIMessage)), None)
             gated = [tc["id"] for tc in (last_ai.tool_calls if last_ai else []) if tc["name"] in CONFIRMATION_TOOLS]

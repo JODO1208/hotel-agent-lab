@@ -56,6 +56,9 @@ const de = {
   modelDown: 'Das Sprachmodell ist nicht erreichbar. Läuft Ollama?',
   simulation: 'Simulation · alle Daten sind fiktiv',
   sources: 'Quellen',
+  architectureChanged: 'Die Agenten-Architektur wurde im AI Lab gewechselt – das Gespräch beginnt neu.',
+  contextLost:
+    'Ich kenne unseren bisherigen Gesprächsverlauf leider nicht mehr (z. B. nach einem Neustart). Bitte sagen Sie mir kurz, worum es ging.',
   extWeather: 'Wetter',
   extCurrency: 'Wechselkurs',
   simulatedData: 'simulierte Demo-Daten',
@@ -124,6 +127,9 @@ const en: Strings = {
   modelDown: 'The language model is not reachable. Is Ollama running?',
   simulation: 'Simulation · all data is fictional',
   sources: 'Sources',
+  architectureChanged: 'The agent architecture was switched in the AI Lab – the conversation starts over.',
+  contextLost:
+    'I no longer have our earlier conversation (e.g. after a restart). Please tell me briefly what it was about.',
   extWeather: 'Weather',
   extCurrency: 'Exchange rate',
   simulatedData: 'simulated demo data',
@@ -190,6 +196,9 @@ const fr: Strings = {
   modelDown: "Le modèle de langage n'est pas joignable. Ollama est-il lancé ?",
   simulation: 'Simulation · toutes les données sont fictives',
   sources: 'Sources',
+  architectureChanged: "L'architecture de l'agent a été changée dans l'AI Lab – la conversation recommence.",
+  contextLost:
+    "Je n'ai plus notre conversation précédente (par ex. après un redémarrage). Pouvez-vous me rappeler brièvement le sujet ?",
   extWeather: 'Météo',
   extCurrency: 'Taux de change',
   simulatedData: 'données de démonstration simulées',
@@ -256,6 +265,9 @@ const es: Strings = {
   modelDown: 'El modelo de lenguaje no está disponible. ¿Se está ejecutando Ollama?',
   simulation: 'Simulación · todos los datos son ficticios',
   sources: 'Fuentes',
+  architectureChanged: 'Se ha cambiado la arquitectura del agente en el AI Lab: la conversación empieza de nuevo.',
+  contextLost:
+    'Ya no tengo nuestra conversación anterior (p. ej., tras un reinicio). ¿Me recuerda brevemente de qué se trataba?',
   extWeather: 'Tiempo',
   extCurrency: 'Tipo de cambio',
   simulatedData: 'datos de demostración simulados',
@@ -322,6 +334,9 @@ const it: Strings = {
   modelDown: 'Il modello linguistico non è raggiungibile. Ollama è in esecuzione?',
   simulation: 'Simulazione · tutti i dati sono fittizi',
   sources: 'Fonti',
+  architectureChanged: "L'architettura dell'agente è stata cambiata nell'AI Lab – la conversazione ricomincia.",
+  contextLost:
+    'Non ho più la nostra conversazione precedente (ad es. dopo un riavvio). Può ricordarmi brevemente di cosa si trattava?',
   extWeather: 'Meteo',
   extCurrency: 'Tasso di cambio',
   simulatedData: 'dati dimostrativi simulati',

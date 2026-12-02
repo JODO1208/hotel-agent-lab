@@ -272,6 +272,7 @@ export type AgentEvent =
       external_sources?: ExternalSource[]
     }
   | { type: 'error'; trace_id?: string; message: string }
+  | { type: 'context_lost' }
 
 export type AgentMode = 'workflow' | 'multi' | 'hybrid' | 'simple'
 
@@ -496,6 +497,7 @@ export function streamChat(
     room_number: string | null
     channel?: 'text' | 'voice'
     voice?: VoiceMeta
+    continues?: boolean
   },
   onEvent: (event: AgentEvent) => void,
   signal?: AbortSignal,

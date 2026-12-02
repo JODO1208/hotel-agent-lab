@@ -43,7 +43,7 @@ type Starter = (signal: AbortSignal, onEvent: (ev: AgentEvent) => void) => Promi
  * then shows a confirmation card; the guest's decision resumes the workflow
  * and the continuation streams into a new agent message.
  */
-export function useChat(roomNumber: string | null, onSettled?: () => void) {
+export function useChat(roomNumber: string | null, onSettled?: () => void, onContextLost?: () => void) {
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [busy, setBusy] = useState(false)
   const [sessionId, setSessionId] = useState(newSessionId)
@@ -56,6 +56,9 @@ export function useChat(roomNumber: string | null, onSettled?: () => void) {
 
   const handler = (agentId: string) => (ev: AgentEvent) => {
     switch (ev.type) {
+      case 'context_lost':
+        onContextLost?.()
+        break
       case 'run_started':
         updateAgent(agentId, (m) => ({ ...m, traceId: ev.trace_id }))
         break
@@ -145,7 +148,12 @@ export function useChat(roomNumber: string | null, onSettled?: () => void) {
       { id: agentId, role: 'agent', text: '', status: 'streaming', steps: [], channel },
     ])
     await run(agentId, (signal, onEvent) =>
-      streamChat({ message, session_id: sessionId, room_number: roomNumber, channel, voice }, onEvent, signal),
+      // `continues`: the chat shows earlier messages – the server checks that it still has them
+      streamChat(
+        { message, session_id: sessionId, room_number: roomNumber, channel, voice, continues: messages.length > 0 },
+        onEvent,
+        signal,
+      ),
     )
   }
 

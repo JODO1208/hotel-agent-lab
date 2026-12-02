@@ -56,7 +56,7 @@ TOOLSETS: dict[str, list[str]] = {
                 "check_room_availability", "search_hotel_knowledge", "convert_currency"],
     "availability": ["check_room_availability", "search_hotel_knowledge"],
     "dining": ["get_restaurant_specials", "search_menu", "order_room_service", "remember_preference",
-               "search_hotel_knowledge", "convert_currency"],
+               "search_hotel_knowledge", "convert_currency", "get_hotel_information"],
     "housekeeping": ["create_service_request", "get_my_service_requests", "search_hotel_knowledge"],
     "maintenance": ["create_service_request", "get_my_service_requests", "search_hotel_knowledge"],
     "concierge": ["recommend_local_places", "list_concierge_offers", "search_hotel_knowledge", "create_service_request",
@@ -87,6 +87,9 @@ INTENT_GUIDES: dict[str, str] = {
     "dining": (
         "For 'today/tonight' use the daily special; for dishes use the menu. Respect allergies strictly "
         "(also those in the guest's saved preferences): never recommend a dish containing such an allergen. "
+        "Restaurant opening hours come from get_hotel_information or search_hotel_knowledge – never guess times. "
+        "Order room service ONLY if the guest explicitly wants food or drinks brought to the room; wanting to eat "
+        "in the restaurant is not an order. "
         "To order room service: find the items with search_menu(room_service_only=true), then call "
         "order_room_service with their ids – the guest confirms price and items in a dialog. Pass "
         "special_requests only if the guest stated some. "
