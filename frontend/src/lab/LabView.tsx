@@ -30,6 +30,7 @@ interface Props {
 const MODES: { id: AgentMode; label: string }[] = [
   { id: 'workflow', label: 'Workflow (V2–V4)' },
   { id: 'multi', label: 'Multi-Agent (V5)' },
+  { id: 'hybrid', label: 'Hybrid (Workflow + Multi)' },
   { id: 'simple', label: 'Einfache Schleife (MVP)' },
 ]
 

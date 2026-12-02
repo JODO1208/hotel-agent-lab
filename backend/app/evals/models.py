@@ -78,7 +78,7 @@ class AgentEvalConfig(BaseModel):
 
     label: str = Field(default="", max_length=60)
     llm_model: str | None = Field(default=None, max_length=80)
-    agent_mode: Literal["workflow", "multi", "simple"] = "workflow"
+    agent_mode: Literal["workflow", "multi", "hybrid", "simple"] = "workflow"
     prompt_variant: Literal["default", "minimal"] = "default"
     rag_enabled: bool = True
     case_ids: list[str] | None = None  # None = all cases

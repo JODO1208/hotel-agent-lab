@@ -26,6 +26,12 @@ class IntentResult(BaseModel):
     intent: Intent = Field(description="The single best matching intent")
     language: LanguageCode = Field(description="Language of the guest's latest message: de, en, fr, es or it")
     summary: str = Field(description="One short sentence: what the guest wants")
+    # Hybrid mode: route only real multi-part messages to the multi-agent system. REQUIRED on purpose – as an
+    # optional field (default False) qwen3:8B never set it: 0 of 8 multi-part messages were detected.
+    multiple_requests: bool = Field(
+        description="true only if the latest message contains two or more DIFFERENT requests that belong to "
+                    "different hotel areas (e.g. towels AND a restaurant tip). One request with details is false.",
+    )
 
 
 INTENT_DESCRIPTIONS: dict[str, str] = {
@@ -159,11 +165,14 @@ def classify_by_rules(text: str) -> IntentResult:
     lowered = text.lower()
     language = detect_language(text)
     if detect_emergency(text):
-        return IntentResult(intent="emergency", language=language, summary="Possible emergency (safety rule)")
+        return IntentResult(intent="emergency", language=language, summary="Possible emergency (safety rule)",
+                            multiple_requests=False)
     for intent, pattern in _KEYWORDS:
         if re.search(pattern, lowered):
-            return IntentResult(intent=intent, language=language, summary="Classified by keyword rules")
-    return IntentResult(intent="hotel_info", language=language, summary="Default: general hotel question")
+            return IntentResult(intent=intent, language=language, summary="Classified by keyword rules",
+                                multiple_requests=False)
+    return IntentResult(intent="hotel_info", language=language, summary="Default: general hotel question",
+                        multiple_requests=False)
 
 
 def classifier_prompt() -> str:

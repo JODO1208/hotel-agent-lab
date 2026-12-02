@@ -102,6 +102,7 @@ hotel-agent-lab/
   - [x] 5.2 Voice receptionist: push-to-talk in the guest chat, local Whisper speech-to-text (audio never stored), uncertain transcripts go to the input field for review instead of being sent, voice-specific answer style, answers read aloud with local browser voices; STT benchmark with word error rate (`python -m app.voice.bench`)
   - [x] 5.3 More languages: German, English, French, Spanish, Italian – rule-based language detection, emergency rules and fixed safety texts in all five languages, cross-lingual retrieval on the German knowledge base (measured per language), guest UI and confirmation dialogs translated
   - [x] 5.4 Optional external APIs: weather (Open-Meteo) and exchange rates (Frankfurter/ECB) behind a provider interface – simulated by default, live switchable in the AI Lab; strict HTTP client (host allow-list, HTTPS only, timeouts, size limit, strict schemas, cache), honest errors instead of fake fallbacks, data source labelled by the app
+  - [x] 5.5 Hybrid architecture (`AGENT_MODE=hybrid`): the workflow's intent classifier also flags multi-part messages; single requests run through the workflow, only multi-part ones through supervisor + specialists – one graph, one shared state
 
 ## Principles
 

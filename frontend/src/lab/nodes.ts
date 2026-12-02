@@ -15,7 +15,7 @@ export const NODE_LABELS: Record<string, string> = {
 
 export const NODE_HINTS: Record<string, string> = {
   safety_check: 'Deterministisch: erkennt Notfälle per Regeln, ohne LLM',
-  classify_intent: 'LLM mit strukturierter Ausgabe: Intent, Sprache, Zusammenfassung',
+  classify_intent: 'LLM mit strukturierter Ausgabe: Intent, Sprache, Zusammenfassung – im Hybrid-Modus auch: mehrere Anliegen?',
   agent: 'LLM mit den Tools des Intents – antwortet oder ruft Tools auf',
   tools: 'Führt die Tool-Aufrufe aus (nur erlaubte Tools des Intents)',
   validate: 'Deterministische Prüfung: Antwort belegt? Aktion wirklich ausgeführt?',

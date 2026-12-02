@@ -70,6 +70,7 @@ class Trace(BaseModel):
     route: list[str] = Field(default_factory=list)  # executed nodes in order
     validation: str | None = None
     sources: list[Source] = Field(default_factory=list)
+    architecture: str | None = None  # compiled graph name: hotel_workflow | hotel_multi_agent | hotel_hybrid | …
     plan: list[dict] | None = None  # multi-agent: [{agent, request}] from the supervisor (Version 5)
     # Human-in-the-loop (Version 3)
     confirmation: dict | None = None  # payload shown to the guest while the run is paused

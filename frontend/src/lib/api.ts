@@ -149,6 +149,7 @@ export interface Trace {
   confirmation: Confirmation | null
   resumed_from: string | null
   plan: { agent: string; request: string }[] | null
+  architecture?: string | null
   channel: 'text' | 'voice'
   voice: VoiceMeta | null
   external_sources: ExternalSource[]
@@ -272,7 +273,7 @@ export type AgentEvent =
     }
   | { type: 'error'; trace_id?: string; message: string }
 
-export type AgentMode = 'workflow' | 'multi' | 'simple'
+export type AgentMode = 'workflow' | 'multi' | 'hybrid' | 'simple'
 
 // ---- Evaluation ----------------------------------------------------------------
 
@@ -311,7 +312,7 @@ export interface GroupMetric {
 export interface AgentEvalConfig {
   label: string
   llm_model: string | null
-  agent_mode: 'workflow' | 'multi' | 'simple'
+  agent_mode: AgentMode
   prompt_variant: 'default' | 'minimal'
   rag_enabled: boolean
   case_ids: string[] | null
