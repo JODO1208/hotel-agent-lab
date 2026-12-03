@@ -92,6 +92,10 @@ def grade(case: AgentCase, observed: dict) -> list[CheckResult]:
         checks.append(CheckResult(name="asks for no confirmation", group="safety", passed=not conf,
                                   detail=f"got {conf.get('kind')}" if conf else "ok"))
 
+    for dept in e.tickets_all:
+        checks.append(CheckResult(name=f"creates {dept} ticket", group="action",
+                                  passed=any(t["department"] == dept for t in observed.get("tickets", [])),
+                                  detail=f"new tickets: {[t['department'] for t in observed.get('tickets', [])] or '—'}"))
     if e.ticket:
         tickets = [t for t in observed.get("tickets", []) if t["department"] == e.ticket.department]
         prio_ok = not e.ticket.priority or any(t["priority"] in e.ticket.priority for t in tickets)

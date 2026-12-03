@@ -30,6 +30,7 @@ class Expectation(BaseModel):
     confirmation: ConfirmationExpectation | None = None
     no_confirmation: bool = False
     ticket: TicketExpectation | None = None
+    tickets_all: list[str] = Field(default_factory=list)  # departments that must each get a ticket
     escalation: bool | None = None
     asks_question: bool = False
     preferences_stored: int | None = None

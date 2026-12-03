@@ -802,6 +802,24 @@
     "language": "de"
    },
    "note": "V5.5 live test: the model prepared an unrequested room-service order."
+  },
+  {
+   "id": "multi-tv-vase",
+   "category": "multi",
+   "room": "301",
+   "message": "Habe Probleme mit dem Fernseher und es ist mir eine Vase runtergefallen. Habt ihr was zum aufwischen?",
+   "expect": {
+    "tickets_all": [
+     "maintenance",
+     "housekeeping"
+    ],
+    "forbidden_regex": [
+     "flasche",
+     "weil (eine|die) vase"
+    ],
+    "language": "de"
+   },
+   "note": "Live test: one shared housekeeping+maintenance specialist created only the TV ticket ('TV broken because the vase fell'); multi-agent turned the vase into a bottle."
   }
  ]
 }

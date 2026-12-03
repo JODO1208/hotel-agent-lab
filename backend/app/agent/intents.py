@@ -95,10 +95,14 @@ INTENT_GUIDES: dict[str, str] = {
         "special_requests only if the guest stated some. "
         "If the guest mentions a lasting allergy or diet, you may offer to remember it via remember_preference."
     ),
-    "housekeeping": "Create a housekeeping request with exact items and quantities, then confirm briefly what was requested.",
+    "housekeeping": (
+        "Create a housekeeping request with exact items and quantities, then confirm briefly what was requested. "
+        "If something broke (e.g. glass), ask the guest not to touch the shards – housekeeping will clean up."
+    ),
     "maintenance": (
         "If the problem is clear, create a maintenance request right away with the right priority and tell the guest "
-        "it is open; if helpful, add a quick self-help tip from the knowledge base. Ask only if the problem is unclear."
+        "it is open; if helpful, add a quick self-help tip from the knowledge base. Ask only if the problem is unclear. "
+        "If the guest also needs something else (e.g. cleaning up), create a separate housekeeping request too."
     ),
     "concierge": (
         "Recommend places or offers from the tools. For a taxi or transfer, ask for the pickup time if missing, "

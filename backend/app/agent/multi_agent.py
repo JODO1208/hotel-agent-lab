@@ -25,7 +25,6 @@ Learning notes
 """
 
 import logging
-import re
 from typing import Annotated
 
 from langchain_core.language_models import BaseChatModel
@@ -64,7 +63,6 @@ from app.config import Settings
 log = logging.getLogger("hotel_agent_lab.multi_agent")
 MULTI_NODE_NAMES = ("safety_check", "supervisor", "specialist", "specialist_tools", "specialist_check",
                     "synthesize", "escalate")
-_BROKEN = re.compile(r"kaputt|defekt|funktioniert nicht|geht nicht|broken|not working|doesn'?t work", re.I)
 
 
 class Task(BaseModel):
@@ -208,7 +206,7 @@ def build_multi_agent(model: BaseChatModel, settings: Settings, checkpointer: Ba
             answer = _unverified_text(state.get("language"), spec.title_de, spec.title_en)
             log_line += "ungrounded after retry → honest handover; "
         elif problem and spec.action_department and answer and not created and room:
-            department = "maintenance" if spec.name == "service" and _BROKEN.search(task["request"]) else spec.action_department
+            department = spec.action_department
             ticket = create_ticket(runtime.context, department, task["request"], complaint=spec.complaint)
             answer += forwarded_note(state.get("language"), ticket.id)
             log_line += f"fallback ticket #{ticket.id}; "

@@ -1,4 +1,14 @@
-import { Background, type Edge, Handle, MarkerType, type Node, type NodeProps, Position, ReactFlow } from '@xyflow/react'
+import {
+  Background,
+  Controls,
+  type Edge,
+  Handle,
+  MarkerType,
+  type Node,
+  type NodeProps,
+  Position,
+  ReactFlow,
+} from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
 import { useMemo } from 'react'
 import type { Trace } from '../lib/api'
@@ -138,9 +148,10 @@ const nodeTypes = { wf: WfNode }
  * dashed = skipped, pulsing = running now, ⏸ = paused for the guest's confirmation.
  */
 export function WorkflowGraph({ trace }: { trace: Trace }) {
-  const { nodes, edges } = useMemo(() => {
+  const { nodes, edges, layoutName } = useMemo(() => {
     const hybrid = trace.architecture === 'hotel_hybrid'
     const multi = !hybrid && (trace.route.includes('supervisor') || !!trace.plan)
+    const layoutName = hybrid ? 'hybrid' : multi ? 'multi' : 'workflow'
     const LAYOUT = hybrid ? HYBRID_LAYOUT : multi ? MULTI_LAYOUT : WORKFLOW_LAYOUT
     const EDGES = hybrid ? HYBRID_EDGES : multi ? MULTI_EDGES : WORKFLOW_EDGES
     const route = trace.route
@@ -216,28 +227,37 @@ export function WorkflowGraph({ trace }: { trace: Trace }) {
         markerEnd: { type: MarkerType.ArrowClosed, color, width: 14, height: 14 },
       }
     })
-    return { nodes, edges }
+    return { nodes, edges, layoutName }
   }, [trace])
 
   return (
-    <div className="h-[300px] w-full rounded-xl border border-line bg-paper/60" aria-label="Workflow-Graph">
+    <div
+      className={`${layoutName === 'hybrid' ? 'h-[380px]' : 'h-[300px]'} w-full rounded-xl border border-line bg-paper/60`}
+      aria-label="Workflow-Graph – ziehen zum Verschieben, Pinch oder Buttons zum Zoomen"
+    >
+      {/* key: a different architecture has a different size – remount so fitView fits the new layout.
+          Panning (drag) and zooming (pinch, buttons) are on; mouse-wheel zoom stays off so the page scrolls. */}
       <ReactFlow
+        key={layoutName}
         nodes={nodes}
         edges={edges}
         nodeTypes={nodeTypes}
         forceColorMode="light"
         fitView
-        fitViewOptions={{ padding: 0.12 }}
+        fitViewOptions={{ padding: 0.15 }}
+        minZoom={0.3}
+        maxZoom={2}
         nodesDraggable={false}
         nodesConnectable={false}
         elementsSelectable={false}
-        panOnDrag={false}
+        panOnDrag
         zoomOnScroll={false}
-        zoomOnPinch={false}
-        zoomOnDoubleClick={false}
+        zoomOnPinch
+        zoomOnDoubleClick
         preventScrolling={false}
       >
         <Background gap={20} size={1} color="var(--color-line)" />
+        <Controls showInteractive={false} position="bottom-right" />
       </ReactFlow>
     </div>
   )
