@@ -30,7 +30,9 @@ export const NODE_HINTS: Record<string, string> = {
 export const SPECIALIST_LABELS: Record<string, string> = {
   front_desk: 'Rezeption',
   dining: 'Restaurant',
-  service: 'Housekeeping & Technik',
+  housekeeping: 'Housekeeping',
+  maintenance: 'Technik',
+  service: 'Housekeeping & Technik', // traces from before the split
   concierge: 'Concierge',
   guest_relations: 'Gästebetreuung',
 }

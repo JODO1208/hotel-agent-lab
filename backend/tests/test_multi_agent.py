@@ -42,15 +42,15 @@ def test_two_tasks_run_sequentially_and_are_combined(make_multi_client):
         answer("Zwei Handtücher sind unterwegs."),
         tool_call("get_restaurant_specials", {}, call_id="c2"),
         answer("Heute Abend gibt es Saibling."),
-        tasks=[("service", "Zwei zusätzliche Handtücher"), ("dining", "Was gibt es heute Abend?")],
+        tasks=[("housekeeping", "Zwei zusätzliche Handtücher"), ("dining", "Was gibt es heute Abend?")],
     ))
     events = _chat(client, "Zwei Handtücher bitte – und was gibt es heute Abend?")
     assert events[-1]["type"] == "final"
     # answers are joined deterministically (no LLM rewrite that could change facts)
     assert events[-1]["answer"] == "Zwei Handtücher sind unterwegs.\n\nHeute Abend gibt es Saibling."
-    assert events[-1]["intent"] == "service+dining"
+    assert events[-1]["intent"] == "housekeeping+dining"
     trace = _trace(client, events)
-    assert [t["agent"] for t in trace["plan"]] == ["service", "dining"]
+    assert [t["agent"] for t in trace["plan"]] == ["housekeeping", "dining"]
     assert trace["route"] == ["safety_check", "supervisor", "specialist", "specialist_tools", "specialist",
                               "specialist_check", "specialist", "specialist_tools", "specialist",
                               "specialist_check", "synthesize"]
@@ -113,7 +113,7 @@ def test_supervisor_failure_falls_back_to_rules(make_multi_client):
     ))  # no plan scripted -> supervisor raises -> keyword rules
     events = _chat(client, "Der Fernseher ist kaputt")
     trace = _trace(client, events)
-    assert trace["intent_source"] == "fallback" and trace["plan"][0]["agent"] == "service"
+    assert trace["intent_source"] == "fallback" and trace["plan"][0]["agent"] == "maintenance"
     assert events[-1]["type"] == "final"
 
 

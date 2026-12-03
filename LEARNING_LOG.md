@@ -59,6 +59,23 @@ Dasselbe Feld liefert 0 % oder 100 % – je nachdem, ob es im JSON-Schema **Pfli
 
 Grenzen, die bleiben: „Das Restaurant ist ab 18:00 geöffnet. Möchten Sie …?“ ohne Tool-Aufruf ging durch, weil die Antwort mit einer Frage endet (Rückfrage-Ausnahme) und 18:00 vom Gast stammte. Und nach der Zeitregel wich das Modell einmal auf „das Restaurant ist bis spät geöffnet“ aus – vage statt falsch. Regeln verschieben Fehler; sie messen zu können ist der eigentliche Gewinn. Der Median der Antwortzeit stieg auf 12,9 s (vorher 8,9 s). Vier Korrekturversuche erklären das allein nicht – vermutlich lief zeitweise Last parallel; das muss ein ungestörter Lauf klären.
 
+### Nachtrag 2: Fernseher kaputt + Vase runtergefallen
+Live-Test: „Habe Probleme mit dem Fernseher und es ist mir eine Vase runtergefallen. Habt ihr was zum Aufwischen?“
+
+| Architektur | vorher | Ursache |
+|---|---|---|
+| Workflow | 2 Tickets ✓ | – |
+| Hybrid | nur das TV-Ticket, Text: „Fernseher hat Probleme, **weil** eine Vase runtergefallen ist“ | Housekeeping und Technik waren **ein** Spezialist („service“). Der Supervisor gab ihm beides als eine Aufgabe; die Prüfung verlangte nur *irgendein* Ticket. |
+| Multi-Agent | 2 Tickets, aber „eine **Flasche** zum Aufwischen“ | Das Modell paraphrasierte die Ticketbeschreibung. |
+
+**Fix:** zwei Spezialisten (Housekeeping, Technik) statt einem → zwei Aufgaben → zwei Tickets. Die Ticket-Beschreibung soll in den Worten des Gastes bleiben (keine Ursachen erfinden, ein Anliegen pro Ticket); bei Scherben die Bitte, sie nicht anzufassen. Neuer Eval-Fall `multi-tv-vase` prüft beide Tickets und verbietet „Flasche“ und „weil … Vase“. Ergebnis: Hybrid, Multi-Agent und Workflow erzeugen jetzt je beide Tickets (4/4, 4/4, 3/4 auf vier Haushalts-/Technik-Fällen; der Workflow scheitert weiter am bekannten Tagesgericht-Fall).
+
+Rest-Schwäche: In der zusammengesetzten Antwort schrieb der Technik-Spezialist einmal, der Fernseher werde „von der Hauswirtschaft bearbeitet“ – das Ticket ging trotzdem korrekt an die Technik. Text und Aktion können auseinanderlaufen; geprüft wird die Aktion.
+
+**Lehre fürs Design:** Rollen-Schnitte sind nicht nur Prompt-Fragen. Ein Spezialist, der zwei Abteilungen bedient, „löst“ zwei Anliegen gern mit einem Ticket.
+
+**AI Lab:** Der Graph passte sich nur beim ersten Anzeigen an (`fitView` wirkt einmalig) – nach dem Wechsel auf den größeren Hybrid-Graphen war er zu weit hereingezoomt. Jetzt wird er pro Architektur neu eingepasst, lässt sich ziehen, per Pinch/Doppelklick und Buttons zoomen; das Mausrad scrollt weiterhin die Seite.
+
 ---
 
 ## 2026-12-01 – Version 5.4: Externe APIs (optional, simuliert als Standard)

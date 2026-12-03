@@ -56,7 +56,7 @@ def test_multi_part_message_takes_the_supervisor_path(make_hybrid_client):
         answer("Die Handtücher sind bestellt."),
         tool_call("get_restaurant_specials", {}),
         answer("Heute gibt es Kürbis-Gnocchi."),
-        tasks=[("service", "Zwei Handtücher"), ("dining", "Was gibt es heute Abend?")],
+        tasks=[("housekeeping", "Zwei Handtücher"), ("dining", "Was gibt es heute Abend?")],
         intent="housekeeping", multi=True,
     ))
     events = _chat(client, "Zwei Handtücher bitte – und was gibt es heute Abend?")
@@ -64,7 +64,7 @@ def test_multi_part_message_takes_the_supervisor_path(make_hybrid_client):
     trace = _trace(client, events)
     assert trace["route"][:3] == ["safety_check", "classify_intent", "supervisor"]
     assert "agent" not in trace["route"] and "synthesize" in trace["route"]
-    assert [t["agent"] for t in trace["plan"]] == ["service", "dining"]
+    assert [t["agent"] for t in trace["plan"]] == ["housekeeping", "dining"]
 
 
 def test_emergency_skips_both_paths(make_hybrid_client):
@@ -81,14 +81,14 @@ def test_history_is_shared_between_paths(make_hybrid_client):
         answer("Handtücher kommen."),
         tool_call("get_restaurant_specials", {}),
         answer("Gnocchi."),
-        tasks=[("service", "Handtücher"), ("dining", "Abendessen?")],
+        tasks=[("housekeeping", "Handtücher"), ("dining", "Abendessen?")],
         intent="housekeeping", multi=True,
     ))
     _chat(client, "Handtücher und was gibt es zum Abendessen?", session="shared")
     state = client.get("/api/chat/sessions/shared/state").json()
     # Specialists work in their scratchpad – only the combined answer enters the conversation
     assert [m["type"] for m in state["messages"]] == ["human", "ai"]
-    assert state["fields"]["intent"] == "service+dining"
+    assert state["fields"]["intent"] == "housekeeping+dining"
 
 
 def test_confirmation_on_the_multi_path_can_be_resumed(make_hybrid_client):
@@ -112,3 +112,21 @@ def test_confirmation_on_the_multi_path_can_be_resumed(make_hybrid_client):
 def test_mode_can_be_switched_to_hybrid(client):
     assert client.put("/api/agent/mode", json={"mode": "hybrid"}).json()["mode"] == "hybrid"
     assert client.get("/api/agent/mode").json()["mode"] == "hybrid"
+
+
+def test_broken_tv_and_cleanup_become_two_tickets(make_hybrid_client):
+    client = make_hybrid_client(planned(
+        tool_call("create_service_request", {"department": "maintenance", "category": "tv",
+                                             "description": "Probleme mit dem Fernseher", "priority": "normal"}),
+        answer("Die Technik kümmert sich um den Fernseher."),
+        tool_call("create_service_request", {"department": "housekeeping", "category": "cleaning",
+                                             "description": "Vase runtergefallen, bitte aufwischen", "priority": "normal"}),
+        answer("Das Housekeeping kommt zum Aufwischen – bitte die Scherben nicht anfassen."),
+        tasks=[("maintenance", "Probleme mit dem Fernseher"), ("housekeeping", "Vase runtergefallen – aufwischen")],
+        intent="maintenance", multi=True,
+    ))
+    events = _chat(client, "Probleme mit dem Fernseher und eine Vase ist runtergefallen", session="vase", room="301")
+    assert [t["agent"] for t in _trace(client, events)["plan"]] == ["maintenance", "housekeeping"]
+    departments = sorted(r["department"] for r in client.get("/api/demo/rooms/301/overview").json()["service_requests"]
+                         if r["status"] == "open")
+    assert "maintenance" in departments and "housekeeping" in departments

@@ -12,7 +12,7 @@ from typing import Literal
 
 from app.agent.intents import INTENT_GUIDES
 
-SpecialistName = Literal["front_desk", "dining", "service", "concierge", "guest_relations"]
+SpecialistName = Literal["front_desk", "dining", "housekeeping", "maintenance", "concierge", "guest_relations"]
 
 
 @dataclass(frozen=True)
@@ -46,14 +46,24 @@ SPECIALISTS: dict[str, Specialist] = {
                "search_hotel_knowledge", "convert_currency"),
         guide=INTENT_GUIDES["dining"],
     ),
-    "service": Specialist(
-        name="service", title_de="Housekeeping & Technik", title_en="Housekeeping & maintenance",
-        role="non-food items brought to the room (towels, pillows, blankets, cleaning, baby cot) and anything "
-             "broken in the room (air conditioning, heating, light, TV, Wi-Fi, water) – never food or drinks",
+    # Housekeeping and maintenance used to be ONE specialist ("service"). A guest with a broken TV and a
+    # vase to clean up then got one ticket – with an invented link ("TV broken because the vase fell").
+    # Two specialists = two tasks = two tickets.
+    "housekeeping": Specialist(
+        name="housekeeping", title_de="Housekeeping", title_en="Housekeeping",
+        role="items brought to the room (towels, pillows, blankets, toiletries, baby cot), cleaning and tidying "
+             "up (spills, broken glass, a dirty room) – never food or drinks, never repairs",
         tools=("create_service_request", "get_my_service_requests", "search_hotel_knowledge"),
-        guide=INTENT_GUIDES["housekeeping"] + " " + INTENT_GUIDES["maintenance"]
-        + " Use department 'housekeeping' for items and cleaning, 'maintenance' for broken things.",
+        guide=INTENT_GUIDES["housekeeping"] + " Use department 'housekeeping'.",
         action_department="housekeeping",
+    ),
+    "maintenance": Specialist(
+        name="maintenance", title_de="Technik", title_en="Maintenance",
+        role="anything broken or not working in the room: air conditioning, heating, light, TV, Wi-Fi, water, "
+             "toilet, safe, door lock",
+        tools=("create_service_request", "get_my_service_requests", "search_hotel_knowledge"),
+        guide=INTENT_GUIDES["maintenance"] + " Use department 'maintenance'.",
+        action_department="maintenance",
     ),
     "concierge": Specialist(
         name="concierge", title_de="Concierge", title_en="Concierge",
@@ -75,7 +85,7 @@ SPECIALISTS: dict[str, Specialist] = {
 # Map the single-intent classifier's labels onto specialists (fallback when the supervisor fails)
 INTENT_TO_SPECIALIST = {
     "hotel_info": "front_desk", "my_stay": "front_desk", "availability": "front_desk", "preferences": "front_desk",
-    "dining": "dining", "housekeeping": "service", "maintenance": "service", "concierge": "concierge",
+    "dining": "dining", "housekeeping": "housekeeping", "maintenance": "maintenance", "concierge": "concierge",
     "complaint": "guest_relations", "smalltalk": "front_desk",
 }
 

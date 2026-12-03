@@ -226,7 +226,9 @@ def create_service_request(
     Args:
         department: Responsible department.
         category: Short keyword, e.g. "towels", "pillows", "cleaning", "air_conditioning", "tv", "wifi", "complaint".
-        description: What exactly is needed or broken, including quantities and details from the guest.
+        description: What exactly is needed or broken – ONE issue, in the guest's own words (keep their nouns,
+            e.g. "vase"), with quantities. Do not add causes or details the guest did not say. Two different
+            issues (e.g. a broken TV and something to clean up) need two requests.
         priority: "urgent" ONLY for danger to people or property (fire, smoke, flooding, injury, gas smell).
             "high" if the room is hard to use (broken air conditioning or heating, no hot water, no light,
             toilet broken). "normal" for typical wishes (towels, pillows, TV, Wi-Fi). "low" if it can wait.
