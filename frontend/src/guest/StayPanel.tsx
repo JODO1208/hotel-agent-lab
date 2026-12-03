@@ -175,7 +175,10 @@ export function StayPanel({ stay, facilities, lang, learning, onExplain, onChang
                 <li key={r.id} className="animate-in flex items-start justify-between gap-3 text-sm">
                   <span className="min-w-0">
                     <span className="block truncate">{r.description}</span>
-                    <span className="text-xs text-muted capitalize">{r.department.replace('_', ' ')}</span>
+                    <span className="text-xs text-muted capitalize">
+                      {r.department.replace('_', ' ')}
+                      {r.status === 'in_progress' && r.assigned_to && ` · ${s.handledBy} ${r.assigned_to}`}
+                    </span>
                   </span>
                   <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs ${statusStyle[r.status]}`}>
                     {s.status[r.status]}

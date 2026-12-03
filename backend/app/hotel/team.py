@@ -1,0 +1,537 @@
+"""Team view (Version 6.1): staff work through the requests the AI front desk created.
+
+Learning notes
+- A ticket has a **life cycle** – a small state machine:
+
+      open ──claim──▶ in_progress ──complete──▶ done
+       ▲                │   │
+       └────release─────┘   └─reassign (wrong department) ──▶ open in the other department
+
+  Every transition is checked here (who may do what, in which state) – not in the UI and not by an LLM.
+- Every action is written to `request_events`: an **audit trail** (who did what, when). The same log is the
+  raw material for the AI: "reassigned from housekeeping to maintenance" is a human label saying the
+  agent routed the request wrongly (used for routing feedback in Version 6.2).
+- Internal notes (resolution notes, questions to the front desk) never reach the guest or the agent.
+"""
+
+import re
+import sqlite3
+from datetime import datetime
+from typing import Literal
+
+from pydantic import BaseModel, Field
+
+from app.hotel.models import Department, Priority
+from app.hotel.repository import NotFoundError, get_room
+
+StaffDepartment = Literal["housekeeping", "maintenance", "front_desk", "room_service"]
+TICKET_DEPARTMENTS = ("housekeeping", "maintenance", "front_desk")  # departments that work on service requests
+
+
+class TeamError(ValueError):
+    """An action that is not allowed in the current state (shown to the staff member)."""
+
+
+Presence = Literal["on_duty", "break", "off"]
+
+
+class Staff(BaseModel):
+    id: int
+    first_name: str
+    last_name: str
+    department: StaffDepartment
+    role: Literal["staff", "lead"]
+    presence: Presence = "on_duty"
+
+
+class AlertInfo(BaseModel):
+    id: int
+    staff_id: int
+    staff_name: str
+    status: Literal["pending", "accepted", "declined", "cancelled"]
+    reason: str
+
+
+class RequestEvent(BaseModel):
+    id: int
+    kind: str
+    staff_id: int | None
+    staff_name: str | None
+    text: str | None
+    from_department: str | None
+    to_department: str | None
+    related_request_id: int | None
+    created_at: str
+
+
+class TeamRequest(BaseModel):
+    """A service request as the team sees it – including internal fields."""
+
+    id: int
+    room_number: str
+    guest_name: str | None
+    department: Department
+    category: str
+    description: str
+    priority: Priority
+    status: Literal["open", "in_progress", "done", "cancelled"]
+    created_at: str
+    updated_at: str
+    created_by: str
+    assigned_staff_id: int | None
+    assigned_to: str | None
+    parent_id: int | None
+    resolution_note: str | None
+    completed_at: str | None
+    open_question: bool = False  # a question to the front desk is waiting for an answer
+    people_needed: int = 1
+    team: list[str] = Field(default_factory=list)  # assignee + staff who accepted an alert
+    alerts: list[AlertInfo] = Field(default_factory=list)
+    cleanup_suggested: bool = False  # repair that probably leaves dirt -> pre-tick "request cleaning"
+    events: list[RequestEvent] = Field(default_factory=list)
+
+
+def _now() -> str:
+    return datetime.now().isoformat(timespec="seconds")
+
+
+def list_staff(conn: sqlite3.Connection) -> list[Staff]:
+    return [Staff(**dict(r)) for r in conn.execute("SELECT * FROM staff ORDER BY department, CASE role WHEN 'lead' THEN 0 ELSE 1 END, first_name")]
+
+
+def get_staff(conn: sqlite3.Connection, staff_id: int) -> Staff:
+    row = conn.execute("SELECT * FROM staff WHERE id = ?", (staff_id,)).fetchone()
+    if row is None:
+        raise NotFoundError(f"Unknown staff member {staff_id}")
+    return Staff(**dict(row))
+
+
+_SELECT = """
+SELECT r.*, s.first_name || ' ' || substr(s.last_name, 1, 1) || '.' AS assigned_to,
+       g.last_name AS guest_name
+FROM service_requests r
+LEFT JOIN staff s ON s.id = r.assigned_staff_id
+LEFT JOIN bookings b ON b.id = r.booking_id
+LEFT JOIN guests g ON g.id = b.guest_id
+"""
+
+
+def _open_questions(conn: sqlite3.Connection) -> set[int]:
+    """Requests whose latest question has no later answer."""
+    rows = conn.execute("""
+        SELECT q.request_id FROM request_events q
+        WHERE q.kind = 'question' AND NOT EXISTS (
+            SELECT 1 FROM request_events a WHERE a.request_id = q.request_id AND a.kind = 'answer' AND a.id > q.id)
+    """)
+    return {r[0] for r in rows}
+
+
+def _alerts(conn: sqlite3.Connection, request_id: int) -> list[AlertInfo]:
+    return [AlertInfo(**dict(r)) for r in conn.execute("""
+        SELECT a.id, a.staff_id, s.first_name || ' ' || substr(s.last_name, 1, 1) || '.' AS staff_name, a.status, a.reason
+        FROM alerts a JOIN staff s ON s.id = a.staff_id WHERE a.request_id = ? ORDER BY a.id""", (request_id,))]
+
+
+def _enrich(conn: sqlite3.Connection, row, questions: set[int], events: bool = False) -> TeamRequest:
+    data = dict(row)
+    alerts = _alerts(conn, data["id"])
+    team = ([data["assigned_to"]] if data.get("assigned_to") else []) + [
+        a.staff_name for a in alerts if a.status == "accepted" and a.staff_id != data.get("assigned_staff_id")]
+    extra = {"open_question": data["id"] in questions, "alerts": alerts, "team": team,
+             "cleanup_suggested": data["department"] == "maintenance" and bool(
+                 _DIRTY.search(f"{data['category']} {data['description']} {data.get('resolution_note') or ''}"))}
+    if events:
+        extra["events"] = [RequestEvent(**dict(e)) for e in conn.execute("""
+            SELECT e.*, s.first_name || ' ' || substr(s.last_name, 1, 1) || '.' AS staff_name
+            FROM request_events e LEFT JOIN staff s ON s.id = e.staff_id
+            WHERE e.request_id = ? ORDER BY e.id""", (data["id"],))]
+    return TeamRequest(**data, **extra)
+
+
+def list_requests(conn: sqlite3.Connection, department: str | None = None, include_done: bool = True,
+                  limit: int = 200) -> list[TeamRequest]:
+    clauses, params = [], []
+    if department:
+        clauses.append("r.department = ?")
+        params.append(department)
+    if not include_done:
+        clauses.append("r.status IN ('open', 'in_progress')")
+    where = f" WHERE {' AND '.join(clauses)}" if clauses else ""
+    order = (" ORDER BY CASE r.priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 WHEN 'normal' THEN 2 ELSE 3 END,"
+             " r.created_at DESC LIMIT ?")
+    rows = conn.execute(_SELECT + where + order, [*params, limit]).fetchall()
+    questions = _open_questions(conn)
+    return [_enrich(conn, r, questions) for r in rows]
+
+
+def list_open_questions(conn: sqlite3.Connection) -> list[TeamRequest]:
+    """For the front desk: requests of other departments with an unanswered question."""
+    ids = _open_questions(conn)
+    if not ids:
+        return []
+    marks = ",".join("?" * len(ids))
+    rows = conn.execute(_SELECT + f" WHERE r.id IN ({marks}) ORDER BY r.updated_at DESC", list(ids)).fetchall()
+    return [_enrich(conn, r, ids) for r in rows]
+
+
+def get_request(conn: sqlite3.Connection, request_id: int) -> TeamRequest:
+    row = conn.execute(_SELECT + " WHERE r.id = ?", (request_id,)).fetchone()
+    if row is None:
+        raise NotFoundError(f"Unknown request {request_id}")
+    return _enrich(conn, row, _open_questions(conn), events=True)
+
+
+def log_event(conn: sqlite3.Connection, request_id: int, kind: str, staff_id: int | None = None,
+              text: str | None = None, from_department: str | None = None, to_department: str | None = None,
+              related_request_id: int | None = None) -> None:
+    conn.execute(
+        "INSERT INTO request_events (request_id, staff_id, kind, text, from_department, to_department, "
+        "related_request_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        (request_id, staff_id, kind, text, from_department, to_department, related_request_id, _now()),
+    )
+
+
+def _clean(text: str | None, limit: int = 500) -> str | None:
+    text = (text or "").strip()
+    if len(text) > limit:
+        raise TeamError(f"Text is too long (max {limit} characters).")
+    return text or None
+
+
+# Repairs that usually leave dirt behind (water, drilling, glass, dust …) -> suggest cleaning afterwards
+_DIRTY = re.compile(r"wasser|leck|rohr|toilette|abfluss|dusche|decke|wand|bohr|staub|schmutz|dreck|scherben|glas|"
+                     r"silikon|leak|water|pipe|toilet|drain|ceiling|drill|dust|dirt|glass|plumbing", re.I)
+
+
+def _own_department(staff: Staff, req: TeamRequest) -> None:
+    if staff.department != req.department:
+        raise TeamError(f"This request belongs to {req.department}, not to {staff.department}.")
+
+
+def claim(conn: sqlite3.Connection, request_id: int, staff_id: int) -> TeamRequest:
+    staff, req = get_staff(conn, staff_id), get_request(conn, request_id)
+    _own_department(staff, req)
+    if req.status != "open":
+        raise TeamError(f"Already {req.status.replace('_', ' ')}" + (f" ({req.assigned_to})" if req.assigned_to else ""))
+    conn.execute("UPDATE service_requests SET status = 'in_progress', assigned_staff_id = ?, updated_at = ? "
+                 "WHERE id = ?", (staff.id, _now(), request_id))
+    log_event(conn, request_id, "claimed", staff.id)
+    conn.commit()
+    return get_request(conn, request_id)
+
+
+def release(conn: sqlite3.Connection, request_id: int, staff_id: int, reason: str | None = None) -> TeamRequest:
+    staff, req = get_staff(conn, staff_id), get_request(conn, request_id)
+    _own_department(staff, req)
+    if req.status != "in_progress":
+        raise TeamError("Only requests in progress can be handed back.")
+    conn.execute("UPDATE service_requests SET status = 'open', assigned_staff_id = NULL, updated_at = ? WHERE id = ?",
+                 (_now(), request_id))
+    log_event(conn, request_id, "released", staff.id, _clean(reason))
+    conn.commit()
+    return get_request(conn, request_id)
+
+
+def complete(conn: sqlite3.Connection, request_id: int, staff_id: int, note: str | None = None,
+             request_cleanup: bool = False) -> TeamRequest:
+    """Finish a request. Open follow-ups do NOT block it – the follow-up is its own request.
+    `request_cleanup`: a repair left dirt -> housekeeping gets a linked follow-up automatically."""
+    staff, req = get_staff(conn, staff_id), get_request(conn, request_id)
+    _own_department(staff, req)
+    if req.status != "in_progress":
+        raise TeamError("Claim the request first, then complete it.")
+    note = _clean(note)
+    now = _now()
+    conn.execute("UPDATE service_requests SET status = 'done', resolution_note = ?, completed_at = ?, updated_at = ?, "
+                 "assigned_staff_id = COALESCE(assigned_staff_id, ?) WHERE id = ?",
+                 (note, now, now, staff.id, request_id))
+    conn.execute("UPDATE alerts SET status = 'cancelled', answered_at = ? WHERE request_id = ? AND status = 'pending'",
+                 (now, request_id))
+    log_event(conn, request_id, "completed", staff.id, note)
+    conn.commit()
+    if request_cleanup and req.department != "housekeeping":
+        follow_up(conn, request_id, staff_id, "housekeeping",
+                  f"Nachreinigung nach Reparatur: {req.description}"[:500])
+    return get_request(conn, request_id)
+
+
+def reassign(conn: sqlite3.Connection, request_id: int, staff_id: int, to_department: str,
+             reason: str | None = None) -> TeamRequest:
+    """'Wrong department' – the request moves on, and the correction is logged as feedback on the AI routing."""
+    staff, req = get_staff(conn, staff_id), get_request(conn, request_id)
+    _own_department(staff, req)
+    if to_department not in TICKET_DEPARTMENTS or to_department == req.department:
+        raise TeamError("Choose a different department.")
+    if req.status not in ("open", "in_progress"):
+        raise TeamError("Completed requests cannot be reassigned.")
+    conn.execute("UPDATE service_requests SET department = ?, status = 'open', assigned_staff_id = NULL, "
+                 "updated_at = ? WHERE id = ?", (to_department, _now(), request_id))
+    log_event(conn, request_id, "reassigned", staff.id, _clean(reason), req.department, to_department)
+    conn.commit()
+    return get_request(conn, request_id)
+
+
+def follow_up(conn: sqlite3.Connection, request_id: int, staff_id: int, department: str, description: str,
+              priority: Priority = "normal") -> TeamRequest:
+    """E.g. maintenance repaired the TV and asks housekeeping to clean up afterwards."""
+    staff, parent = get_staff(conn, staff_id), get_request(conn, request_id)
+    if department not in TICKET_DEPARTMENTS:
+        raise TeamError("Unknown department.")
+    description = _clean(description)
+    if not description:
+        raise TeamError("Describe what needs to be done.")
+    get_room(conn, parent.room_number)
+    booking = conn.execute("SELECT booking_id FROM service_requests WHERE id = ?", (request_id,)).fetchone()[0]
+    now = _now()
+    cur = conn.execute(
+        "INSERT INTO service_requests (booking_id, room_number, department, category, description, priority, status, "
+        "created_at, updated_at, parent_id, created_by) VALUES (?, ?, ?, 'follow_up', ?, ?, 'open', ?, ?, ?, 'staff')",
+        (booking, parent.room_number, department, description, priority, now, now, request_id),
+    )
+    child = cur.lastrowid
+    log_event(conn, child, "created", staff.id, description, staff.department, department, related_request_id=request_id)
+    log_event(conn, request_id, "follow_up", staff.id, description, staff.department, department,
+              related_request_id=child)
+    conn.commit()
+    dispatch(conn, child)  # alert the right person in the other department
+    return get_request(conn, child)
+
+
+def ask_front_desk(conn: sqlite3.Connection, request_id: int, staff_id: int, text: str) -> TeamRequest:
+    staff = get_staff(conn, staff_id)
+    get_request(conn, request_id)
+    text = _clean(text)
+    if not text:
+        raise TeamError("Write your question.")
+    log_event(conn, request_id, "question", staff.id, text, staff.department, "front_desk")
+    conn.execute("UPDATE service_requests SET updated_at = ? WHERE id = ?", (_now(), request_id))
+    conn.commit()
+    return get_request(conn, request_id)
+
+
+def answer_question(conn: sqlite3.Connection, request_id: int, staff_id: int, text: str) -> TeamRequest:
+    staff = get_staff(conn, staff_id)
+    if staff.department != "front_desk":
+        raise TeamError("Only the front desk answers questions.")
+    req = get_request(conn, request_id)
+    if not req.open_question:
+        raise TeamError("There is no open question on this request.")
+    text = _clean(text)
+    if not text:
+        raise TeamError("Write your answer.")
+    log_event(conn, request_id, "answer", staff.id, text, "front_desk")
+    conn.execute("UPDATE service_requests SET updated_at = ? WHERE id = ?", (_now(), request_id))
+    conn.commit()
+    return get_request(conn, request_id)
+
+
+# --- Kitchen: room-service orders ------------------------------------------------------------------
+
+ORDER_FLOW = {"placed": "preparing", "preparing": "delivered"}
+
+
+def list_kitchen_orders(conn: sqlite3.Connection) -> list[dict]:
+    orders = []
+    for o in conn.execute("SELECT * FROM room_service_orders ORDER BY created_at DESC LIMIT 50"):
+        items = conn.execute(
+            "SELECT oi.quantity, m.name_de, m.name_en FROM room_service_order_items oi "
+            "JOIN menu_items m ON m.id = oi.menu_item_id WHERE oi.order_id = ?", (o["id"],)).fetchall()
+        orders.append({**dict(o), "items": [dict(i) for i in items]})
+    return orders
+
+
+def advance_order(conn: sqlite3.Connection, order_id: int, staff_id: int) -> dict:
+    staff = get_staff(conn, staff_id)
+    if staff.department != "room_service":
+        raise TeamError("Only the kitchen / room service team updates orders.")
+    row = conn.execute("SELECT status FROM room_service_orders WHERE id = ?", (order_id,)).fetchone()
+    if row is None:
+        raise NotFoundError(f"Unknown order {order_id}")
+    nxt = ORDER_FLOW.get(row["status"])
+    if nxt is None:
+        raise TeamError(f"Order is already {row['status']}.")
+    conn.execute("UPDATE room_service_orders SET status = ? WHERE id = ?", (nxt, order_id))
+    conn.commit()
+    return next(o for o in list_kitchen_orders(conn) if o["id"] == order_id)
+
+
+# --- Presence, locations and the hotel plan ----------------------------------------------------------
+# Where is someone? Derived from their work – NOT tracked: the room of the request they are working on,
+# otherwise the home base of their department. Tracking employees' positions would be personal data with
+# strict rules (GDPR, works council); the task-based view gives the shift lead what they need.
+
+HOME_BASE = {
+    "housekeeping": ("Wäscherei", 0),
+    "maintenance": ("Werkstatt", -1),
+    "front_desk": ("Rezeption", 0),
+    "room_service": ("Küche", 0),
+}
+
+
+def set_presence(conn: sqlite3.Connection, staff_id: int, presence: str) -> Staff:
+    get_staff(conn, staff_id)
+    if presence not in ("on_duty", "break", "off"):
+        raise TeamError("Unknown presence.")
+    conn.execute("UPDATE staff SET presence = ? WHERE id = ?", (presence, staff_id))
+    conn.commit()
+    return get_staff(conn, staff_id)
+
+
+def _current_work(conn: sqlite3.Connection) -> dict[int, tuple[int, str, int]]:
+    """staff_id -> (request_id, room, floor) for everyone working on an in-progress request (assignee or helper)."""
+    work: dict[int, tuple[int, str, int]] = {}
+    rows = conn.execute("""
+        SELECT r.id, r.room_number, rm.floor, r.assigned_staff_id AS sid, r.updated_at FROM service_requests r
+        JOIN rooms rm ON rm.number = r.room_number WHERE r.status = 'in_progress' AND r.assigned_staff_id IS NOT NULL
+        UNION ALL
+        SELECT r.id, r.room_number, rm.floor, a.staff_id AS sid, a.answered_at FROM alerts a
+        JOIN service_requests r ON r.id = a.request_id JOIN rooms rm ON rm.number = r.room_number
+        WHERE a.status = 'accepted' AND r.status = 'in_progress'
+        ORDER BY 5""")
+    for r in rows:
+        work[r["sid"]] = (r["id"], r["room_number"], r["floor"])  # latest wins
+    return work
+
+
+class StaffLocation(BaseModel):
+    staff: Staff
+    busy: bool
+    request_id: int | None
+    room: str | None
+    floor: int | None
+    place: str  # human-readable: "Zimmer 304 (3. OG)", "Werkstatt (UG)", "Pause", "nicht im Dienst"
+
+
+def _floor_name(floor: int) -> str:
+    return {-1: "UG", 0: "EG"}.get(floor, f"{floor}. OG")
+
+
+def staff_locations(conn: sqlite3.Connection) -> list[StaffLocation]:
+    work = _current_work(conn)
+    out = []
+    for s in list_staff(conn):
+        if s.presence == "off":
+            out.append(StaffLocation(staff=s, busy=False, request_id=None, room=None, floor=None, place="nicht im Dienst"))
+        elif s.presence == "break":
+            out.append(StaffLocation(staff=s, busy=False, request_id=None, room=None, floor=0, place="Pause"))
+        elif s.id in work:
+            rid, room, floor = work[s.id]
+            out.append(StaffLocation(staff=s, busy=True, request_id=rid, room=room, floor=floor,
+                                     place=f"Zimmer {room} ({_floor_name(floor)})"))
+        else:
+            name, floor = HOME_BASE[s.department]
+            out.append(StaffLocation(staff=s, busy=False, request_id=None, room=None, floor=floor,
+                                     place=f"{name} ({_floor_name(floor)})"))
+    return out
+
+
+def hotel_plan(conn: sqlite3.Connection) -> dict:
+    """Floors with rooms, open/in-progress requests per room, and where the staff are."""
+    locations = staff_locations(conn)
+    reqs = conn.execute("SELECT room_number, status, priority FROM service_requests "
+                        "WHERE status IN ('open', 'in_progress')").fetchall()
+    floors: dict[int, list[dict]] = {}
+    for r in conn.execute("SELECT number, floor, status, cleaning_status FROM rooms ORDER BY floor, number"):
+        mine = [q for q in reqs if q["room_number"] == r["number"]]
+        floors.setdefault(r["floor"], []).append({
+            "number": r["number"], "out_of_service": r["status"] == "out_of_service",
+            "open": sum(q["status"] == "open" for q in mine),
+            "in_progress": sum(q["status"] == "in_progress" for q in mine),
+            "urgent": any(q["priority"] in ("urgent", "high") for q in mine),
+            "staff": [f"{loc.staff.first_name}" for loc in locations if loc.room == r["number"]],
+        })
+    zones = [{"name": name, "floor": floor, "label": f"{name} ({_floor_name(floor)})",
+              "staff": [loc.staff.first_name for loc in locations
+                        if loc.room is None and loc.staff.presence == "on_duty" and HOME_BASE[loc.staff.department][0] == name]}
+             for name, floor in dict.fromkeys(HOME_BASE.values())]
+    zones.append({"name": "Pause", "floor": 0, "label": "Pause",
+                  "staff": [loc.staff.first_name for loc in locations if loc.staff.presence == "break"]})
+    return {"floors": [{"floor": f, "label": _floor_name(f), "rooms": rooms} for f, rooms in sorted(floors.items(), reverse=True)],
+            "zones": zones, "staff": [loc.model_dump() for loc in locations]}
+
+
+# --- Targeted alerts ----------------------------------------------------------------------------------
+# Deterministic and explainable: the agent decides HOW MANY people a request needs (people_needed, urgent
+# means at least 2); the code decides WHO – free before busy, nearest floor first, never someone on break.
+
+def _candidates(conn: sqlite3.Connection, request_id: int, department: str, room_floor: int) -> list[tuple[Staff, str]]:
+    work = _current_work(conn)
+    asked = {r[0] for r in conn.execute("SELECT staff_id FROM alerts WHERE request_id = ?", (request_id,))}
+    ranked = []
+    for s in list_staff(conn):
+        if s.department != department or s.presence != "on_duty" or s.id in asked:
+            continue
+        busy = s.id in work
+        floor = work[s.id][2] if busy else HOME_BASE[s.department][1]
+        distance = abs(floor - room_floor)
+        where = f"Zimmer {work[s.id][1]}" if busy else HOME_BASE[s.department][0]
+        reason = f"{'beschäftigt' if busy else 'frei'} · {where} · {distance} Etage(n) entfernt"
+        ranked.append((busy, distance, s.role == "lead", s.id, s, reason))
+    ranked.sort(key=lambda t: t[:4])
+    return [(t[4], t[5]) for t in ranked]
+
+
+def dispatch(conn: sqlite3.Connection, request_id: int, count: int | None = None) -> list[AlertInfo]:
+    """Alert the best `count` staff members (default: people_needed minus those already on it)."""
+    req = conn.execute("SELECT r.*, rm.floor FROM service_requests r JOIN rooms rm ON rm.number = r.room_number "
+                       "WHERE r.id = ?", (request_id,)).fetchone()
+    if req is None or req["status"] not in ("open", "in_progress"):
+        return []
+    if req["department"] not in ("housekeeping", "maintenance", "front_desk"):
+        return []
+    if count is None:
+        active = conn.execute("SELECT COUNT(*) FROM alerts WHERE request_id = ? AND status IN ('pending', 'accepted')",
+                              (request_id,)).fetchone()[0]
+        count = max(0, req["people_needed"] - active - (1 if req["assigned_staff_id"] and active == 0 else 0))
+    now = _now()
+    for staff, reason in _candidates(conn, request_id, req["department"], req["floor"])[:count]:
+        conn.execute("INSERT INTO alerts (request_id, staff_id, status, reason, created_at) VALUES (?, ?, 'pending', ?, ?)",
+                     (request_id, staff.id, reason, now))
+        log_event(conn, request_id, "alerted", staff.id, reason)
+    conn.commit()
+    return _alerts(conn, request_id)
+
+
+class MyAlert(BaseModel):
+    alert: AlertInfo
+    request: TeamRequest
+
+
+def my_alerts(conn: sqlite3.Connection, staff_id: int) -> list[MyAlert]:
+    rows = conn.execute("SELECT id, request_id FROM alerts WHERE staff_id = ? AND status = 'pending' ORDER BY id DESC",
+                        (staff_id,)).fetchall()
+    out = []
+    for r in rows:
+        req = get_request(conn, r["request_id"])
+        out.append(MyAlert(alert=next(a for a in req.alerts if a.id == r["id"]), request=req))
+    return out
+
+
+def respond_alert(conn: sqlite3.Connection, alert_id: int, staff_id: int, accept: bool) -> TeamRequest:
+    row = conn.execute("SELECT * FROM alerts WHERE id = ?", (alert_id,)).fetchone()
+    if row is None or row["staff_id"] != staff_id:
+        raise NotFoundError("Unknown alert")
+    if row["status"] != "pending":
+        raise TeamError(f"Alert already {row['status']}.")
+    rid, now = row["request_id"], _now()
+    req = get_request(conn, rid)
+    if accept:
+        conn.execute("UPDATE alerts SET status = 'accepted', answered_at = ? WHERE id = ?", (now, alert_id))
+        if req.status == "open":  # the first to accept takes the lead on the request
+            conn.execute("UPDATE service_requests SET status = 'in_progress', assigned_staff_id = ?, updated_at = ? "
+                         "WHERE id = ?", (staff_id, now, rid))
+            log_event(conn, rid, "claimed", staff_id, "über Alarm angenommen")
+        else:
+            log_event(conn, rid, "joined", staff_id)
+        accepted = conn.execute("SELECT COUNT(*) FROM alerts WHERE request_id = ? AND status = 'accepted'",
+                                (rid,)).fetchone()[0]
+        if accepted >= req.people_needed:  # enough people – stop asking the others
+            conn.execute("UPDATE alerts SET status = 'cancelled', answered_at = ? WHERE request_id = ? "
+                         "AND status = 'pending'", (now, rid))
+        conn.commit()
+    else:
+        conn.execute("UPDATE alerts SET status = 'declined', answered_at = ? WHERE id = ?", (now, alert_id))
+        log_event(conn, rid, "declined", staff_id)
+        conn.commit()
+        dispatch(conn, rid, 1)  # ask the next best person
+    return get_request(conn, rid)

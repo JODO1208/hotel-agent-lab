@@ -181,6 +181,33 @@ The validator rejects answers that call simulated data "current"/"live" (one ret
 tool error ("unavailable – do not guess"); there is no silent fallback to simulated data. Evaluations always
 use the simulated services.
 
+## Team view (`app/hotel/team.py`, `app/api/team.py`, `frontend/src/team/`)
+
+```
+          claim                complete (+ internal note)
+  open ──────────▶ in_progress ────────────────────────▶ done
+   ▲                 │   │
+   └──── release ────┘   ├─ reassign (wrong department) ─▶ open in the other department   (routing feedback)
+                         ├─ follow-up ─▶ new request for another department (parent_id)
+                         └─ question to the front desk ─▶ answer
+```
+
+Tables: `staff`, `request_events` (activity log: who, what, when; `from/to_department` for reassignments),
+new columns on `service_requests` (`assigned_staff_id`, `parent_id`, `created_by`, `resolution_note`,
+`completed_at`; added to older databases by `migrate()`). The guest overview and the agent tool
+`get_my_service_requests` show status and the staff member's first name – never internal notes. Status
+questions ("Is the TV fixed?") no longer make the validator create a new ticket.
+
+### Alerts, presence, hotel plan
+The agent sets `people_needed` (1–3) on `create_service_request`; urgent requests always get at least 2.
+`team.dispatch()` then alerts the best-placed staff of the department – deterministic and explainable:
+free before busy, nearest floor first (current request's room, otherwise the home base: Werkstatt UG,
+Wäscherei/Rezeption/Küche EG), leads last, never anyone on break or off duty. Accepting claims the request
+(or joins it); once enough people accepted, pending alerts are cancelled; declining alerts the next person.
+Completing a maintenance request can create a linked housekeeping follow-up ("cleanup"), suggested by a
+keyword rule for messy work. `GET /api/team/plan` returns floors, rooms with open/in-progress counts and
+staff locations.
+
 ## Tracing
 
 `AgentRunner` consumes `astream_events` and builds both the SSE stream and the trace: workflow nodes, model

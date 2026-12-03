@@ -48,6 +48,9 @@ export interface ServiceRequest {
   priority: 'low' | 'normal' | 'high' | 'urgent'
   status: 'open' | 'in_progress' | 'done' | 'cancelled'
   created_at: string
+  /** Version 6.1: first name of the staff member working on it (live from the team view) */
+  assigned_to?: string | null
+  completed_at?: string | null
 }
 
 export interface Confirmation {
@@ -184,6 +187,155 @@ export interface IntegrationStatus {
   last_error: string | null
   avg_latency_ms: number | null
   last_latency_ms: number | null
+}
+
+/** Team view (Version 6.1) */
+export type TeamDepartment = 'housekeeping' | 'maintenance' | 'front_desk' | 'room_service'
+export type TicketDepartment = 'housekeeping' | 'maintenance' | 'front_desk'
+
+export type Presence = 'on_duty' | 'break' | 'off'
+
+export interface StaffMember {
+  id: number
+  first_name: string
+  last_name: string
+  department: TeamDepartment
+  role: 'staff' | 'lead'
+  presence: Presence
+}
+
+export interface AlertInfo {
+  id: number
+  staff_id: number
+  staff_name: string
+  status: 'pending' | 'accepted' | 'declined' | 'cancelled'
+  reason: string
+}
+
+export interface StaffLocation {
+  staff: StaffMember
+  busy: boolean
+  request_id: number | null
+  room: string | null
+  floor: number | null
+  place: string
+}
+
+export interface HotelPlan {
+  floors: {
+    floor: number
+    label: string
+    rooms: { number: string; out_of_service: boolean; open: number; in_progress: number; urgent: boolean; staff: string[] }[]
+  }[]
+  zones: { name: string; floor: number; label: string; staff: string[] }[]
+  staff: StaffLocation[]
+}
+
+export interface RequestEvent {
+  id: number
+  kind:
+    | 'created'
+    | 'claimed'
+    | 'released'
+    | 'completed'
+    | 'reassigned'
+    | 'follow_up'
+    | 'question'
+    | 'answer'
+    | 'alerted'
+    | 'joined'
+    | 'declined'
+  staff_id: number | null
+  staff_name: string | null
+  text: string | null
+  from_department: string | null
+  to_department: string | null
+  related_request_id: number | null
+  created_at: string
+}
+
+export interface TeamRequest {
+  id: number
+  room_number: string
+  guest_name: string | null
+  department: string
+  category: string
+  description: string
+  priority: 'low' | 'normal' | 'high' | 'urgent'
+  status: 'open' | 'in_progress' | 'done' | 'cancelled'
+  created_at: string
+  updated_at: string
+  created_by: 'agent' | 'staff' | 'seed'
+  assigned_staff_id: number | null
+  assigned_to: string | null
+  parent_id: number | null
+  resolution_note: string | null
+  completed_at: string | null
+  open_question: boolean
+  people_needed: number
+  team: string[]
+  alerts: AlertInfo[]
+  cleanup_suggested: boolean
+  events: RequestEvent[]
+}
+
+export interface KitchenOrder {
+  id: number
+  room_number: string
+  status: 'placed' | 'preparing' | 'delivered' | 'cancelled'
+  special_requests: string | null
+  total: number
+  created_at: string
+  items: { quantity: number; name_de: string; name_en: string }[]
+}
+
+async function postJson<T>(path: string, body: unknown): Promise<T> {
+  const res = await fetch(`/api${path}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+  if (!res.ok) {
+    const detail = await res.json().catch(() => ({}))
+    const d = (detail as { detail?: unknown }).detail
+    throw new ApiError(res.status, typeof d === 'string' ? d : res.statusText)
+  }
+  return (await res.json()) as T
+}
+
+export const teamApi = {
+  staff: () => getJson<StaffMember[]>('/team/staff'),
+  requests: (department: TicketDepartment) => getJson<TeamRequest[]>(`/team/requests?department=${department}`),
+  questions: () => getJson<TeamRequest[]>('/team/questions'),
+  request: (id: number) => getJson<TeamRequest>(`/team/requests/${id}`),
+  claim: (id: number, staff_id: number) => postJson<TeamRequest>(`/team/requests/${id}/claim`, { staff_id }),
+  release: (id: number, staff_id: number, reason?: string) =>
+    postJson<TeamRequest>(`/team/requests/${id}/release`, { staff_id, reason }),
+  complete: (id: number, staff_id: number, note?: string, request_cleanup = false) =>
+    postJson<TeamRequest>(`/team/requests/${id}/complete`, { staff_id, note, request_cleanup }),
+  reassign: (id: number, staff_id: number, department: TicketDepartment, reason?: string) =>
+    postJson<TeamRequest>(`/team/requests/${id}/reassign`, { staff_id, department, reason }),
+  followUp: (id: number, staff_id: number, department: TicketDepartment, description: string) =>
+    postJson<TeamRequest>(`/team/requests/${id}/follow-up`, { staff_id, department, description }),
+  question: (id: number, staff_id: number, text: string) =>
+    postJson<TeamRequest>(`/team/requests/${id}/question`, { staff_id, text }),
+  answer: (id: number, staff_id: number, text: string) =>
+    postJson<TeamRequest>(`/team/requests/${id}/answer`, { staff_id, text }),
+  orders: () => getJson<KitchenOrder[]>('/team/orders'),
+  plan: () => getJson<HotelPlan>('/team/plan'),
+  alerts: (staffId: number) => getJson<{ alert: AlertInfo; request: TeamRequest }[]>(`/team/alerts?staff_id=${staffId}`),
+  respond: (alertId: number, staff_id: number, accept: boolean) =>
+    postJson<TeamRequest>(`/team/alerts/${alertId}/respond`, { staff_id, accept }),
+  setPresence: async (staffId: number, presence: Presence) => {
+    const res = await fetch(`/api/team/staff/${staffId}/presence`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ presence }),
+    })
+    if (!res.ok) throw new ApiError(res.status, res.statusText)
+    return (await res.json()) as StaffMember
+  },
+  advanceOrder: (id: number, staff_id: number) => postJson<KitchenOrder>(`/team/orders/${id}/advance`, { staff_id }),
 }
 
 export interface VoiceStatus {

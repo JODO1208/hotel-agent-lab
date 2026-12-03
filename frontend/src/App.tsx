@@ -9,6 +9,7 @@ import { type Lang, t } from './lib/i18n'
 
 // The AI Lab (incl. React Flow) is only loaded when opened – guests never download it.
 const LabView = lazy(() => import('./lab/LabView').then((m) => ({ default: m.LabView })))
+const TeamView = lazy(() => import('./team/TeamView').then((m) => ({ default: m.TeamView })))
 
 function readStored<T extends string>(key: string, allowed: readonly T[], fallback: T): T {
   try {
@@ -28,7 +29,9 @@ function store(key: string, value: string) {
 }
 
 export default function App() {
-  const [view, setView] = useState<View>(() => (location.hash === '#lab' ? 'lab' : 'guest'))
+  const [view, setView] = useState<View>(() =>
+    location.hash === '#lab' ? 'lab' : location.hash === '#team' ? 'team' : 'guest',
+  )
   const [lang, setLang] = useState<Lang>(() => readStored('lumen.lang', ['de', 'en', 'fr', 'es', 'it'] as const, 'de'))
   const [health, setHealth] = useState<Health | null>(null)
   const [backendDown, setBackendDown] = useState(false)
@@ -68,13 +71,19 @@ export default function App() {
   }, [room])
 
   useEffect(refreshStay, [refreshStay])
+  // Live status for the guest: the team works on requests in another view or browser – poll gently.
+  useEffect(() => {
+    const id = window.setInterval(refreshStay, 10_000)
+    return () => window.clearInterval(id)
+  }, [refreshStay])
   // Without a room there is no stay; stale data for the previous room is never shown.
   const currentStay = room && stay?.room_number === room ? stay : null
 
   const changeView = (v: View) => {
     setView(v)
     if (v === 'lab') setLabLoaded(true)
-    history.replaceState(null, '', v === 'lab' ? '#lab' : '#')
+    if (v === 'guest') refreshStay() // the team may have changed the status of the guest's requests
+    history.replaceState(null, '', v === 'guest' ? '#' : `#${v}`)
   }
 
   const changeLang = (l: Lang) => {
@@ -131,6 +140,13 @@ export default function App() {
             resetSignal={chatEpoch}
           />
         </div>
+        {view === 'team' && (
+          <div className="h-full">
+            <Suspense fallback={<p className="p-6 text-sm text-muted">Team-Ansicht wird geladen …</p>}>
+              <TeamView />
+            </Suspense>
+          </div>
+        )}
         {labLoaded && (
           <div className={view === 'lab' ? 'h-full' : 'hidden'}>
             <Suspense fallback={<p className="p-6 text-sm text-muted">AI Lab wird geladen …</p>}>

@@ -5,6 +5,40 @@ Neueste Einträge oben.
 
 ---
 
+## 2026-12-03 – Version 6.1: Team-Ansicht
+
+### Was gebaut wurde
+- **Dritter Bereich „Team“** neben Rezeption und AI Lab. Mitarbeiter wählen sich selbst aus (simulierte Anmeldung, 8 fiktive Personen in Housekeeping, Technik, Rezeption, Küche).
+- **Aufgaben-Board pro Abteilung:** Offen / In Arbeit / Erledigt, sortiert nach Dringlichkeit, „Nur meine“-Filter, Aktualisierung alle 5 s.
+- **Aktionen:** Übernehmen · Erledigt mit interner Notiz · Zurückgeben · **Falsch zugewiesen** (Abteilung + Grund, das Ticket wandert weiter) · **Folgeauftrag** an eine andere Abteilung (z. B. Technik → „nach der Reparatur reinigen“, verknüpft) · **Rückfrage an die Rezeption**, die Rezeption sieht eine eigene Spalte „Rückfragen an euch“ und antwortet.
+- **Küche:** Room-Service-Bestellungen Bestellt → In Zubereitung → Geliefert.
+- **Verlauf pro Ticket** (`request_events`): wer hat was wann getan – inklusive „von der KI angelegt“.
+- **Gast und KI sehen den Live-Status:** „In Arbeit · bearbeitet von Tom“, danach „Erledigt“. Interne Notizen erreichen weder Gast noch Modell.
+- **Migration:** Neue Spalten und Mitarbeiter werden in eine bestehende Demo-Datenbank per `ALTER TABLE` eingespielt – kein Neu-Seeden nötig.
+- 13 neue Backend-Tests (Zustandsübergänge, Berechtigungen, Folgeaufträge, Rückfragen, Datenschutz, Migration, API, Produktionsmodus).
+
+### Entscheidungen
+- **Zustandsmaschine im Code, nicht in der Oberfläche:** Wer was in welchem Zustand darf, prüft das Backend (z. B. nur die eigene Abteilung, Abschluss nur nach Übernahme). Die Oberfläche zeigt nur passende Buttons – die Regel lebt auf dem Server.
+- **Audit-Log als Datenquelle:** Jede Aktion ist ein Ereignis. „Falsch zugewiesen: Housekeeping → Technik, Grund …“ ist gleichzeitig ein **menschliches Label** für die KI-Zuordnung – Grundlage für 6.2.
+- **Interne vs. gästesichtbare Daten getrennt:** zwei Modelle (`TeamRequest` intern, `ServiceRequest` für Gast und Agent). Ein Test stellt sicher, dass eine interne Notiz nie in der Gastansicht auftaucht.
+- **Keine Anmeldung, aber auch nicht öffentlich:** Wie das AI Lab sind die Team-Endpunkte nur im Entwicklungsmodus aktiv.
+- **Polling statt Push** für 6.1 (einfach, robust); Live-Push folgt mit dem Hotelplan in 6.3.
+
+### Was der Live-Test gezeigt hat
+- Durchgespielt: Tom (Technik) übernimmt „Probleme mit dem Fernseher“ → Folgeauftrag an Housekeeping → Rückfrage „Gast nicht im Zimmer – darf ich rein?“ → Lea (Rezeption) antwortet → Tom schließt mit Notiz ab. Der Gast sah zwischendurch „In Arbeit · Tom“, am Ende „Erledigt“; die interne Notiz („Scherben lagen noch am TV-Board“) nicht.
+- **Neuer Fehler gefunden:** Auf „Ist der Fernseher schon repariert?“ antwortete die KI richtig („bereits repariert“) – **und legte ein neues Ticket an**. Die Prüfregel verlangte bei Technik-/Housekeeping-Anliegen immer ein Ticket, auch bei reinen Statusfragen. Jetzt gilt: Wer den Status abgefragt hat (`get_my_service_requests`), braucht kein neues Ticket. Erst durch die Team-Seite wurde dieser Fehler sichtbar – vorher hätte niemand das doppelte Ticket bemerkt.
+
+### Nachtrag: Hotelplan, Alarmierung, Nachreinigung (Feedback aus dem Test)
+- **Bug:** Nach „Folgeauftrag“ sprang die Ansicht auf das *neue* Ticket (z. B. Housekeeping) – dort hatte der Techniker keinen „Erledigt“-Knopf. Die Aktion gibt das neue Ticket zurück, die Oberfläche zeigte blind „das Ergebnis“. Jetzt bleibt sie auf der eigenen Aufgabe und meldet „Folgeauftrag #26 an Housekeeping angelegt“. Offene Folgeaufträge blockieren den Abschluss nicht (Test).
+- **Hotelplan:** Etagen mit Zimmern (offen/in Arbeit/dringend), Stammbereiche (Werkstatt UG, Wäscherei, Rezeption, Küche, Pause) und „Wer ist wo?“. Der Ort **ergibt sich aus der Arbeit** (Zimmer der laufenden Aufgabe, sonst Stammbereich) – bewusst keine Ortung: Positionsdaten von Beschäftigten sind personenbezogen und mitbestimmungspflichtig. Mitarbeiter setzen ihren Status selbst (Im Dienst / Pause / Feierabend).
+- **Gezielte Alarmierung – Arbeitsteilung KI/Code:** Der Agent entscheidet *wie viele* (`people_needed`, dringend ≥ 2), der Code entscheidet *wen* – frei vor beschäftigt, nächste Etage zuerst, Leitung zuletzt, niemand in der Pause. Jede Auswahl hat eine sichtbare Begründung („frei · Werkstatt · 3 Etage(n) entfernt“). Annehmen übernimmt bzw. hilft mit; sind genug Leute da, werden die übrigen Alarme zurückgezogen; Ablehnen alarmiert automatisch die nächste Person.
+- **Nachreinigung:** Beim Abschluss einer Reparatur gibt es „Housekeeping zur Nachreinigung anfordern“ – vorausgewählt, wenn die Arbeit typischerweise Schmutz hinterlässt (Wasser, Rohr, Bohren, Scherben …). Housekeeping wird dann sofort alarmiert.
+- **Live-Test:** Gast meldet „Wasser läuft aus dem Rohr unter dem Waschbecken“ → der Agent wählte selbst *dringend* und *2 Personen* → Tom und Sven alarmiert, beide nehmen an → Hotelplan zeigt beide in Zimmer 208 → Tom schließt ab, Nachreinigung war vorausgewählt → Ali (Housekeeping, frei, 2 Etagen entfernt) wird alarmiert. Der Gast sieht die Reparatur als erledigt und die Nachreinigung als offen.
+- **Technik-Lektion:** SQLite kann eine CHECK-Bedingung nicht nachträglich ändern. Für neue Verlaufsarten baut die Migration die Tabelle `request_events` einmalig um (umbenennen, neu anlegen, Daten kopieren) – getestet auf einer Kopie der laufenden Datenbank, alle Einträge blieben erhalten.
+- 10 weitere Backend-Tests (290 gesamt).
+
+---
+
 ## 2026-12-02 – Version 5.5: Hybrid aus Workflow und Multi-Agent
 
 ### Was gebaut wurde

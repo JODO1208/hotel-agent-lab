@@ -121,8 +121,53 @@ CREATE TABLE IF NOT EXISTS service_requests (
     priority            TEXT NOT NULL CHECK (priority IN ('low', 'normal', 'high', 'urgent')),
     status              TEXT NOT NULL CHECK (status IN ('open', 'in_progress', 'done', 'cancelled')),
     created_at          TEXT NOT NULL,
-    updated_at          TEXT NOT NULL
+    updated_at          TEXT NOT NULL,
+    -- Version 6.1 (team view). Existing databases get these columns via app/db/connection.py:migrate()
+    assigned_staff_id   INTEGER REFERENCES staff(id),
+    parent_id           INTEGER REFERENCES service_requests(id),   -- follow-up of another request
+    created_by          TEXT NOT NULL DEFAULT 'agent' CHECK (created_by IN ('agent', 'staff', 'seed')),
+    resolution_note     TEXT,                                       -- internal, never shown to the guest
+    completed_at        TEXT,
+    people_needed       INTEGER NOT NULL DEFAULT 1 CHECK (people_needed BETWEEN 1 AND 3)
 );
+
+-- Hotel staff (simulated – no real people, no login yet)
+CREATE TABLE IF NOT EXISTS staff (
+    id                  INTEGER PRIMARY KEY,
+    first_name          TEXT NOT NULL,
+    last_name           TEXT NOT NULL,
+    department          TEXT NOT NULL CHECK (department IN ('housekeeping', 'maintenance', 'front_desk', 'room_service')),
+    role                TEXT NOT NULL DEFAULT 'staff' CHECK (role IN ('staff', 'lead')),
+    presence            TEXT NOT NULL DEFAULT 'on_duty' CHECK (presence IN ('on_duty', 'break', 'off'))
+);
+
+-- Targeted alerts: the system asks specific staff to take a request (Version 6.1b)
+CREATE TABLE IF NOT EXISTS alerts (
+    id                  INTEGER PRIMARY KEY,
+    request_id          INTEGER NOT NULL REFERENCES service_requests(id),
+    staff_id            INTEGER NOT NULL REFERENCES staff(id),
+    status              TEXT NOT NULL CHECK (status IN ('pending', 'accepted', 'declined', 'cancelled')),
+    reason              TEXT NOT NULL,   -- why this person was chosen (shown in the team view)
+    created_at          TEXT NOT NULL,
+    answered_at         TEXT,
+    UNIQUE (request_id, staff_id)
+);
+
+-- Activity log per request: who did what and when. Also the source of routing feedback (Version 6.2).
+CREATE TABLE IF NOT EXISTS request_events (
+    id                  INTEGER PRIMARY KEY,
+    request_id          INTEGER NOT NULL REFERENCES service_requests(id),
+    staff_id            INTEGER REFERENCES staff(id),   -- NULL = created by the AI / the system
+    kind                TEXT NOT NULL CHECK (kind IN ('created', 'claimed', 'released', 'completed', 'reassigned',
+                                                      'follow_up', 'question', 'answer', 'alerted',
+                                                      'joined', 'declined')),
+    text                TEXT,
+    from_department     TEXT,
+    to_department       TEXT,
+    related_request_id  INTEGER REFERENCES service_requests(id),
+    created_at          TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_request_events_request ON request_events(request_id);
 
 CREATE TABLE IF NOT EXISTS room_service_orders (
     id                  INTEGER PRIMARY KEY,

@@ -299,12 +299,28 @@ def seed(conn: sqlite3.Connection, ref: date) -> None:
         (8, "301", "housekeeping", "cleaning", "Reinigung vor 9 Uhr gewünscht", "normal", "done", morning - timedelta(hours=1)),
         (5, "110", "housekeeping", "baby_cot", "Babybett aufstellen", "normal", "done", morning - timedelta(days=1)),
     ]
+    # staff are inserted by create_schema() -> migrate(); look them up by department (first = lead)
+    staff_of = {d: [r[0] for r in cur.execute("SELECT id FROM staff WHERE department = ? ORDER BY id", (d,))]
+                for d in ("housekeeping", "maintenance")}
     for booking_id, room, dept, cat, desc, prio, status, created in service_requests:
+        assigned = staff_of[dept][-1] if status in ("in_progress", "done") else None
+        done_at = (created + timedelta(minutes=35)).isoformat() if status == "done" else None
         cur.execute(
             "INSERT INTO service_requests (booking_id, room_number, department, category, description, priority, "
-            "status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (booking_id, room, dept, cat, desc, prio, status, created.isoformat(), created.isoformat()),
+            "status, created_at, updated_at, assigned_staff_id, created_by, resolution_note, completed_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'seed', ?, ?)",
+            (booking_id, room, dept, cat, desc, prio, status, created.isoformat(), created.isoformat(), assigned,
+             "Erledigt, Gast war zufrieden." if status == "done" else None, done_at),
         )
+        rid = cur.lastrowid
+        cur.execute("INSERT INTO request_events (request_id, kind, to_department, created_at) VALUES (?, 'created', ?, ?)",
+                    (rid, dept, created.isoformat()))
+        if assigned:
+            cur.execute("INSERT INTO request_events (request_id, staff_id, kind, created_at) VALUES (?, ?, 'claimed', ?)",
+                        (rid, assigned, (created + timedelta(minutes=5)).isoformat()))
+        if done_at:
+            cur.execute("INSERT INTO request_events (request_id, staff_id, kind, text, created_at) "
+                        "VALUES (?, ?, 'completed', ?, ?)", (rid, assigned, "Erledigt, Gast war zufrieden.", done_at))
 
     cur.executemany(
         "INSERT INTO concierge_offers (category, name_de, name_en, description_de, description_en, price, "

@@ -218,6 +218,7 @@ def create_service_request(
     description: str,
     priority: Literal["low", "normal", "high", "urgent"],
     runtime: Runtime,
+    people_needed: int = 1,
 ) -> str:
     """Create a service request for the guest's room, e.g. extra towels or pillows, cleaning
     (housekeeping), a broken air conditioner, light, TV or Wi-Fi (maintenance), or anything
@@ -232,6 +233,9 @@ def create_service_request(
         priority: "urgent" ONLY for danger to people or property (fire, smoke, flooding, injury, gas smell).
             "high" if the room is hard to use (broken air conditioning or heating, no hot water, no light,
             toilet broken). "normal" for typical wishes (towels, pillows, TV, Wi-Fi). "low" if it can wait.
+        people_needed: How many staff should be alerted at once (1-3). 2 for heavy or difficult jobs (water
+            damage, moving furniture, large spills, several broken things), 3 only for big emergencies.
+            Urgent requests always alert at least 2.
     """
     room = _require_room(runtime)
     with _db(runtime) as conn:
@@ -239,13 +243,16 @@ def create_service_request(
         created = repo.create_service_request(conn, ServiceRequestCreate(
             room_number=room, department=department, category=category, description=description,
             priority=priority, booking_id=booking.id if booking else None,
+            people_needed=min(max(int(people_needed), 1), 3),
         ))
     return _json({"created": created, "simulated": True})
 
 
 @tool(parse_docstring=True)
 def get_my_service_requests(runtime: Runtime) -> str:
-    """List the service requests of the guest's room with their current status."""
+    """List the service requests of the guest's room with their live status from the hotel team:
+    open (waiting), in_progress (assigned_to = first name of the staff member working on it) or done
+    (completed_at). Use it for "Is someone coming?" or "When will it be fixed?" – never promise a time."""
     room = _require_room(runtime)
     with _db(runtime) as conn:
         return _json(repo.list_service_requests(conn, room_number=room))
