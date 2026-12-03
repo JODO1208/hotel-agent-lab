@@ -104,6 +104,13 @@ class Settings(BaseSettings):
 
     cors_origins: list[str] = ["http://localhost:5173", "http://127.0.0.1:5173"]
 
+    # Team view (Version 6.1): staff endpoints without login – development only by default, like the lab
+    team_api_enabled: bool | None = None
+
+    @property
+    def team_enabled(self) -> bool:
+        return self.team_api_enabled if self.team_api_enabled is not None else self.app_env == "development"
+
     @property
     def lab_enabled(self) -> bool:
         return self.lab_api_enabled if self.lab_api_enabled is not None else self.app_env == "development"

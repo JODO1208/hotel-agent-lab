@@ -183,11 +183,12 @@ def build_multi_agent(model: BaseChatModel, settings: Settings, checkpointer: Ba
         tool_msgs = _scratch_tools(scratch)
         is_question = is_clarifying_question(answer)
         created = any(m.name == "create_service_request" and m.status != "error" for m in tool_msgs)
+        status_check = any(m.name == "get_my_service_requests" and m.status != "error" for m in tool_msgs)
         room = runtime.context.room_number
         problem = None
         if not answer:
             problem = "Your answer was empty. Answer the guest."
-        elif spec.action_department and room and not created and not is_question:
+        elif spec.action_department and room and not created and not is_question and not status_check:
             problem = ("You did not create the request. Call create_service_request now, then confirm it briefly. "
                        "Never promise an action you did not perform.")
         elif not state.get("smalltalk") and not tool_msgs and not is_question:
@@ -205,7 +206,7 @@ def build_multi_agent(model: BaseChatModel, settings: Settings, checkpointer: Ba
             # (the evaluation caught a made-up dinner menu here). Hand over honestly instead.
             answer = _unverified_text(state.get("language"), spec.title_de, spec.title_en)
             log_line += "ungrounded after retry → honest handover; "
-        elif problem and spec.action_department and answer and not created and room:
+        elif problem and spec.action_department and answer and not created and not status_check and room:
             department = spec.action_department
             ticket = create_ticket(runtime.context, department, task["request"], complaint=spec.complaint)
             answer += forwarded_note(state.get("language"), ticket.id)

@@ -210,6 +210,9 @@ class ServiceRequest(BaseModel):
     status: Literal["open", "in_progress", "done", "cancelled"]
     created_at: str
     updated_at: str
+    # Version 6.1: guest-safe progress info. Internal notes (resolution_note, questions) are deliberately absent.
+    assigned_to: str | None = None  # first name of the staff member working on it
+    completed_at: str | None = None
 
 
 class ServiceRequestCreate(BaseModel):
@@ -219,6 +222,7 @@ class ServiceRequestCreate(BaseModel):
     description: str = Field(min_length=1, max_length=500)
     priority: Priority = "normal"
     booking_id: int | None = None
+    people_needed: int = Field(default=1, ge=1, le=3)  # decided by the agent; urgent means at least 2
 
 
 class ConciergeOffer(BaseModel):

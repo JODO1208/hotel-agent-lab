@@ -320,10 +320,13 @@ def build_workflow(
         tool_msgs = _tool_messages_this_turn(state["messages"])
         is_question = is_clarifying_question(answer)
         created = any(m.name == "create_service_request" and m.status != "error" for m in tool_msgs)
+        # "Is the TV fixed yet?" is a status question about an existing request, not a new one (Version 6.1)
+        status_check = any(m.name == "get_my_service_requests" and m.status != "error" for m in tool_msgs)
         problem = None
         if not answer:
             problem = "Your answer was empty. Answer the guest."
-        elif intent in ACTION_DEPARTMENTS and runtime.context.room_number and not created and not is_question:
+        elif (intent in ACTION_DEPARTMENTS and runtime.context.room_number and not created and not is_question
+              and not status_check):
             problem = ("You did not create the request. Call create_service_request now with the guest's issue, "
                        "then confirm it briefly. Never promise an action you did not perform.")
         elif intent in GROUNDED_INTENTS and not tool_msgs and not is_question:
@@ -337,7 +340,8 @@ def build_workflow(
         if problem and not state.get("retried"):
             return {"messages": [RemoveMessage(id=last.id)], "retried": True,
                     "validation_feedback": problem, "validation": f"retry: {problem}"}
-        if problem and intent in ACTION_DEPARTMENTS and answer and not created and runtime.context.room_number:
+        if (problem and intent in ACTION_DEPARTMENTS and answer and not created and not status_check
+                and runtime.context.room_number):
             ticket = _create_fallback_ticket(runtime.context, intent, state)
             note = forwarded_note(state.get("language"), ticket.id)
             return {"messages": [RemoveMessage(id=last.id), AIMessage(content=answer + note)],

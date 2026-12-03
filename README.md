@@ -103,6 +103,11 @@ hotel-agent-lab/
   - [x] 5.3 More languages: German, English, French, Spanish, Italian – rule-based language detection, emergency rules and fixed safety texts in all five languages, cross-lingual retrieval on the German knowledge base (measured per language), guest UI and confirmation dialogs translated
   - [x] 5.4 Optional external APIs: weather (Open-Meteo) and exchange rates (Frankfurter/ECB) behind a provider interface – simulated by default, live switchable in the AI Lab; strict HTTP client (host allow-list, HTTPS only, timeouts, size limit, strict schemas, cache), honest errors instead of fake fallbacks, data source labelled by the app
   - [x] 5.5 Hybrid architecture (`AGENT_MODE=hybrid`): the workflow's intent classifier also flags multi-part messages; single requests run through the workflow, only multi-part ones through supervisor + specialists – one graph, one shared state
+- [ ] **Version 6 – Hotel team**
+  - [x] 6.1 Team view: staff pick themselves (simulated login), department boards (open / in progress / done), claim, complete with an internal note, hand back, "wrong department" (re-routes and logs the correction), follow-up requests to another department, questions to the front desk with answers, kitchen board for room-service orders; activity log per request; guests and the agent see the live status (without internal notes)
+  - [ ] 6.2 Routing feedback in the AI Lab: misrouting rate, corrections become evaluation cases
+  - [x] 6.1b Hotel plan and alerts: floors with rooms and open requests, who is where (derived from tasks, no tracking), staff presence (on duty / break / off); the agent decides how many people a request needs (urgent = at least 2), the system alerts the best-placed staff (free before busy, nearest floor first), accept / decline with automatic replacement; completing a messy repair can alert housekeeping for cleaning (pre-ticked for water, drilling, glass …)
+  - [ ] 6.3 Escalation when nobody accepts, live push updates instead of polling
 
 ## Principles
 
@@ -142,7 +147,7 @@ The web app has two areas: **Rezeption** (guest chat – pick a fictional in-hou
 inputs/outputs, timings, tokens and sources · the agent state and memory of the current session · a RAG
 playground). Switch on **Learning** in the header for explain buttons throughout the app.
 
-Things to try: switch the UI language (top right) and write in French, Spanish or Italian · *„Zwei Club Sandwiches aufs Zimmer“* (confirmation dialog) · *„Bitte buche mir einen Late
+Things to try: open **Team** (top), pick a staff member and work through the requests the AI created · switch the UI language (top right) and write in French, Spanish or Italian · *„Zwei Club Sandwiches aufs Zimmer“* (confirmation dialog) · *„Bitte buche mir einen Late
 Check-out bis 12 Uhr“* · *„Ich esse vegetarisch, merk dir das“* (consent, then visible under „Was ich mir
 merke“) · *„Es riecht nach Rauch im Flur“* (deterministic escalation).
 

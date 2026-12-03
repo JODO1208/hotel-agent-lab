@@ -17,6 +17,7 @@ from langgraph.checkpoint.memory import InMemorySaver
 from app.agent.trace import TraceStore
 from app.api import chat, demo, evals, health, hotel, rag, voice
 from app.api import integrations as integrations_api
+from app.api import team as team_api
 from app.config import Settings, get_settings
 from app.db.connection import connect, create_schema, is_initialized
 from app.db.seed import build_database
@@ -96,7 +97,7 @@ def create_app(
     production = settings.app_env == "production"
     app = FastAPI(
         title=settings.app_name,
-        version="0.10.0",
+        version="0.11.0",
         lifespan=lifespan,
         # Interactive docs reveal the whole API surface – development only.
         docs_url=None if production else "/docs",
@@ -124,6 +125,8 @@ def create_app(
     app.include_router(hotel.router, prefix="/api")
     app.include_router(chat.router, prefix="/api")
     app.include_router(voice.router, prefix="/api")
+    if settings.team_enabled:
+        app.include_router(team_api.router, prefix="/api")
     if settings.lab_enabled:
         app.include_router(hotel.lab_router, prefix="/api")
         app.include_router(chat.lab_router, prefix="/api")

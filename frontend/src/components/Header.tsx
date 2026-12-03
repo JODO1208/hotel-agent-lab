@@ -1,8 +1,8 @@
-import { Cpu, FlaskConical, GraduationCap, Hotel } from 'lucide-react'
+import { Cpu, FlaskConical, GraduationCap, Hotel, Users } from 'lucide-react'
 import type { DemoGuest, Health } from '../lib/api'
 import { LANGUAGES, type Lang, t } from '../lib/i18n'
 
-export type View = 'guest' | 'lab'
+export type View = 'guest' | 'team' | 'lab'
 
 interface Props {
   view: View
@@ -45,10 +45,12 @@ export function Header({ view, onView, lang, onLang, guests, room, onRoom, healt
 
         <nav className="flex rounded-full border border-line bg-card p-0.5" aria-label="Bereich">
           {tab('guest', s.guest, Hotel)}
+          {tab('team', s.team, Users)}
           {tab('lab', s.lab, FlaskConical)}
         </nav>
 
-        <label className="flex items-center gap-2 text-sm">
+        {/* The simulated guest login is irrelevant in the team view (staff pick themselves there) */}
+        <label className={`flex items-center gap-2 text-sm ${view === 'team' ? 'hidden' : ''}`}>
           <span className="sr-only sm:not-sr-only sm:text-muted">{s.guestAs}</span>
           <select
             value={room ?? ''}

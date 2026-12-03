@@ -16,6 +16,8 @@ export function localeOf(lang: Lang): string {
 const de = {
   guest: 'Rezeption',
   lab: 'AI Lab',
+  team: "Team",
+  handledBy: "bearbeitet von",
   greetingMorning: 'Guten Morgen',
   greetingDay: 'Guten Tag',
   greetingEvening: 'Guten Abend',
@@ -87,6 +89,8 @@ export type Strings = typeof de
 const en: Strings = {
   guest: 'Front desk',
   lab: 'AI Lab',
+  team: "Team",
+  handledBy: "handled by",
   greetingMorning: 'Good morning',
   greetingDay: 'Good afternoon',
   greetingEvening: 'Good evening',
@@ -156,6 +160,8 @@ const en: Strings = {
 const fr: Strings = {
   guest: 'Réception',
   lab: 'AI Lab',
+  team: "Équipe",
+  handledBy: "pris en charge par",
   greetingMorning: 'Bonjour',
   greetingDay: 'Bonjour',
   greetingEvening: 'Bonsoir',
@@ -225,6 +231,8 @@ const fr: Strings = {
 const es: Strings = {
   guest: 'Recepción',
   lab: 'AI Lab',
+  team: "Equipo",
+  handledBy: "atendido por",
   greetingMorning: 'Buenos días',
   greetingDay: 'Buenas tardes',
   greetingEvening: 'Buenas noches',
@@ -294,6 +302,8 @@ const es: Strings = {
 const it: Strings = {
   guest: 'Reception',
   lab: 'AI Lab',
+  team: "Team",
+  handledBy: "gestito da",
   greetingMorning: 'Buongiorno',
   greetingDay: 'Buon pomeriggio',
   greetingEvening: 'Buonasera',

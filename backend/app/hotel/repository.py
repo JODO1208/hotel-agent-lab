@@ -299,7 +299,10 @@ def list_service_requests(
     if open_only:
         clauses.append("status IN ('open', 'in_progress')")
     where = f" WHERE {' AND '.join(clauses)}" if clauses else ""
-    rows = conn.execute(f"SELECT * FROM service_requests{where} ORDER BY created_at DESC", params)
+    rows = conn.execute(
+        "SELECT r.*, s.first_name AS assigned_to FROM service_requests r LEFT JOIN staff s ON s.id = r.assigned_staff_id"
+        f"{where.replace('room_number', 'r.room_number').replace('status', 'r.status')} ORDER BY r.created_at DESC",
+        params)
     return [ServiceRequest(**_row(r)) for r in rows]
 
 
@@ -307,12 +310,20 @@ def create_service_request(conn: sqlite3.Connection, req: ServiceRequestCreate) 
     """Create a (simulated) ticket for a hotel department."""
     get_room(conn, req.room_number)  # raises NotFoundError for unknown rooms
     now = datetime.now().isoformat(timespec="seconds")
+    people = max(req.people_needed, 2) if req.priority == "urgent" else req.people_needed
     cur = conn.execute(
         "INSERT INTO service_requests (booking_id, room_number, department, category, description, priority, "
-        "status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, 'open', ?, ?)",
-        (req.booking_id, req.room_number, req.department, req.category, req.description, req.priority, now, now),
+        "status, created_at, updated_at, people_needed) VALUES (?, ?, ?, ?, ?, ?, 'open', ?, ?, ?)",
+        (req.booking_id, req.room_number, req.department, req.category, req.description, req.priority, now, now,
+         people),
     )
+    # Activity log for the team view (Version 6.1): created by the AI front desk
+    conn.execute("INSERT INTO request_events (request_id, kind, to_department, created_at) VALUES (?, 'created', ?, ?)",
+                 (cur.lastrowid, req.department, now))
     conn.commit()
+    from app.hotel.team import dispatch  # local import: team imports this module
+
+    dispatch(conn, cur.lastrowid)  # targeted alerts to the best-placed staff (Version 6.1b)
     row = conn.execute("SELECT * FROM service_requests WHERE id = ?", (cur.lastrowid,)).fetchone()
     return ServiceRequest(**_row(row))
 
