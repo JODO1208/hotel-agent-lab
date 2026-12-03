@@ -428,8 +428,13 @@ def staff_locations(conn: sqlite3.Connection) -> list[StaffLocation]:
 def hotel_plan(conn: sqlite3.Connection) -> dict:
     """Floors with rooms, open/in-progress requests per room, and where the staff are."""
     locations = staff_locations(conn)
-    reqs = conn.execute("SELECT room_number, status, priority FROM service_requests "
-                        "WHERE status IN ('open', 'in_progress')").fetchall()
+    reqs = conn.execute("SELECT id, room_number, status, priority, department, description FROM service_requests "
+                        "WHERE status IN ('open', 'in_progress') ORDER BY id").fetchall()
+
+    def person(loc: StaffLocation) -> dict:
+        return {"id": loc.staff.id, "first_name": loc.staff.first_name, "department": loc.staff.department,
+                "presence": loc.staff.presence, "busy": loc.busy, "place": loc.place}
+
     floors: dict[int, list[dict]] = {}
     for r in conn.execute("SELECT number, floor, status, cleaning_status FROM rooms ORDER BY floor, number"):
         mine = [q for q in reqs if q["room_number"] == r["number"]]
@@ -438,14 +443,16 @@ def hotel_plan(conn: sqlite3.Connection) -> dict:
             "open": sum(q["status"] == "open" for q in mine),
             "in_progress": sum(q["status"] == "in_progress" for q in mine),
             "urgent": any(q["priority"] in ("urgent", "high") for q in mine),
-            "staff": [f"{loc.staff.first_name}" for loc in locations if loc.room == r["number"]],
+            "staff": [person(loc) for loc in locations if loc.room == r["number"]],
+            "requests": [{"id": q["id"], "status": q["status"], "priority": q["priority"],
+                          "department": q["department"], "description": q["description"][:120]} for q in mine],
         })
     zones = [{"name": name, "floor": floor, "label": f"{name} ({_floor_name(floor)})",
-              "staff": [loc.staff.first_name for loc in locations
+              "staff": [person(loc) for loc in locations
                         if loc.room is None and loc.staff.presence == "on_duty" and HOME_BASE[loc.staff.department][0] == name]}
              for name, floor in dict.fromkeys(HOME_BASE.values())]
     zones.append({"name": "Pause", "floor": 0, "label": "Pause",
-                  "staff": [loc.staff.first_name for loc in locations if loc.staff.presence == "break"]})
+                  "staff": [person(loc) for loc in locations if loc.staff.presence == "break"]})
     return {"floors": [{"floor": f, "label": _floor_name(f), "rooms": rooms} for f, rooms in sorted(floors.items(), reverse=True)],
             "zones": zones, "staff": [loc.model_dump() for loc in locations]}
 

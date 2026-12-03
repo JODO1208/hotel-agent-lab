@@ -92,7 +92,7 @@ export function LabView({ selectedId, onSelect, sessionId, room, learning, onExp
   )
 
   return (
-    <div className="mx-auto flex h-full max-w-6xl flex-col px-4 sm:px-6">
+    <div className="mx-auto flex h-full max-w-7xl flex-col px-4 sm:px-6">
       <nav className="flex gap-5 overflow-x-auto border-b border-line pt-4" aria-label="AI Lab">
         {tabButton('runs', 'Agent-Läufe', Activity)}
         {tabButton('state', 'State & Gedächtnis', Brain)}

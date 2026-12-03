@@ -37,6 +37,14 @@ Neueste Einträge oben.
 - **Technik-Lektion:** SQLite kann eine CHECK-Bedingung nicht nachträglich ändern. Für neue Verlaufsarten baut die Migration die Tabelle `request_events` einmalig um (umbenennen, neu anlegen, Daten kopieren) – getestet auf einer Kopie der laufenden Datenbank, alle Einträge blieben erhalten.
 - 10 weitere Backend-Tests (290 gesamt).
 
+### Nachtrag: Neues Design und Hotel in 3D
+- **Rückmeldung:** Der Hotelplan war „langweilig und nicht aussagekräftig“, das Frontend wirkte nicht professionell.
+- **Design-System statt Einzelkorrekturen:** neue Farb-Tokens (dunkle App-Leiste, warme Arbeitsfläche, Messing-Akzent, **feste Statusfarben**: gelb offen · blau in Arbeit · grün erledigt · rot dringend), Karten mit Schatten, gemeinsame Bausteine (`.card`, `.btn`, `.chip`, `.section-title`). Weil alle Ansichten dieselben Tokens nutzen, hat die Änderung an einer Stelle das ganze Frontend angehoben – gezielt überarbeitet wurden Header, Rezeption, Team-Board, Hotelplan und die Lab-Karten.
+- **Schriften selbst gehostet** (Inter + Fraunces über Fontsource, OFL-Lizenz): professionelleres Schriftbild, aber keine Anfrage an Google Fonts – Datenschutz bleibt wie vorher.
+- **Mitarbeiter-Figuren als SVG-Karikaturen:** Housekeeping mit Kopftuch, Schürze und Sprühflasche · Technik mit Bauhelm, Latzhose und Schraubenschlüssel · Rezeption mit Anzug, Messing-Fliege und Namensschild · Küche mit Kochmütze und Servierglocke. Ein Ring am Boden zeigt den Status (frei, arbeitet, Pause, Feierabend). Figuren erscheinen im 3D-Hotel, in „Wer ist wo?“ und als Mini-Avatare auf den Aufgabenkarten.
+- **Hotel als isometrische 3D-Zeichnung** – reines SVG, keine 3D-Bibliothek: Projektion `(x, y, z) → ((x − y)·cos 30°, (x + y)·½ − z)`, jedes Zimmer ein Quader aus drei Flächen, Zeichenreihenfolge von hinten nach vorn. Beschriftungen liegen per Transformationsmatrix exakt auf der Fassade. Keller (Werkstatt), Erdgeschoss (Rezeption, Pause, Küche, Wäscherei), vier Etagen, Dach mit Schild; Zimmer nach Zustand gefärbt, dringende pulsieren; Klick zeigt die Aufgaben des Zimmers.
+- **Prüfung im Browser:** Erst mit rotierten Texten – die schwebten neben den Wänden (CSS-Transform-Ursprung); die Matrix-Lösung sitzt exakt. Auf dem Handy lief der Header über (417 statt 375 px) – jetzt nur Monogramm und Symbole.
+
 ---
 
 ## 2026-12-02 – Version 5.5: Hybrid aus Workflow und Multi-Agent

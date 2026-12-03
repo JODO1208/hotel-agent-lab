@@ -1,21 +1,144 @@
-import { MapPin } from 'lucide-react'
-import { useEffect, useState } from 'react'
-import { type HotelPlan as Plan, teamApi } from '../lib/api'
-
-const DEPT_SHORT: Record<string, string> = {
-  housekeeping: 'HK',
-  maintenance: 'Technik',
-  front_desk: 'Rezeption',
-  room_service: 'Küche',
-}
+import { useEffect, useMemo, useState } from 'react'
+import { type HotelPlan as Plan, type PlanPerson, type PlanRoom, teamApi, type TeamDepartment } from '../lib/api'
+import { figureState } from './figureState'
+import { StaffFigure } from './StaffFigure'
 
 /**
- * Hotel plan: floors with rooms, open requests per room and where the staff are.
- * Positions are derived from tasks (the room of the request someone works on, otherwise their home base) –
- * no tracking of employees.
+ * The hotel as a simple isometric 3D drawing (pure SVG, no 3D library):
+ * basement (workshop) · ground floor (reception, break room, kitchen, laundry) · four guest floors.
+ * Rooms are coloured by their requests, staff figures stand where they work. Positions come from tasks
+ * (room of the current request, otherwise the department's home base) – nobody is tracked.
  */
+
+const ROLE: Record<string, string> = {
+  housekeeping: 'Housekeeping',
+  maintenance: 'Haustechnik',
+  front_desk: 'Rezeption',
+  room_service: 'Küche & Room Service',
+}
+
+const W = 52 // room width  (x)
+const D = 46 // room depth  (y)
+const H = 46 // floor height (z)
+const C = Math.cos(Math.PI / 6)
+
+/** Isometric projection: x runs down-right, y down-left, z up. */
+const iso = (x: number, y: number, z: number): [number, number] => [(x - y) * C, (x + y) * 0.5 - z]
+const pts = (...p: [number, number, number][]) => p.map((q) => iso(...q).join(',')).join(' ')
+/** Transform that "paints" text onto the front face (plane y = const): local x follows the facade, local y points down. */
+const onFacade = (x: number, y: number, z: number) => {
+  const [sx, sy] = iso(x, y, z)
+  return `matrix(${C} 0.5 0 1 ${sx} ${sy})`
+}
+
+type Tone = { front: string; side: string; top: string; stroke: string }
+const TONE: Record<string, Tone> = {
+  none: { front: '#fbf8f2', side: '#e9e2d6', top: '#f4efe6', stroke: '#cfc5b5' },
+  open: { front: '#fbecd0', side: '#ecd5a8', top: '#f7e4bf', stroke: '#c99a4c' },
+  work: { front: '#dfe9f6', side: '#bccfe8', top: '#cfdcef', stroke: '#6f93c0' },
+  urgent: { front: '#f8d9d3', side: '#e9b3a8', top: '#f1c6bd', stroke: '#b23c2c' },
+  zone: { front: '#eef2f1', side: '#d5dedc', top: '#e3e9e8', stroke: '#9fb3b1' },
+  basement: { front: '#e3e6e8', side: '#c9ced2', top: '#d6dadd', stroke: '#9aa3aa' },
+}
+
+function roomTone(r: PlanRoom): string {
+  if (r.urgent) return 'urgent'
+  if (r.in_progress) return 'work'
+  if (r.open) return 'open'
+  return 'none'
+}
+
+interface Box {
+  key: string
+  label: string
+  sub?: string
+  x: number
+  units: number
+  z: number
+  tone: string
+  people: PlanPerson[]
+  room?: PlanRoom
+  dashed?: boolean
+}
+
+function Block({ b, selected, onSelect }: { b: Box; selected: boolean; onSelect?: () => void }) {
+  const t = TONE[b.tone]
+  const x0 = b.x * W
+  const x1 = x0 + b.units * W
+  const z0 = b.z
+  const z1 = z0 + H
+  const interactive = !!onSelect
+  return (
+    <g
+      onClick={onSelect}
+      className={interactive ? 'cursor-pointer' : undefined}
+      role={interactive ? 'button' : undefined}
+      aria-label={interactive ? `${b.label}${b.sub ? ` – ${b.sub}` : ''}` : undefined}
+    >
+      <title>{`${b.label}${b.sub ? ` · ${b.sub}` : ''}`}</title>
+      {/* right face (x = x1) */}
+      <polygon points={pts([x1, 0, z0], [x1, D, z0], [x1, D, z1], [x1, 0, z1])} fill={t.side} stroke={t.stroke} strokeWidth="0.8"
+        strokeDasharray={b.dashed ? '3 3' : undefined} />
+      {/* top face */}
+      <polygon points={pts([x0, 0, z1], [x1, 0, z1], [x1, D, z1], [x0, D, z1])} fill={t.top} stroke={t.stroke} strokeWidth="0.8"
+        strokeDasharray={b.dashed ? '3 3' : undefined} />
+      {/* front face (y = D) */}
+      <polygon
+        points={pts([x0, D, z0], [x1, D, z0], [x1, D, z1], [x0, D, z1])}
+        fill={t.front}
+        stroke={selected ? 'var(--color-ink)' : t.stroke}
+        strokeWidth={selected ? 2 : 0.8}
+        strokeDasharray={b.dashed ? '3 3' : undefined}
+        className={b.tone === 'urgent' ? 'plan-urgent' : undefined}
+      />
+      {/* window on guest rooms */}
+      {b.room && (
+        <polygon
+          points={pts([x0 + W * 0.58, D, z0 + H * 0.3], [x0 + W * 0.88, D, z0 + H * 0.3], [x0 + W * 0.88, D, z0 + H * 0.78], [x0 + W * 0.58, D, z0 + H * 0.78])}
+          fill="#ffffff" opacity="0.7" stroke={t.stroke} strokeWidth="0.5"
+        />
+      )}
+      <text x={0} y={0} textAnchor="middle" className="fill-ink font-mono" fontSize={b.room ? 9 : 8.5} fontWeight={600}
+        transform={onFacade(b.room ? x0 + W * 0.3 : (x0 + x1) / 2, D, z0 + H * (b.room ? 0.42 : 0.62))}>
+        {b.label}
+      </text>
+      {b.room && b.room.open + b.room.in_progress > 0 && (
+        <circle cx={iso(x0 + W * 0.16, D, z0 + H * 0.82)[0]} cy={iso(x0 + W * 0.16, D, z0 + H * 0.82)[1]} r="5.5"
+          fill={t.stroke} stroke="#fff" strokeWidth="1" />
+      )}
+      {b.room && b.room.open + b.room.in_progress > 0 && (
+        <text x={iso(x0 + W * 0.16, D, z0 + H * 0.82)[0]} y={iso(x0 + W * 0.16, D, z0 + H * 0.82)[1] + 2.6} textAnchor="middle"
+          fontSize="7" fontWeight={700} fill="#fff">
+          {b.room.open + b.room.in_progress}
+        </text>
+      )}
+    </g>
+  )
+}
+
+function Figures({ b }: { b: Box }) {
+  const x0 = b.x * W
+  const n = b.people.length
+  return (
+    <>
+      {b.people.map((p, i) => {
+        const fx = x0 + (b.units * W * (i + 1)) / (n + 1)
+        const [px, py] = iso(fx, D + 2, b.z)
+        const size = 40
+        return (
+          <g key={p.id} transform={`translate(${px - (size * 40) / 56 / 2} ${py - size + 3})`} pointerEvents="none">
+            <StaffFigure department={p.department as TeamDepartment} seed={p.id} size={size}
+              state={figureState(p.presence, p.busy)} title={`${p.first_name} · ${p.place}`} />
+          </g>
+        )
+      })}
+    </>
+  )
+}
+
 export function HotelPlan({ onOpenRequest }: { onOpenRequest: (id: number) => void }) {
   const [plan, setPlan] = useState<Plan | null>(null)
+  const [selected, setSelected] = useState<string | null>(null)
 
   useEffect(() => {
     let timer = 0
@@ -31,97 +154,138 @@ export function HotelPlan({ onOpenRequest }: { onOpenRequest: (id: number) => vo
     }
   }, [])
 
+  const boxes = useMemo(() => {
+    if (!plan) return []
+    const zone = (name: string) => plan.zones.find((z) => z.name === name)?.staff ?? []
+    const out: Box[] = [
+      { key: 'werkstatt', label: 'Werkstatt', sub: 'UG', x: 0, units: 4, z: 0, tone: 'basement', people: zone('Werkstatt'), dashed: true },
+      { key: 'lager', label: 'Lager · Haustechnik', sub: 'UG', x: 4, units: 6, z: 0, tone: 'basement', people: [], dashed: true },
+      { key: 'rezeption', label: 'Rezeption', sub: 'EG', x: 0, units: 3, z: H, tone: 'zone', people: zone('Rezeption') },
+      { key: 'pause', label: 'Pause', sub: 'EG', x: 3, units: 2, z: H, tone: 'zone', people: zone('Pause') },
+      { key: 'kueche', label: 'Küche', sub: 'EG', x: 5, units: 2.5, z: H, tone: 'zone', people: zone('Küche') },
+      { key: 'waesche', label: 'Wäscherei', sub: 'EG', x: 7.5, units: 2.5, z: H, tone: 'zone', people: zone('Wäscherei') },
+    ]
+    for (const f of [...plan.floors].sort((a, b) => a.floor - b.floor)) {
+      f.rooms.forEach((r, i) =>
+        out.push({
+          key: r.number, label: r.number, sub: `${f.label} · ${r.open} offen · ${r.in_progress} in Arbeit`, x: i, units: 1,
+          z: (f.floor + 1) * H, tone: roomTone(r), people: r.staff, room: r,
+        }),
+      )
+    }
+    return out
+  }, [plan])
+
   if (!plan) return <p className="py-6 text-sm text-muted">Hotelplan wird geladen …</p>
 
+  const topZ = (Math.max(...plan.floors.map((f) => f.floor)) + 2) * H
+  const sel = boxes.find((b) => b.key === selected)
+  const top = [...plan.floors].sort((a, b) => b.floor - a.floor)[0]
+  const roofW = top.rooms.length * W
+
   return (
-    <div className="grid gap-6 py-4 lg:grid-cols-[minmax(0,1fr)_300px]">
-      <div className="space-y-3">
-        {plan.floors.map((f) => (
-          <section key={f.floor} aria-label={f.label} className="flex items-stretch gap-3">
-            <h3 className="w-12 shrink-0 pt-3 text-right font-mono text-xs text-muted">{f.label}</h3>
-            <ul className="grid flex-1 grid-cols-5 gap-1.5 sm:grid-cols-10">
-              {f.rooms.map((r) => {
-                const state = r.urgent ? 'urgent' : r.in_progress ? 'work' : r.open ? 'open' : 'none'
-                const cls = {
-                  urgent: 'border-alert bg-alert-soft',
-                  work: 'border-river bg-river-soft',
-                  open: 'border-brass bg-brass-soft',
-                  none: 'border-line bg-card',
-                }[state]
-                return (
-                  <li
-                    key={r.number}
-                    className={`min-h-[58px] rounded-lg border p-1.5 text-[11px] ${cls} ${r.out_of_service ? 'opacity-60' : ''}`}
-                    title={`${r.open} offen · ${r.in_progress} in Arbeit${r.out_of_service ? ' · gesperrt' : ''}`}
-                  >
-                    <span className="font-mono font-semibold">{r.number}</span>
-                    {(r.open > 0 || r.in_progress > 0) && (
-                      <span className="ml-1 text-muted">
-                        {r.open > 0 && `${r.open}○`}
-                        {r.in_progress > 0 && ` ${r.in_progress}●`}
-                      </span>
-                    )}
-                    {r.staff.map((s) => (
-                      <span key={s} className="mt-0.5 flex items-center gap-0.5 truncate text-river">
-                        <MapPin className="size-3 shrink-0" aria-hidden />
-                        {s}
-                      </span>
-                    ))}
-                  </li>
-                )
-              })}
+    <div className="grid gap-5 py-4 xl:grid-cols-[minmax(0,1fr)_320px]">
+      <section className="card overflow-hidden p-3" aria-label="Hotel in 3D">
+        <div className="flex flex-wrap items-center gap-3 px-2 pb-1 text-xs text-muted">
+          <span className="section-title">Maison Lumen · Live</span>
+          <span className="ml-auto flex items-center gap-1"><i className="size-2.5 rounded-sm bg-[#fbecd0] ring-1 ring-[#c99a4c]" /> offen</span>
+          <span className="flex items-center gap-1"><i className="size-2.5 rounded-sm bg-[#dfe9f6] ring-1 ring-[#6f93c0]" /> in Arbeit</span>
+          <span className="flex items-center gap-1"><i className="size-2.5 rounded-sm bg-[#f8d9d3] ring-1 ring-[#b23c2c]" /> dringend</span>
+        </div>
+        <svg viewBox={`${-70} ${-topZ - 50} ${560} ${topZ + 330}`} className="mx-auto h-auto max-h-[78vh] w-full" role="img" aria-label="Isometrische Ansicht des Hotels">
+          <defs>
+            <linearGradient id="sky" x1="0" x2="0" y1="0" y2="1">
+              <stop offset="0" stopColor="#eef3f4" />
+              <stop offset="1" stopColor="#f7f4ee" />
+            </linearGradient>
+          </defs>
+          <rect x={-70} y={-topZ - 50} width={560} height={topZ + 330} fill="url(#sky)" />
+          {/* ground plaza at street level */}
+          <polygon points={pts([-40, -30, H], [10 * W + 40, -30, H], [10 * W + 40, D + 70, H], [-40, D + 70, H])} fill="#e6e0d4" />
+          <polygon points={pts([-40, D + 30, H], [10 * W + 40, D + 30, H], [10 * W + 40, D + 70, H], [-40, D + 70, H])} fill="#d7cfc0" />
+          {/* entrance canopy */}
+          <polygon points={pts([W * 0.6, D, H * 1.75], [W * 2.4, D, H * 1.75], [W * 2.4, D + 22, H * 1.62], [W * 0.6, D + 22, H * 1.62])}
+            fill="var(--color-brass)" opacity="0.9" />
+
+          {boxes.map((b) => (
+            <Block key={b.key} b={b} selected={selected === b.key} onSelect={b.room ? () => setSelected(b.key) : undefined} />
+          ))}
+
+          {/* roof with sign */}
+          <polygon points={pts([0, 0, topZ], [roofW, 0, topZ], [roofW, D, topZ], [0, D, topZ])} fill="#2b3a45" />
+          <polygon points={pts([0, D, topZ], [roofW, D, topZ], [roofW, D, topZ + 7], [0, D, topZ + 7])} fill="#1d2a34" />
+          <polygon points={pts([roofW, 0, topZ], [roofW, D, topZ], [roofW, D, topZ + 7], [roofW, 0, topZ + 7])} fill="#15212a" />
+          {/* sign on a small mast */}
+          <polygon points={pts([roofW * 0.2, D * 0.5, topZ + 7], [roofW * 0.8, D * 0.5, topZ + 7], [roofW * 0.8, D * 0.5, topZ + 30], [roofW * 0.2, D * 0.5, topZ + 30])}
+            fill="#1d2a34" stroke="var(--color-brass)" strokeWidth="0.8" />
+          <text x={0} y={0} textAnchor="middle" fontSize="13" fill="var(--color-brass)" className="font-serif" letterSpacing="2"
+            transform={onFacade(roofW / 2, D * 0.5, topZ + 14)}>
+            MAISON LUMEN
+          </text>
+
+          {/* floor labels */}
+          {[{ l: 'UG', z: 0 }, { l: 'EG', z: H }, ...plan.floors.map((f) => ({ l: f.label, z: (f.floor + 1) * H }))].map((f) => {
+            const [x, y] = iso(0, D, f.z + H / 2)
+            return (
+              <text key={f.l} x={x - 14} y={y + 3} textAnchor="end" fontSize="9" className="fill-muted font-mono">
+                {f.l}
+              </text>
+            )
+          })}
+
+          {boxes.map((b) => (b.people.length ? <Figures key={`f-${b.key}`} b={b} /> : null))}
+        </svg>
+      </section>
+
+      <aside className="space-y-4">
+        {sel?.room && (
+          <section className="card p-4">
+            <h3 className="font-serif text-lg">Zimmer {sel.room.number}</h3>
+            <p className="text-xs text-muted">{sel.sub}</p>
+            <ul className="mt-3 space-y-2">
+              {sel.room.requests.map((q) => (
+                <li key={q.id}>
+                  <button type="button" onClick={() => onOpenRequest(q.id)} className="w-full rounded-lg border border-line p-2 text-left text-sm hover:border-river">
+                    <span className="font-mono text-xs text-muted">#{q.id}</span> {q.description}
+                  </button>
+                </li>
+              ))}
+              {sel.room.requests.length === 0 && <li className="text-sm text-muted">Keine offenen Aufgaben.</li>}
             </ul>
           </section>
-        ))}
-        <section aria-label="Bereiche" className="flex items-stretch gap-3">
-          <h3 className="w-12 shrink-0 pt-3 text-right font-mono text-xs text-muted">EG/UG</h3>
-          <ul className="grid flex-1 grid-cols-2 gap-1.5 sm:grid-cols-5">
-            {plan.zones.map((z) => (
-              <li key={z.label} className="min-h-[58px] rounded-lg border border-dashed border-line bg-paper/60 p-1.5 text-[11px]">
-                <span className="font-medium">{z.label}</span>
-                {z.staff.map((s) => (
-                  <span key={s} className="mt-0.5 flex items-center gap-0.5 text-muted">
-                    <MapPin className="size-3" aria-hidden />
-                    {s}
+        )}
+        <section className="card p-4">
+          <h3 className="section-title mb-3">Wer ist wo?</h3>
+          <ul className="grid gap-2 sm:grid-cols-2 xl:grid-cols-1">
+            {plan.staff.map((l) => {
+              const st = figureState(l.staff.presence, l.busy)
+              const chip = {
+                free: ['frei', 'bg-ok-soft text-ok'],
+                busy: ['arbeitet', 'bg-blue-soft text-blue'],
+                break: ['Pause', 'bg-brass-soft text-brass'],
+                off: ['Feierabend', 'bg-paper text-muted'],
+              }[st]
+              return (
+                <li key={l.staff.id} className="flex items-center gap-3 rounded-xl border border-line px-3 py-2">
+                  <StaffFigure department={l.staff.department} seed={l.staff.id} size={52} state={st} />
+                  <span className="min-w-0 flex-1 text-sm">
+                    <span className="font-medium">{l.staff.first_name} {l.staff.last_name}</span>
+                    <span className="block text-xs text-muted">{ROLE[l.staff.department]}{l.staff.role === 'lead' ? ' · Leitung' : ''}</span>
+                    <span className="mt-0.5 flex items-center gap-1.5 text-xs">
+                      <span className={`chip ${chip[1]}`}>{chip[0]}</span>
+                      <span className="truncate text-muted">{l.place}</span>
+                    </span>
                   </span>
-                ))}
-              </li>
-            ))}
+                  {l.request_id && (
+                    <button type="button" onClick={() => onOpenRequest(l.request_id!)} className="chip bg-blue-soft text-blue hover:underline">
+                      #{l.request_id}
+                    </button>
+                  )}
+                </li>
+              )
+            })}
           </ul>
         </section>
-        <p className="pl-15 text-[11px] text-muted">
-          ○ offen · ● in Arbeit · rot = dringend/hoch. Standorte ergeben sich aus den Aufgaben (Zimmer der laufenden Aufgabe,
-          sonst Stammbereich) – es wird niemand geortet.
-        </p>
-      </div>
-
-      <aside>
-        <h3 className="mb-2 text-xs font-medium tracking-wide text-muted uppercase">Wer ist wo?</h3>
-        <ul className="space-y-1.5 text-sm">
-          {plan.staff.map((l) => (
-            <li key={l.staff.id} className="flex items-center gap-2">
-              <span
-                className={`size-2 shrink-0 rounded-full ${
-                  l.staff.presence === 'off' ? 'bg-line' : l.staff.presence === 'break' ? 'bg-brass' : l.busy ? 'bg-river' : 'bg-green-600'
-                }`}
-                aria-hidden
-              />
-              <span className="min-w-0 flex-1">
-                {l.staff.first_name} {l.staff.last_name.charAt(0)}.{' '}
-                <span className="text-xs text-muted">· {DEPT_SHORT[l.staff.department]}</span>
-                <span className="block text-xs text-muted">
-                  {l.busy ? 'arbeitet · ' : l.staff.presence === 'on_duty' ? 'frei · ' : ''}
-                  {l.place}
-                </span>
-              </span>
-              {l.request_id && (
-                <button type="button" onClick={() => onOpenRequest(l.request_id!)} className="text-xs text-river hover:underline">
-                  #{l.request_id}
-                </button>
-              )}
-            </li>
-          ))}
-        </ul>
       </aside>
     </div>
   )

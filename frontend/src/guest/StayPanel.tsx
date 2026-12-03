@@ -70,10 +70,10 @@ export function StayPanel({ stay, facilities, lang, learning, onExplain, onChang
   const shown = FACILITY_ORDER.map((code) => facilities.find((f) => f.code === code)).filter(Boolean) as Facility[]
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       {stay && (
-        <section aria-labelledby="stay-heading">
-          <h2 id="stay-heading" className="mb-3 font-serif text-lg">{s.yourStay}</h2>
+        <section aria-labelledby="stay-heading" className="card p-5">
+          <h2 id="stay-heading" className="mb-3 font-serif text-lg font-medium">{s.yourStay}</h2>
           <dl className="space-y-2.5 text-sm">
             <div className="flex items-center gap-2.5">
               <BedDouble className="size-4 text-brass" aria-hidden />
@@ -103,8 +103,8 @@ export function StayPanel({ stay, facilities, lang, learning, onExplain, onChang
       )}
 
       {stay && stay.orders.length > 0 && (
-        <section aria-labelledby="orders-heading">
-          <h2 id="orders-heading" className="mb-3 font-serif text-lg">{s.orders}</h2>
+        <section aria-labelledby="orders-heading" className="card p-5">
+          <h2 id="orders-heading" className="mb-3 font-serif text-lg font-medium">{s.orders}</h2>
           <ul className="space-y-2 text-sm">
             {stay.orders.slice(0, 4).map((o) => (
               <li key={o.id} className="animate-in flex items-start gap-2.5">
@@ -124,7 +124,7 @@ export function StayPanel({ stay, facilities, lang, learning, onExplain, onChang
       )}
 
       {stay && (
-        <section aria-labelledby="memory-heading">
+        <section aria-labelledby="memory-heading" className="card p-5">
           <h2 id="memory-heading" className="mb-3 flex items-center gap-2 font-serif text-lg">
             <Brain className="size-4 text-river" aria-hidden />
             {s.memory}
@@ -165,8 +165,8 @@ export function StayPanel({ stay, facilities, lang, learning, onExplain, onChang
       )}
 
       {stay && (
-        <section aria-labelledby="requests-heading">
-          <h2 id="requests-heading" className="mb-3 font-serif text-lg">{s.yourRequests}</h2>
+        <section aria-labelledby="requests-heading" className="card p-5">
+          <h2 id="requests-heading" className="mb-3 font-serif text-lg font-medium">{s.yourRequests}</h2>
           {requests.length === 0 ? (
             <p className="text-sm text-muted">{s.noRequests}</p>
           ) : (
@@ -191,8 +191,8 @@ export function StayPanel({ stay, facilities, lang, learning, onExplain, onChang
       )}
 
       {shown.length > 0 && (
-        <section aria-labelledby="hours-heading">
-          <h2 id="hours-heading" className="mb-3 font-serif text-lg">{s.hotelHours}</h2>
+        <section aria-labelledby="hours-heading" className="card p-5">
+          <h2 id="hours-heading" className="mb-3 font-serif text-lg font-medium">{s.hotelHours}</h2>
           <ul className="space-y-3 text-sm">
             {shown.map((f) => (
               <li key={f.code}>

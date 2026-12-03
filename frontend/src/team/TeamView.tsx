@@ -11,7 +11,6 @@ import {
   Undo2,
   User,
   Wrench,
-  Users,
 } from 'lucide-react'
 import { type FormEvent, useCallback, useEffect, useState } from 'react'
 import {
@@ -25,6 +24,7 @@ import {
   teamApi,
 } from '../lib/api'
 import { HotelPlan } from './HotelPlan'
+import { StaffFigure } from './StaffFigure'
 
 /**
  * Team view (Version 6.1): the hotel staff side of the AI front desk.
@@ -176,9 +176,9 @@ export function TeamView() {
   ]
 
   return (
-    <div className="mx-auto flex h-full max-w-6xl flex-col px-4 sm:px-6">
-      <div className="flex flex-wrap items-center gap-3 border-b border-line py-3">
-        <h1 className="font-serif text-xl">Team</h1>
+    <div className="mx-auto flex h-full max-w-7xl flex-col px-4 sm:px-6">
+      <div className="flex flex-wrap items-center gap-3 border-b border-line py-4">
+        <h1 className="font-serif text-2xl">Team</h1>
         <nav className="mr-auto flex rounded-full border border-line bg-card p-0.5 text-sm" aria-label="Team-Bereich">
           {(
             [
@@ -302,10 +302,10 @@ export function TeamView() {
             </p>
             <div className={`grid gap-3 ${questions.length ? 'md:grid-cols-4' : 'md:grid-cols-3'}`}>
               {questions.length > 0 && (
-                <Column title="Rückfragen an euch" items={questions} selectedId={selected?.id} onSelect={refreshSelected} highlight />
+                <Column title="Rückfragen an euch" items={questions} selectedId={selected?.id} onSelect={refreshSelected} staff={staff} highlight />
               )}
               {columns.map((c) => (
-                <Column key={c.key} title={c.title} items={c.items} selectedId={selected?.id} onSelect={refreshSelected} />
+                <Column key={c.key} title={c.title} items={c.items} selectedId={selected?.id} onSelect={refreshSelected} staff={staff} />
               ))}
             </div>
           </div>
@@ -313,7 +313,7 @@ export function TeamView() {
             {selected && me ? (
               <Detail request={selected} me={me} act={act} onOpen={refreshSelected} />
             ) : (
-              <p className="rounded-xl border border-dashed border-line p-6 text-sm text-muted">
+              <p className="rounded-2xl border border-dashed border-line p-6 text-sm text-muted">
                 Aufgabe auswählen, um sie zu übernehmen, abzuschließen, weiterzuleiten oder Rückfragen zu stellen.
               </p>
             )}
@@ -324,58 +324,80 @@ export function TeamView() {
   )
 }
 
+const COLUMN_TONE: Record<string, { dot: string; head: string }> = {
+  'Rückfragen an euch': { dot: 'bg-brass', head: 'text-brass' },
+  Offen: { dot: 'bg-amber', head: 'text-amber' },
+  'In Arbeit': { dot: 'bg-blue', head: 'text-blue' },
+  Erledigt: { dot: 'bg-ok', head: 'text-ok' },
+}
+const STRIPE: Record<TeamRequest['priority'], string> = {
+  urgent: 'before:bg-alert',
+  high: 'before:bg-alert/60',
+  normal: 'before:bg-line',
+  low: 'before:bg-line',
+}
+
 function Column({
   title,
   items,
   selectedId,
   onSelect,
+  staff,
   highlight,
 }: {
   title: string
   items: TeamRequest[]
   selectedId?: number
   onSelect: (id: number) => void
+  staff: StaffMember[]
   highlight?: boolean
 }) {
+  const tone = COLUMN_TONE[title] ?? COLUMN_TONE.Offen
   return (
-    <section aria-label={title}>
-      <h2 className={`mb-2 text-xs font-medium tracking-wide uppercase ${highlight ? 'text-brass' : 'text-muted'}`}>
-        {title} <span className="font-mono">{items.length}</span>
+    <section aria-label={title} className={`rounded-2xl p-2 ${highlight ? 'bg-brass-soft' : 'bg-[#ebe6dd]/60'}`}>
+      <h2 className="mb-2 flex items-center gap-2 px-1.5 pt-1 text-xs font-semibold">
+        <span className={`size-2 rounded-full ${tone.dot}`} aria-hidden />
+        <span className={tone.head}>{title}</span>
+        <span className="ml-auto rounded-full bg-card px-2 py-0.5 font-mono text-[11px] text-muted shadow-sm">{items.length}</span>
       </h2>
       <ul className="space-y-2">
-        {items.map((r) => (
-          <li key={r.id}>
-            <button
-              type="button"
-              onClick={() => onSelect(r.id)}
-              className={`w-full rounded-xl border bg-card p-3 text-left text-sm transition-colors hover:border-river ${
-                selectedId === r.id ? 'border-river ring-2 ring-river/20' : highlight ? 'border-brass' : 'border-line'
-              }`}
-            >
-              <span className="flex items-center gap-1.5 text-xs">
-                <span className="font-mono font-semibold">Zi. {r.room_number}</span>
-                <span className={`rounded px-1.5 py-0.5 text-[10px] ${PRIORITY[r.priority].cls}`}>{PRIORITY[r.priority].label}</span>
-                {r.open_question && <MessageCircleQuestion className="size-3.5 text-brass" aria-label="Rückfrage offen" />}
-                <span className="ml-auto text-muted">{ago(r.created_at)}</span>
-              </span>
-              <span className="mt-1 line-clamp-2 block">{r.description}</span>
-              <span className="mt-1 flex items-center gap-1 text-[11px] text-muted">
-                {r.created_by === 'agent' ? <Bot className="size-3" aria-hidden /> : <User className="size-3" aria-hidden />}
-                {r.parent_id ? `Folgeauftrag zu #${r.parent_id}` : r.created_by === 'agent' ? 'von der KI' : 'vom Team'}
-                {r.team.length > 0 && (
-                  <span className="ml-auto flex items-center gap-0.5">
-                    {r.team.length > 1 && <Users className="size-3" aria-hidden />}
-                    {r.team.join(', ')}
+        {items.map((r) => {
+          const members = staff.filter(
+            (s) => s.id === r.assigned_staff_id || r.alerts.some((a) => a.staff_id === s.id && a.status === 'accepted'),
+          )
+          return (
+            <li key={r.id}>
+              <button
+                type="button"
+                onClick={() => onSelect(r.id)}
+                className={`relative w-full overflow-hidden rounded-xl border bg-card p-3 pl-4 text-left text-sm shadow-[var(--shadow-card)] transition hover:-translate-y-px hover:border-river before:absolute before:inset-y-0 before:left-0 before:w-1 ${STRIPE[r.priority]} ${
+                  selectedId === r.id ? 'border-river ring-2 ring-river/20' : 'border-line'
+                }`}
+              >
+                <span className="flex items-center gap-1.5 text-xs">
+                  <span className="rounded-md bg-night px-1.5 py-0.5 font-mono text-[11px] font-semibold text-white">{r.room_number}</span>
+                  {r.priority !== 'normal' && r.priority !== 'low' && (
+                    <span className={`chip ${PRIORITY[r.priority].cls}`}>{PRIORITY[r.priority].label}</span>
+                  )}
+                  {r.open_question && <MessageCircleQuestion className="size-3.5 text-brass" aria-label="Rückfrage offen" />}
+                  {r.alerts.some((a) => a.status === 'pending') && <Bell className="size-3.5 text-alert" aria-label="Alarm läuft" />}
+                  <span className="ml-auto text-muted">{ago(r.created_at)}</span>
+                </span>
+                <span className="mt-1.5 line-clamp-3 block leading-snug">{r.description}</span>
+                <span className="mt-2 flex items-center gap-1 text-[11px] text-muted">
+                  {r.created_by === 'agent' ? <Bot className="size-3" aria-hidden /> : <User className="size-3" aria-hidden />}
+                  {r.parent_id ? `Folge zu #${r.parent_id}` : r.created_by === 'agent' ? 'KI' : 'Team'}
+                  <span className="ml-auto flex items-end -space-x-1.5" title={r.team.join(', ')}>
+                    {members.map((m) => (
+                      <StaffFigure key={m.id} department={m.department} seed={m.id} size={26} state={r.status === 'done' ? 'free' : 'busy'} />
+                    ))}
                   </span>
-                )}
-                {r.alerts.some((a) => a.status === 'pending') && (
-                  <Bell className={`size-3 text-alert ${r.team.length ? '' : 'ml-auto'}`} aria-label="Alarm läuft" />
-                )}
-              </span>
-            </button>
-          </li>
-        ))}
-        {items.length === 0 && <li className="text-xs text-muted">—</li>}
+                </span>
+              </button>
+            </li>
+          )
+        })}
+        {items.length === 0 && <li className="px-2 py-3 text-center text-xs text-muted">Nichts zu tun</li>}
       </ul>
     </section>
   )
@@ -433,7 +455,7 @@ function Detail({
   const btn = 'inline-flex items-center gap-1.5 rounded-lg border border-line bg-card px-2.5 py-1.5 text-xs hover:border-river hover:text-river'
 
   return (
-    <section key={r.id} className="rounded-xl border border-line bg-card p-4 text-sm" aria-label={`Aufgabe ${r.id}`}>
+    <section key={r.id} className="card p-5 text-sm" aria-label={`Aufgabe ${r.id}`}>
       <p className="flex items-center gap-2 text-xs text-muted">
         <span className="font-mono">#{r.id}</span> · {DEPT[r.department] ?? r.department} ·{' '}
         <span className={`rounded px-1.5 py-0.5 text-[10px] ${PRIORITY[r.priority].cls}`}>{PRIORITY[r.priority].label}</span>

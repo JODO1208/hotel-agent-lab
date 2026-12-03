@@ -85,7 +85,7 @@ export function EvalView() {
         {agentRuns.length === 0 ? (
           <p className="text-sm text-muted">Noch keine Läufe. Starte oben eine Evaluation (dauert ca. 4–5 Minuten mit qwen3:8B).</p>
         ) : (
-          <div className="overflow-x-auto rounded-xl border border-line bg-card">
+          <div className="overflow-x-auto card">
             <table className="w-full min-w-[720px] text-sm">
               <thead className="text-left text-[11px] tracking-wide text-muted uppercase">
                 <tr className="border-b border-line">
@@ -163,7 +163,7 @@ export function EvalView() {
         {retrievalRuns.length === 0 ? (
           <p className="text-sm text-muted">Noch keine Benchmarks. Sie dauern nur Sekunden – ideal zum Experimentieren mit Chunk-Größen.</p>
         ) : (
-          <div className="overflow-x-auto rounded-xl border border-line bg-card">
+          <div className="overflow-x-auto card">
             <table className="w-full min-w-[640px] text-sm">
               <thead className="text-left text-[11px] tracking-wide text-muted uppercase">
                 <tr className="border-b border-line">
@@ -215,7 +215,7 @@ export function EvalView() {
         )}
       </section>
 
-      <details className="rounded-xl border border-line bg-card p-4 text-sm">
+      <details className="card p-4 text-sm">
         <summary className="flex cursor-pointer items-center gap-2 font-medium">
           <Info className="size-4 text-river" aria-hidden /> Wie wird hier gemessen? (Learning Mode)
         </summary>
@@ -259,7 +259,7 @@ function AgentForm({ models, disabled, onStart }: { models: string[]; disabled: 
   }
 
   return (
-    <form onSubmit={submit} className="space-y-3 rounded-xl border border-line bg-card p-4">
+    <form onSubmit={submit} className="space-y-3 card p-4">
       <h2 className="flex items-center gap-2 font-serif text-lg">
         <FlaskConical className="size-4 text-river" aria-hidden /> Agent-Evaluation
       </h2>
@@ -317,7 +317,7 @@ function RetrievalForm({ disabled, onStart }: { disabled: boolean; onStart: (c: 
   }
 
   return (
-    <form onSubmit={submit} className="space-y-3 rounded-xl border border-line bg-card p-4">
+    <form onSubmit={submit} className="space-y-3 card p-4">
       <h2 className="font-serif text-lg">Retrieval-Benchmark</h2>
       <p className="text-xs text-muted">23 Suchanfragen, nur Embeddings – kein LLM. Dauer: Sekunden.</p>
       <div className="grid grid-cols-2 gap-2 text-sm">

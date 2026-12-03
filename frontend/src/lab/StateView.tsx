@@ -74,7 +74,7 @@ export function StateView({
             <h3 className="mb-2 text-sm font-medium">messages ({state.message_count})</h3>
             <ol className="space-y-2">
               {state.messages.map((m, i) => (
-                <li key={i} className="rounded-xl border border-line bg-card p-3 text-sm">
+                <li key={i} className="card p-3 text-sm">
                   <span className={`mr-2 rounded px-1.5 py-0.5 font-mono text-[11px] ${TYPE_STYLE[m.type] ?? 'bg-paper'}`}>
                     {m.type}
                     {m.name ? ` · ${m.name}` : ''}
@@ -102,7 +102,7 @@ export function StateView({
         ) : (
           <ul className="space-y-2 text-sm">
             {prefs.map((p) => (
-              <li key={p.id} className="rounded-xl border border-line bg-card p-3">
+              <li key={p.id} className="card p-3">
                 <span className="font-mono text-[11px] text-muted">{p.category}</span>
                 <p>{p.value}</p>
                 <p className="mt-1 text-xs text-muted">Wozu: {p.reason}</p>
