@@ -221,13 +221,28 @@ export interface StaffLocation {
   place: string
 }
 
+export interface PlanPerson {
+  id: number
+  first_name: string
+  department: TeamDepartment
+  presence: Presence
+  busy: boolean
+  place: string
+}
+
+export interface PlanRoom {
+  number: string
+  out_of_service: boolean
+  open: number
+  in_progress: number
+  urgent: boolean
+  staff: PlanPerson[]
+  requests: { id: number; status: string; priority: string; department: string; description: string }[]
+}
+
 export interface HotelPlan {
-  floors: {
-    floor: number
-    label: string
-    rooms: { number: string; out_of_service: boolean; open: number; in_progress: number; urgent: boolean; staff: string[] }[]
-  }[]
-  zones: { name: string; floor: number; label: string; staff: string[] }[]
+  floors: { floor: number; label: string; rooms: PlanRoom[] }[]
+  zones: { name: string; floor: number; label: string; staff: PlanPerson[] }[]
   staff: StaffLocation[]
 }
 

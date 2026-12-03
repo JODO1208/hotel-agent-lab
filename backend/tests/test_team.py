@@ -268,7 +268,8 @@ def test_locations_come_from_tasks(conn):
     assert loc[ali.id].place.startswith("Wäscherei") and not loc[ali.id].busy
     plan = team.hotel_plan(conn)
     room = next(r for f in plan["floors"] for r in f["rooms"] if r["number"] == "304")
-    assert "Tom" in room["staff"] and room["in_progress"] >= 1
+    assert "Tom" in [p["first_name"] for p in room["staff"]] and room["in_progress"] >= 1
+    assert any(q["id"] == req.id for q in room["requests"])
 
 
 def test_plan_and_alert_api(client):

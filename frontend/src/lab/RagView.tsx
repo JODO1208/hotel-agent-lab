@@ -10,7 +10,7 @@ function ms(v: number) {
 
 function Stage({ label, value, hint }: { label: string; value: string; hint: string }) {
   return (
-    <li className="min-w-[7.5rem] flex-1 rounded-xl border border-line bg-card p-3" title={hint}>
+    <li className="min-w-[7.5rem] flex-1 card p-3" title={hint}>
       <p className="text-[11px] tracking-wide text-muted uppercase">{label}</p>
       <p className="font-mono text-sm tabular-nums">{value}</p>
     </li>
@@ -19,7 +19,7 @@ function Stage({ label, value, hint }: { label: string; value: string; hint: str
 
 function ResultRow({ chunk, rank, minScore, dimmed }: { chunk: RetrievedChunk; rank: number; minScore: number; dimmed?: boolean }) {
   return (
-    <li className={`rounded-xl border border-line p-3 ${dimmed ? 'bg-paper/60 opacity-60' : 'bg-card'}`}>
+    <li className={`card p-3 ${dimmed ? 'bg-paper/60 opacity-60' : 'bg-card'}`}>
       <div className="mb-2 flex items-center gap-3">
         <span className="font-mono text-[11px] text-muted">#{rank}</span>
         <span className="min-w-0 flex-1 truncate text-sm font-medium">
@@ -138,7 +138,7 @@ export function RagView() {
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             maxLength={300}
-            className="min-w-0 flex-1 rounded-xl border border-line bg-card px-3 py-2 text-sm outline-none focus:border-river"
+            className="min-w-0 flex-1 card px-3 py-2 text-sm outline-none focus:border-river"
           />
           <button type="submit" className="inline-flex items-center gap-1.5 rounded-xl bg-river px-3 py-2 text-sm text-white hover:bg-river-dark">
             {searching ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <Search className="size-4" aria-hidden />}
@@ -209,7 +209,7 @@ export function RagView() {
               {doc ? (
                 <ol className="space-y-2">
                   {chunks.map((c) => (
-                    <li key={c.id} className="rounded-xl border border-line bg-card p-3">
+                    <li key={c.id} className="card p-3">
                       <p className="mb-1 flex justify-between font-mono text-[11px] text-muted">
                         <span>
                           {c.id} · {c.section}
@@ -228,7 +228,7 @@ export function RagView() {
         </section>
       )}
 
-      <details className="rounded-xl border border-line bg-card p-4 text-sm">
+      <details className="card p-4 text-sm">
         <summary className="flex cursor-pointer items-center gap-2 font-medium">
           <Info className="size-4 text-river" aria-hidden /> Was passiert hier? (Learning Mode)
         </summary>

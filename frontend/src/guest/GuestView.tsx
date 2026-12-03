@@ -140,10 +140,25 @@ export function GuestView({
   const name = stay ? `, ${stay.guest_first_name}` : ''
 
   return (
-    <div className="mx-auto grid h-full max-w-6xl grid-cols-1 gap-6 px-4 pb-4 sm:px-6 lg:grid-cols-[minmax(0,1fr)_300px]">
-      <section className="flex min-h-0 flex-col" aria-label="Chat">
+    <div className="mx-auto grid h-full max-w-7xl grid-cols-1 gap-6 px-4 py-5 sm:px-6 lg:grid-cols-[minmax(0,1fr)_340px]">
+      <section className="card flex min-h-0 flex-col overflow-hidden" aria-label="Chat">
+        <div className="flex items-center gap-3 border-b border-line px-5 py-3">
+          <span className="relative flex size-9 items-center justify-center rounded-full bg-night font-serif text-sm text-[#f3e7d3] ring-2 ring-brass/60">
+            L
+            <span className="absolute -right-0.5 -bottom-0.5 size-2.5 rounded-full bg-emerald-500 ring-2 ring-card" aria-hidden />
+          </span>
+          <span className="leading-tight">
+            <span className="block text-sm font-semibold">Maison Lumen</span>
+            <span className="text-xs text-muted">{s.conciergeOnline}</span>
+          </span>
+          {stay && (
+            <span className="ml-auto hidden rounded-full bg-paper px-3 py-1 text-xs text-muted sm:inline">
+              {s.room} {stay.room_number} · {stay.guest_first_name} {stay.guest_last_name}
+            </span>
+          )}
+        </div>
         {stay && (
-          <details className="mt-3 rounded-xl border border-line bg-card px-4 py-2 text-sm lg:hidden">
+          <details className="mx-4 mt-3 rounded-xl border border-line bg-card px-4 py-2 text-sm lg:hidden">
             <summary className="cursor-pointer font-serif">
               {s.yourStay} · {s.room} {stay.room_number}
             </summary>
@@ -159,11 +174,12 @@ export function GuestView({
             </div>
           </details>
         )}
-        <div ref={listRef} className="min-h-0 flex-1 space-y-5 overflow-y-auto py-6 pr-1" aria-live="polite">
+        <div ref={listRef} className="min-h-0 flex-1 space-y-5 overflow-y-auto px-4 py-6 sm:px-6" aria-live="polite">
           {messages.length === 0 ? (
-            <div className="animate-in mx-auto max-w-xl pt-6 text-center sm:pt-12">
-              <p className="text-xs tracking-[0.25em] text-brass uppercase">Maison Lumen</p>
-              <h1 className="mt-3 font-serif text-3xl sm:text-4xl">
+            <div className="animate-in mx-auto max-w-xl pt-6 text-center sm:pt-14">
+              <p className="text-xs tracking-[0.3em] text-brass uppercase">Maison Lumen · Altenbrück</p>
+              <div className="mx-auto mt-3 h-px w-16 bg-brass/50" aria-hidden />
+              <h1 className="mt-4 font-serif text-4xl font-light sm:text-5xl">
                 {greeting(lang)}
                 {name}
               </h1>
@@ -175,7 +191,7 @@ export function GuestView({
                     type="button"
                     onClick={() => void send(q.prompt)}
                     disabled={busy}
-                    className="rounded-full border border-line bg-card px-4 py-2 text-sm transition-colors hover:border-river hover:text-river focus-visible:outline-2 focus-visible:outline-river disabled:opacity-50"
+                    className="rounded-full border border-line bg-card px-4 py-2 text-sm shadow-sm transition hover:-translate-y-px hover:border-river hover:text-river focus-visible:outline-2 focus-visible:outline-river disabled:opacity-50"
                   >
                     {q.label}
                   </button>
@@ -199,7 +215,7 @@ export function GuestView({
         </div>
 
         {messages.length > 0 && !busy && !pending && (
-          <div className="flex flex-wrap gap-1.5 pb-2">
+          <div className="flex flex-wrap gap-1.5 px-4 pb-2 sm:px-6">
             {s.quick.slice(0, 4).map((q) => (
               <button
                 key={q.label}
@@ -216,7 +232,7 @@ export function GuestView({
         {(notice || voice.error) && (
           <p
             role="status"
-            className="mb-2 flex items-start gap-2 rounded-xl border border-brass/40 bg-brass/10 px-3 py-2 text-sm"
+            className="mx-4 mb-2 flex items-start gap-2 rounded-xl border border-brass/40 bg-brass/10 px-3 py-2 text-sm sm:mx-6"
           >
             <span className="flex-1">
               {voice.error === 'mic_denied' ? s.micDenied : voice.error ? `${s.voiceError}: ${voice.error}` : notice}
@@ -237,7 +253,7 @@ export function GuestView({
 
         <form
           onSubmit={submit}
-          className="flex items-end gap-2 rounded-2xl border border-line bg-card p-2 shadow-sm focus-within:border-river"
+          className="mx-3 mb-3 flex items-end gap-2 rounded-2xl border border-line bg-paper/60 p-2 transition focus-within:border-river focus-within:bg-card sm:mx-4"
         >
           <button
             type="button"
@@ -338,10 +354,10 @@ export function GuestView({
             </button>
           )}
         </form>
-        <p className="pt-2 text-center text-[11px] text-muted">{s.simulation}</p>
+        <p className="pb-3 text-center text-[11px] text-muted">{s.simulation}</p>
       </section>
 
-      <aside className="hidden min-h-0 overflow-y-auto border-l border-line py-6 pl-6 lg:block">
+      <aside className="hidden min-h-0 overflow-y-auto pb-2 lg:block">
         <StayPanel
           stay={stay}
           facilities={facilities}

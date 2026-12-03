@@ -178,7 +178,7 @@ export function TraceDetail({ trace, onExplain }: { trace: Trace; onExplain?: (t
       </section>
 
       {trace.channel === 'voice' && trace.voice && (
-        <section className="mb-5 rounded-xl border border-line p-4 text-sm">
+        <section className="mb-5 card p-4 text-sm">
           <h3 className="mb-2 flex items-center gap-1.5 font-medium">
             <Mic className="size-4 text-river" aria-hidden />
             Spracheingabe <span className="font-normal text-muted">· Speech-to-Text vor dem Agenten</span>
@@ -208,7 +208,7 @@ export function TraceDetail({ trace, onExplain }: { trace: Trace; onExplain?: (t
       )}
 
       {trace.external_sources?.length > 0 && (
-        <section className="mb-5 rounded-xl border border-line p-4 text-sm">
+        <section className="mb-5 card p-4 text-sm">
           <h3 className="mb-2 font-medium">
             Externe Daten <span className="font-normal text-muted">· von der App gekennzeichnet, nicht vom Modell</span>
           </h3>
@@ -226,7 +226,7 @@ export function TraceDetail({ trace, onExplain }: { trace: Trace; onExplain?: (t
       )}
 
       {trace.plan && trace.plan.length > 0 && (
-        <section className="mb-5 rounded-xl border border-line p-4 text-sm">
+        <section className="mb-5 card p-4 text-sm">
           <h3 className="mb-2 font-medium">
             Plan des Supervisors <span className="font-normal text-muted">· {trace.plan.length} Aufgabe(n), nacheinander bearbeitet</span>
           </h3>
@@ -243,7 +243,7 @@ export function TraceDetail({ trace, onExplain }: { trace: Trace; onExplain?: (t
       )}
 
       {trace.intent && (
-        <dl className="mb-5 grid gap-3 rounded-xl border border-line p-4 text-sm sm:grid-cols-2">
+        <dl className="mb-5 grid gap-3 card p-4 text-sm sm:grid-cols-2">
           <div>
             <dt className="text-[11px] tracking-wide text-muted uppercase">Intent</dt>
             <dd>
@@ -309,7 +309,7 @@ export function TraceDetail({ trace, onExplain }: { trace: Trace; onExplain?: (t
         </div>
       )}
 
-      <details className="mt-5 rounded-xl border border-line p-4 text-sm">
+      <details className="mt-5 card p-4 text-sm">
         <summary className="flex cursor-pointer items-center gap-2 font-medium">
           <Info className="size-4 text-river" aria-hidden /> Was passiert hier? (Learning Mode)
         </summary>

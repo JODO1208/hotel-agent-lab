@@ -3,22 +3,37 @@
 /* Maison Lumen – warm paper, deep ink, river teal, a touch of brass.
    System font stacks only: no third-party font requests (privacy, no tracking). */
 @theme {
-  --color-paper: #f6f3ee;
+  /* Surfaces */
+  --color-paper: #f3f0ea;        /* app canvas */
   --color-card: #ffffff;
-  --color-ink: #1e2629;
-  --color-muted: #687074;
-  --color-line: #e5dfd6;
-  --color-brass: #9c7642;
-  --color-brass-soft: #f3ece1;
-  --color-river: #2e5a5e;
-  --color-river-dark: #234548;
-  --color-river-soft: #e7efef;
-  --color-alert: #a4443a;
-  --color-alert-soft: #f8e9e6;
+  --color-night: #121c24;        /* app bar */
+  --color-night-2: #1d2a34;
+  --color-ink: #17222b;
+  --color-muted: #65707a;
+  --color-line: #e4ded4;
+  /* Brand */
+  --color-brass: #a2783a;
+  --color-brass-soft: #f5ecde;
+  --color-river: #22565d;
+  --color-river-dark: #183f45;
+  --color-river-soft: #e4efef;
+  /* Status (used consistently: open / in progress / done / urgent) */
+  --color-amber: #b5751a;
+  --color-amber-soft: #fbf0dc;
+  --color-blue: #2c66a6;
+  --color-blue-soft: #e6eef8;
+  --color-ok: #2e7650;
+  --color-ok-soft: #e3f1e8;
+  --color-alert: #b23c2c;
+  --color-alert-soft: #fbe9e5;
 
-  --font-serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
-  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  /* Self-hosted variable fonts (no third-party font requests) */
+  --font-serif: "Fraunces Variable", "Iowan Old Style", Georgia, serif;
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
   --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+
+  --shadow-card: 0 1px 2px rgb(18 28 36 / 0.05), 0 10px 28px -14px rgb(18 28 36 / 0.18);
+  --shadow-pop: 0 2px 6px rgb(18 28 36 / 0.08), 0 18px 40px -16px rgb(18 28 36 / 0.3);
 }
 
 html,
@@ -31,7 +46,22 @@ body {
   background: var(--color-paper);
   color: var(--color-ink);
   font-family: var(--font-sans);
+  font-feature-settings: "cv11", "ss01";
   -webkit-font-smoothing: antialiased;
+}
+
+h1, h2, h3, .font-serif { font-optical-sizing: auto; letter-spacing: -0.01em; }
+
+/* Shared building blocks – keep views consistent */
+@layer components {
+  .card { background: var(--color-card); border: 1px solid var(--color-line); border-radius: 1rem; box-shadow: var(--shadow-card); }
+  .section-title { font-size: 0.6875rem; font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; color: var(--color-muted); }
+  .btn { display: inline-flex; align-items: center; gap: 0.375rem; border-radius: 0.625rem; padding: 0.4rem 0.75rem; font-size: 0.8125rem; font-weight: 500; border: 1px solid var(--color-line); background: var(--color-card); color: var(--color-ink); transition: border-color .15s, background-color .15s, color .15s; }
+  .btn:hover { border-color: var(--color-river); color: var(--color-river); }
+  .btn-primary { background: var(--color-river); border-color: var(--color-river); color: #fff; }
+  .btn-primary:hover { background: var(--color-river-dark); color: #fff; }
+  .btn:disabled { opacity: .5; pointer-events: none; }
+  .chip { display: inline-flex; align-items: center; gap: 0.25rem; border-radius: 999px; padding: 0.125rem 0.5rem; font-size: 0.6875rem; font-weight: 500; }
 }
 
 /* Markdown answers from the agent */
@@ -52,7 +82,12 @@ body {
 }
 .animate-in { animation: lumen-fade-in 0.25s ease-out both; }
 
+/* Hotel plan: urgent rooms pulse */
+@keyframes plan-pulse { 0%, 100% { stroke-opacity: 1; } 50% { stroke-opacity: 0.25; } }
+.plan-urgent { stroke-width: 2.2; animation: plan-pulse 1.6s ease-in-out infinite; }
+
 @media (prefers-reduced-motion: reduce) {
+  .plan-urgent { animation: none; }
   .animate-in { animation: none; }
   * { transition: none !important; }
 }

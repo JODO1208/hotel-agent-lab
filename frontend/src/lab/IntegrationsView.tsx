@@ -79,7 +79,7 @@ export function IntegrationsView() {
           return (
             <section
               key={s.name}
-              className="rounded-xl border border-line bg-card p-4 text-sm"
+              className="card p-4 text-sm"
               aria-labelledby={`int-${s.name}`}
             >
               <div className="flex items-center justify-between gap-3">
@@ -129,7 +129,7 @@ export function IntegrationsView() {
         })}
       </div>
 
-      <details className="rounded-xl border border-line bg-card p-4 text-sm">
+      <details className="card p-4 text-sm">
         <summary className="flex cursor-pointer items-center gap-2 font-medium">
           <Info className="size-4 text-river" aria-hidden /> Was ist bei externen APIs wichtig? (Learning Mode)
         </summary>

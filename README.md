@@ -25,7 +25,7 @@ The agent never exposes hidden chain-of-thought. The Lab shows status, decisions
 
 | Layer | Technology |
 |---|---|
-| Frontend | React 19 · TypeScript · Vite · Tailwind CSS 4 · react-markdown · React Flow (`@xyflow/react`) |
+| Frontend | React 19 · TypeScript · Vite · Tailwind CSS 4 · react-markdown · React Flow (`@xyflow/react`) · self-hosted fonts (Inter, Fraunces via Fontsource) · hand-drawn SVG (isometric hotel, staff figures) |
 | Backend | Python · FastAPI · Pydantic |
 | Agents | LangChain · LangGraph (custom `StateGraph` workflow) |
 | Data | SQLite (hotel data) · FAISS + JSON (vector store, see [LEARNING_LOG](LEARNING_LOG.md) for FAISS vs. Chroma) |
@@ -107,6 +107,7 @@ hotel-agent-lab/
   - [x] 6.1 Team view: staff pick themselves (simulated login), department boards (open / in progress / done), claim, complete with an internal note, hand back, "wrong department" (re-routes and logs the correction), follow-up requests to another department, questions to the front desk with answers, kitchen board for room-service orders; activity log per request; guests and the agent see the live status (without internal notes)
   - [ ] 6.2 Routing feedback in the AI Lab: misrouting rate, corrections become evaluation cases
   - [x] 6.1b Hotel plan and alerts: floors with rooms and open requests, who is where (derived from tasks, no tracking), staff presence (on duty / break / off); the agent decides how many people a request needs (urgent = at least 2), the system alerts the best-placed staff (free before busy, nearest floor first), accept / decline with automatic replacement; completing a messy repair can alert housekeeping for cleaning (pre-ticked for water, drilling, glass …)
+  - [x] 6.1c Design: dark app bar with monogram, card-based layout, consistent status colours, kanban board with priority stripes; the hotel plan as an isometric 3D drawing (SVG) with caricatured staff figures by job (housekeeping, maintenance, front desk, kitchen)
   - [ ] 6.3 Escalation when nobody accepts, live push updates instead of polling
 
 ## Principles
