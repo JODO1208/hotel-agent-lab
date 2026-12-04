@@ -68,7 +68,31 @@ def _load_json(name: str) -> dict:
 SUITES = {"core": "agent_cases.json", "benchmark": "benchmark_cases.json"}
 
 
-def load_agent_cases(suite: str = "core") -> tuple[date, list[AgentCase]]:
+def _with_inhouse_room(case: AgentCase, db: Path) -> AgentCase:
+    """Cases from live operations (feedback) may name a room that is empty in the evaluation database –
+    use an occupied room instead, so the guest is 'logged in' like in the real conversation."""
+    if not case.room:
+        return case
+    conn = sqlite3.connect(db)
+    try:
+        occupied = [r[0] for r in conn.execute(
+            "SELECT room_number FROM bookings WHERE status = 'checked_in' ORDER BY room_number")]
+    finally:
+        conn.close()
+    if case.room in occupied or not occupied:
+        return case
+    return case.model_copy(update={"room": "208" if "208" in occupied else occupied[0]})
+
+
+def load_agent_cases(suite: str = "core", eval_dir: Path | None = None) -> tuple[date, list[AgentCase]]:
+    if suite == "feedback":  # Version 6.2: cases created from team corrections – local, not in the repository
+        from app.evals.feedback import FEEDBACK_FILE
+
+        path = (eval_dir or Path(".")) / FEEDBACK_FILE
+        data = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {"reference_date": "2026-12-01",
+                                                                                  "cases": []}
+        return date.fromisoformat(data["reference_date"]), [
+            AgentCase(**{k: v for k, v in c.items() if k != "source_request_id"}) for c in data["cases"]]
     data = _load_json(SUITES[suite])
     return date.fromisoformat(data["reference_date"]), [AgentCase(**c) for c in data["cases"]]
 
@@ -95,7 +119,7 @@ async def run_agent_eval(
     on_progress: Callable[[AgentEvalRun], None] | None = None,
 ) -> AgentEvalRun:
     cfg: AgentEvalConfig = run.config
-    ref, cases = load_agent_cases(cfg.suite)
+    ref, cases = load_agent_cases(cfg.suite, settings.eval_dir)
     if cfg.case_ids:
         cases = [c for c in cases if c.id in set(cfg.case_ids)]
     run.total = len(cases)
@@ -132,11 +156,12 @@ async def run_agent_eval(
             case = _fill_placeholders(case, placeholders)
             db = tmp / f"{case.id}.db"
             shutil.copy(base_db, db)
+            case = _with_inhouse_room(case, db)
             context = GuestContext(
                 db_path=str(db), today=ref, room_number=case.room,
                 knowledge=knowledge if variant.rag_enabled else None,
                 rag_top_k=variant.rag_top_k, rag_min_score=variant.rag_min_score,
-                integrations=integrations,
+                integrations=integrations, guest_message=case.message,
             )
             run.results.append(await _run_case(runner, traces, case, context, db, base_ticket_id, run.id,
                                                 variant.agent_mode))

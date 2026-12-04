@@ -223,6 +223,7 @@ class ServiceRequestCreate(BaseModel):
     priority: Priority = "normal"
     booking_id: int | None = None
     people_needed: int = Field(default=1, ge=1, le=3)  # decided by the agent; urgent means at least 2
+    source_message: str | None = Field(default=None, max_length=2000)  # the guest's message that led to it
 
 
 class ConciergeOffer(BaseModel):

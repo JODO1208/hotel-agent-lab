@@ -26,3 +26,5 @@ class GuestContext:
     channel: Literal["text", "voice"] = "text"
     # Version 5.4: external services (weather, exchange rates) – simulated or live
     integrations: Integrations | None = None
+    # Version 6.2: the guest's current message – stored with created requests so team corrections can become eval cases
+    guest_message: str | None = None

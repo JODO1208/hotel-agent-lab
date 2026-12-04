@@ -7,7 +7,7 @@ simulated guest room. Like the AI Lab, these endpoints are therefore only mounte
 
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, HTTPException, Path, Query
+from fastapi import APIRouter, HTTPException, Path, Query, Request
 from pydantic import BaseModel, Field
 
 from app.api.hotel import Db
@@ -194,3 +194,36 @@ def lobby(conn: Db):
 @router.post("/lobby/{booking_id}/check-in")
 def check_in(conn: Db, booking_id: RequestId, body: Actor):
     return _run(team.check_in_guest, conn, booking_id, body.staff_id)
+
+
+# --- Live updates (Version 6.3) ------------------------------------------------------------------------
+
+@router.get("/events")
+async def team_events(request: Request):
+    """Server-Sent Events: one message whenever team data changed. The browser then reloads what it shows.
+    A comment line every 15 s keeps proxies from closing the idle connection."""
+    import asyncio
+    import json as _json
+
+    from fastapi.responses import StreamingResponse
+
+    from app.hotel import changes
+
+    async def stream():
+        # Bounded lifetime: an endless stream blocks server restarts ("waiting for connections to close").
+        # After ~55 s the stream ends and the browser's EventSource reconnects by itself.
+        last, idle, alive = -1, 0.0, 0.0
+        while alive < 55 and not await request.is_disconnected():
+            alive += 0.5
+            version = changes.current()
+            if version != last:
+                last, idle = version, 0.0
+                yield f"retry: 1000\ndata: {_json.dumps({'version': version})}\n\n"
+            elif idle >= 15:
+                idle = 0.0
+                yield ": keep-alive\n\n"
+            await asyncio.sleep(0.5)
+            idle += 0.5
+
+    return StreamingResponse(stream(), media_type="text/event-stream",
+                             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})

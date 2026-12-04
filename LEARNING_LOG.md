@@ -5,6 +5,26 @@ Neueste Einträge oben.
 
 ---
 
+## 2026-12-04 – Version 6.2 und 6.3: Team-Feedback, Eskalation, Live-Updates
+
+### Was gebaut wurde
+- **6.2 Team-Feedback (AI Lab → Team-Feedback):** Jede Korrektur „falsch zugewiesen“ ist ein menschliches Label für die KI-Entscheidung. Angezeigt werden Fehlzuweisungsrate, häufigste Verwechslungen und alle Korrekturen mit Originalnachricht, Grund und Person. **Ein Klick macht daraus einen Testfall** (Suite „Team-Feedback“, lokal gespeichert). Dafür speichert jedes Ticket jetzt die Gast-Nachricht im Wortlaut (`source_message`).
+- **6.3 Eskalation:** Nimmt niemand einen Alarm innerhalb von 2 Minuten an, wird die **Abteilungsleitung** alarmiert und die Priorität erhöht; nach der doppelten Zeit die **Schichtleitung** (Leitung Rezeption). Die Schichtleitung koordiniert – sie übernimmt nicht selbst den Housekeeping- oder Technik-Job. Jede Stufe einmal, im Verlauf sichtbar, Karte „Eskaliert“.
+- **6.3 Live-Updates:** Server-Sent Events statt 5-Sekunden-Abfrage. Der Server sendet nur „es hat sich etwas geändert“ (eine Versionsnummer), der Browser lädt dann neu. Anzeige „Live“ in der Team-Ansicht.
+
+### Entscheidungen
+- **Versionszähler statt Daten im Stream:** Der Stream enthält keine Hoteldaten – nur ein Signal. Das hält ihn klein, sicher und unabhängig davon, *was* sich geändert hat.
+- **In-Memory-Zähler:** reicht für einen Server-Prozess. Mit mehreren Prozessen bräuchte man einen gemeinsamen Kanal (Redis Pub/Sub, Postgres LISTEN/NOTIFY) – bewusst dokumentiert statt vorweggenommen.
+- **Abreise-Reinigungen zählen nicht als KI-Tickets:** Sie stammen von der Simulation; sonst wäre die Fehlzuweisungsrate künstlich niedrig.
+
+### Was der Test gezeigt hat
+- **Live-Update:** „Nächster Tag“ per API ausgelöst – die neuen Reinigungen erschienen in der offenen Team-Ansicht ohne Neuladen. Gleichzeitig wurden fünf Reinigungen sichtbar eskaliert, deren Alarme seit Stunden unbeantwortet waren – die Eskalation lief im Hintergrund wie gedacht.
+- **Fehler gefunden – Server hing beim Neustart:** Nach einer Code-Änderung blieb das Backend in „Waiting for connections to close“ stehen: Die Live-Verbindung ist absichtlich dauerhaft offen, uvicorn wartet beim Neustart auf alle Verbindungen. Lösung: Streams enden nach ~55 s (der Browser verbindet sich von selbst neu) und uvicorn wartet höchstens 3 s. Danach: Neustart in ~1 s, Browser wieder „Live“.
+- **Feedback-Schleife:** Gast meldet „Lampe aus, neue Glühbirne bitte“ → KI: Technik → Team korrigiert „Glühbirnen wechselt bei uns das Housekeeping“ → AI Lab: Fehlzuweisungsrate 4,0 % (1 von 25), Verwechslung Technik → Housekeeping → als Testfall übernommen → Lauf: **0/1**. Genau richtig: Der Testfall hält eine Hausregel fest, die der Agent noch nicht kennt, und wird grün, sobald sie (z. B. in der Wissensbasis) ergänzt ist.
+- Kleiner Fund: Die Team-API lieferte die gespeicherte Gast-Nachricht nicht aus – jetzt sieht auch das Team den Wortlaut.
+
+---
+
 ## 2026-12-03 – Version 6.4: Benchmark mit 25 Gästeanfragen und Gäste-Simulation
 
 ### Was gebaut wurde

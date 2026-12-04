@@ -24,6 +24,7 @@ import {
   type TicketDepartment,
   teamApi,
 } from '../lib/api'
+import { useTeamEvents } from '../lib/teamEvents'
 import { HotelPlan } from './HotelPlan'
 import { LobbyPanel } from './LobbyPanel'
 import { StaffFigure } from './StaffFigure'
@@ -111,19 +112,12 @@ export function TeamView() {
     }
   }, [me])
 
-  // Poll every 5 s (live enough for 6.1; push updates come in 6.3). Chained timeouts never overlap.
+  // Live updates (Version 6.3): reload when the server reports a change – no more 5-second polling.
+  const live = useTeamEvents(() => void load())
+  // switching the staff member changes what `load` fetches
   useEffect(() => {
-    let timer = 0
-    let stopped = false
-    const tick = async () => {
-      await load()
-      if (!stopped) timer = window.setTimeout(tick, 5000)
-    }
-    timer = window.setTimeout(tick, 0)
-    return () => {
-      stopped = true
-      window.clearTimeout(timer)
-    }
+    const t = window.setTimeout(() => void load(), 0)
+    return () => window.clearTimeout(t)
   }, [load])
 
   const refreshSelected = useCallback(async (id: number) => {
@@ -249,6 +243,13 @@ export function TeamView() {
             Nur meine
           </label>
         )}
+        <span
+          className={`chip ${live ? 'bg-ok-soft text-ok' : 'bg-paper text-muted'}`}
+          title={live ? 'Änderungen erscheinen sofort (Server-Push)' : 'Keine Live-Verbindung – Aktualisierung alle 30 s'}
+        >
+          <span className={`size-1.5 rounded-full ${live ? 'animate-pulse bg-ok' : 'bg-muted'}`} aria-hidden />
+          {live ? 'Live' : 'Offline'}
+        </span>
         <button type="button" onClick={() => void load()} aria-label="Aktualisieren" className="rounded-lg p-2 text-muted hover:bg-paper">
           <RefreshCw className="size-4" aria-hidden />
         </button>
@@ -389,6 +390,7 @@ function Column({
                   {r.priority !== 'normal' && r.priority !== 'low' && (
                     <span className={`chip ${PRIORITY[r.priority].cls}`}>{PRIORITY[r.priority].label}</span>
                   )}
+                  {r.escalated && r.status !== 'done' && <span className="chip bg-alert text-white">Eskaliert</span>}
                   {r.open_question && <MessageCircleQuestion className="size-3.5 text-brass" aria-label="Rückfrage offen" />}
                   {r.alerts.some((a) => a.status === 'pending') && <Bell className="size-3.5 text-alert" aria-label="Alarm läuft" />}
                   <span className="ml-auto text-muted">{ago(r.created_at)}</span>
@@ -396,7 +398,13 @@ function Column({
                 <span className="mt-1.5 line-clamp-3 block leading-snug">{r.description}</span>
                 <span className="mt-2 flex items-center gap-1 text-[11px] text-muted">
                   {r.created_by === 'agent' ? <Bot className="size-3" aria-hidden /> : <User className="size-3" aria-hidden />}
-                  {r.parent_id ? `Folge zu #${r.parent_id}` : r.created_by === 'agent' ? 'KI' : 'Team'}
+                  {r.parent_id
+                    ? `Folge zu #${r.parent_id}`
+                    : r.category === 'departure_cleaning'
+                      ? 'Abreise'
+                      : r.created_by === 'agent'
+                        ? 'KI'
+                        : 'Team'}
                   <span className="ml-auto flex items-end -space-x-1.5" title={r.team.join(', ')}>
                     {members.map((m) => (
                       <StaffFigure key={m.id} department={m.department} seed={m.id} size={26} state={r.status === 'done' ? 'free' : 'busy'} />
@@ -612,6 +620,7 @@ function EventLine({ e, onOpen }: { e: RequestEvent; onOpen: (id: number) => voi
     question: 'Rückfrage an die Rezeption',
     answer: 'Antwort der Rezeption',
     alerted: 'alarmiert',
+    escalated: 'Eskalation',
     joined: 'hilft mit (Alarm angenommen)',
     declined: 'Alarm abgelehnt',
   }

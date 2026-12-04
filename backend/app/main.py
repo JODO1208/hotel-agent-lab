@@ -17,6 +17,7 @@ from langgraph.checkpoint.memory import InMemorySaver
 from app.agent.trace import TraceStore
 from app.api import chat, demo, evals, health, hotel, rag, voice
 from app.api import integrations as integrations_api
+from app.api import feedback as feedback_api
 from app.api import team as team_api
 from app.config import Settings, get_settings
 from app.db.connection import connect, create_schema, is_initialized
@@ -53,6 +54,25 @@ def ensure_database(settings: Settings) -> None:
     build_database(path)
 
 
+async def _escalation_loop(settings: Settings) -> None:
+    """Every 15 s: escalate alerts nobody accepted (Version 6.3). Runs the sync DB work in a thread."""
+    from app.hotel.team import escalate_overdue
+
+    def run() -> None:
+        conn = connect(settings.database_path)
+        try:
+            escalate_overdue(conn, settings.alert_escalation_minutes)
+        finally:
+            conn.close()
+
+    while True:
+        await asyncio.sleep(15)
+        try:
+            await asyncio.to_thread(run)
+        except Exception as exc:  # noqa: BLE001 – the loop must survive a single failure
+            log.warning("Escalation check failed: %s", exc)
+
+
 def _build_transcriber(settings: Settings) -> Transcriber | None:
     """Whisper is optional: without the `voice` extra the microphone is simply not offered."""
     if not settings.voice_enabled or not WhisperTranscriber.available():
@@ -83,6 +103,7 @@ def create_app(
         app.state.transcriber = transcriber or _build_transcriber(settings)
         app.state.voice_pending = 0
         app.state.integrations = integrations or build_integrations(settings)
+        escalation = asyncio.create_task(_escalation_loop(settings)) if settings.team_enabled else None
         # Building the RAG index calls the embedding model – run it off the event loop.
         services = await asyncio.to_thread(
             build_services, settings, app.state.checkpointer, app.state.traces, chat_model, embeddings
@@ -92,12 +113,16 @@ def create_app(
         app.state.agent_mode = settings.agent_mode
         app.state.knowledge = services.knowledge
         app.state.knowledge_error = services.knowledge_error
-        yield
+        try:
+            yield
+        finally:
+            if escalation:
+                escalation.cancel()
 
     production = settings.app_env == "production"
     app = FastAPI(
         title=settings.app_name,
-        version="0.13.0",
+        version="0.14.0",
         lifespan=lifespan,
         # Interactive docs reveal the whole API surface – development only.
         docs_url=None if production else "/docs",
@@ -133,6 +158,7 @@ def create_app(
         app.include_router(demo.lab_router, prefix="/api")
         app.include_router(rag.lab_router, prefix="/api")
         app.include_router(evals.lab_router, prefix="/api")
+        app.include_router(feedback_api.lab_router, prefix="/api")
         app.include_router(integrations_api.lab_router, prefix="/api")
     return app
 

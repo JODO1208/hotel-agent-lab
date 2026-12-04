@@ -295,6 +295,7 @@ export interface RequestEvent {
     | 'alerted'
     | 'joined'
     | 'declined'
+    | 'escalated'
   staff_id: number | null
   staff_name: string | null
   text: string | null
@@ -326,6 +327,7 @@ export interface TeamRequest {
   team: string[]
   alerts: AlertInfo[]
   cleanup_suggested: boolean
+  escalated: boolean
   events: RequestEvent[]
 }
 
@@ -393,6 +395,29 @@ export const teamApi = {
     return (await res.json()) as StaffMember
   },
   advanceOrder: (id: number, staff_id: number) => postJson<KitchenOrder>(`/team/orders/${id}/advance`, { staff_id }),
+}
+
+/** Routing feedback from the team view (Version 6.2) */
+export interface RoutingFeedback {
+  agent_requests: number
+  misrouted: number
+  misrouting_rate: number | null
+  pairs: { from: string; to: string; count: number }[]
+  items: {
+    event_id: number
+    request_id: number
+    from_department: string
+    to_department: string
+    reason: string | null
+    created_at: string
+    staff: string | null
+    room_number: string
+    description: string
+    source_message: string | null
+    created_by: string
+    case_added: boolean
+  }[]
+  cases_in_suite: number
 }
 
 export interface VoiceStatus {
@@ -526,7 +551,7 @@ export interface AgentEvalConfig {
   prompt_variant: 'default' | 'minimal'
   rag_enabled: boolean
   case_ids: string[] | null
-  suite?: 'core' | 'benchmark'
+  suite?: 'core' | 'benchmark' | 'feedback'
 }
 
 export interface AgentEvalSummary {
@@ -678,6 +703,12 @@ export const api = {
     })
     if (!res.ok) throw new ApiError(res.status, res.statusText)
     return (await res.json()) as IntegrationStatus[]
+  },
+  routingFeedback: () => getJson<RoutingFeedback>('/lab/feedback'),
+  addFeedbackCase: async (requestId: number) => {
+    const res = await fetch(`/api/lab/feedback/${requestId}/case`, { method: 'POST' })
+    if (!res.ok) throw new ApiError(res.status, res.statusText)
+    return res.json()
   },
   voiceStatus: () => getJson<VoiceStatus>('/voice/status'),
   /** Upload a recording; the server transcribes it locally and returns text only (audio is not stored). */

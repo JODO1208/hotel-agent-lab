@@ -251,7 +251,7 @@ function AgentForm({ models, disabled, onStart }: { models: string[]; disabled: 
   const [model, setModel] = useState('')
   const [mode, setMode] = useState<AgentMode>('workflow')
   const [prompt, setPrompt] = useState<'default' | 'minimal'>('default')
-  const [suite, setSuite] = useState<'core' | 'benchmark'>('core')
+  const [suite, setSuite] = useState<'core' | 'benchmark' | 'feedback'>('core')
   const [rag, setRag] = useState(true)
 
   const submit = (e: FormEvent) => {
@@ -290,9 +290,10 @@ function AgentForm({ models, disabled, onStart }: { models: string[]; disabled: 
         </label>
         <label className="flex flex-col gap-1">
           <span className="text-xs text-muted">Testfälle</span>
-          <select value={suite} onChange={(e) => setSuite(e.target.value as 'core' | 'benchmark')} className={inputCls}>
+          <select value={suite} onChange={(e) => setSuite(e.target.value as 'core' | 'benchmark' | 'feedback')} className={inputCls}>
             <option value="core">Kern-Fälle (51)</option>
             <option value="benchmark">Benchmark: 25 Gästeanfragen</option>
+            <option value="feedback">Team-Feedback (Korrekturen)</option>
           </select>
         </label>
         <label className="flex flex-col gap-1">

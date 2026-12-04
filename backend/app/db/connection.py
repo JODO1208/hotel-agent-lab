@@ -34,6 +34,7 @@ _ADDED_COLUMNS = {
         ("resolution_note", "TEXT"),
         ("completed_at", "TEXT"),
         ("people_needed", "INTEGER NOT NULL DEFAULT 1"),
+        ("source_message", "TEXT"),
     ],
     "staff": [
         ("presence", "TEXT NOT NULL DEFAULT 'on_duty'"),
@@ -70,7 +71,7 @@ def migrate(conn: sqlite3.Connection) -> None:
         for name, ddl in columns:
             if name not in existing:
                 conn.execute(f"ALTER TABLE {table} ADD COLUMN {name} {ddl}")
-    _rebuild_if_check_outdated(conn, "request_events", "'alerted'")
+    _rebuild_if_check_outdated(conn, "request_events", "'escalated'")
     if conn.execute("SELECT COUNT(*) FROM simulation").fetchone()[0] == 0:
         from datetime import date
 
