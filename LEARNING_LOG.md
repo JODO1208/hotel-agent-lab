@@ -23,6 +23,21 @@ Neueste Einträge oben.
 - **Feedback-Schleife:** Gast meldet „Lampe aus, neue Glühbirne bitte“ → KI: Technik → Team korrigiert „Glühbirnen wechselt bei uns das Housekeeping“ → AI Lab: Fehlzuweisungsrate 4,0 % (1 von 25), Verwechslung Technik → Housekeeping → als Testfall übernommen → Lauf: **0/1**. Genau richtig: Der Testfall hält eine Hausregel fest, die der Agent noch nicht kennt, und wird grün, sobald sie (z. B. in der Wissensbasis) ergänzt ist.
 - Kleiner Fund: Die Team-API lieferte die gespeicherte Gast-Nachricht nicht aus – jetzt sieht auch das Team den Wortlaut.
 
+### Nachtrag: Die Feedback-Schleife geschlossen – Hausregel „Glühbirne → Housekeeping“
+Der Feedback-Testfall (0/1) wurde zur Aufgabe: Die Hausregel steht jetzt an allen Stellen, an denen entschieden wird –
+- **Wissensbasis** (`wlan-technik.md`, „Licht und Strom“): einzelne Glühbirne → Housekeeping; Schalter, Steckdosen, gesamte Beleuchtung → Haustechnik,
+- **Intent-Beschreibungen** (Workflow/Hybrid) und **Spezialisten-Rollen** (Multi-Agent/Supervisor),
+- **Tool-Beschreibung** `create_service_request` und die **Schlüsselwort-Regeln** (Fallback).
+Dazu ein dauerhafter Kern-Testfall `hk-light-bulb` im Repo (der Feedback-Fall selbst bleibt lokal).
+
+| Lauf | Hybrid | Workflow |
+|---|---|---|
+| Feedback-Testfall `feedback-39` | 0/1 → **1/1** | **1/1** |
+| Gegenprobe Technik/Housekeeping (6 Fälle inkl. Klimaanlage, TV, Vase) | 6/6 | 6/6 |
+| Benchmark „Klimaanlage + Steckdose“, „climatisation + serviettes“ | 2/2 | – |
+
+**Erkenntnis:** Eine Regel wirkt nur, wenn sie überall steht, wo eine Entscheidung fällt – in einem Multi-Agent-System sind das mehrere Stellen (Klassifikator, Supervisor-Rollen, Tool-Beschreibung, Fallback-Regeln). Die Gegenprobe zeigt, dass die engere Formulierung („einzelne Glühbirne“ statt „Licht“) defekte Beleuchtung weiter korrekt zur Technik schickt. So sieht der vollständige Kreislauf aus: **Betrieb → Korrektur → Kennzahl → Testfall (rot) → Regel → Testfall (grün) → Gegenprobe.**
+
 ---
 
 ## 2026-12-03 – Version 6.4: Benchmark mit 25 Gästeanfragen und Gäste-Simulation

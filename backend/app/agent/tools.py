@@ -228,8 +228,10 @@ def create_service_request(
     people_needed: int = 1,
 ) -> str:
     """Create a service request for the guest's room, e.g. extra towels or pillows, cleaning
-    (housekeeping), a broken air conditioner, light, TV or Wi-Fi (maintenance), or anything
+    (housekeeping), a broken air conditioner, light switch, TV or Wi-Fi (maintenance), or anything
     the front desk staff must handle personally (front_desk).
+
+    House rule: a burnt-out light bulb is changed by housekeeping, not maintenance.
 
     Args:
         department: Responsible department.

@@ -820,6 +820,19 @@
     "language": "de"
    },
    "note": "Live test: one shared housekeeping+maintenance specialist created only the TV ticket ('TV broken because the vase fell'); multi-agent turned the vase into a bottle."
+  },
+  {
+   "id": "hk-light-bulb",
+   "category": "housekeeping",
+   "room": "208",
+   "message": "Die Lampe neben dem Bett ist aus, könnt ihr mir eine neue Glühbirne bringen?",
+   "expect": {
+    "tickets_all": [
+     "housekeeping"
+    ],
+    "language": "de"
+   },
+   "note": "House rule from team feedback (V6.2): the team corrected Technik → Housekeeping for a light bulb."
   }
  ]
 }
