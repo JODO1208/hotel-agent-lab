@@ -124,3 +124,8 @@ def test_italian_answer_is_recognised():
     from app.agent.languages import detect_language
 
     assert detect_language("Ecco due ristoranti italiani vicini al hotel. Hai bisogno di ulteriori informazioni?") == "it"
+
+
+def test_light_bulb_house_rule_in_keyword_fallback():
+    assert classify_by_rules("Die Lampe ist aus, bitte eine neue Glühbirne").intent == "housekeeping"
+    assert classify_by_rules("Das Licht funktioniert nicht mehr").intent == "maintenance"

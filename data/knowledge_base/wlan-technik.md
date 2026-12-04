@@ -20,6 +20,8 @@ Der Smart-TV schaltet sich mit der Fernbedienung ein (rote Taste). Streaming-App
 
 Der Strom im Zimmer wird über den Kartenhalter neben der Tür aktiviert – stecken Sie Ihre Zimmerkarte hinein. Steckdosen mit USB-A und USB-C finden Sie am Bett und am Schreibtisch.
 
+Ist nur eine Glühbirne durchgebrannt (eine einzelne Lampe bleibt dunkel), tauscht sie bei uns das Housekeeping – sagen Sie einfach Bescheid. Funktionieren Lichtschalter, Steckdosen oder die gesamte Beleuchtung nicht, kommt die Haustechnik.
+
 ## Technischer Service
 
 Unsere Haustechnik ist täglich von 07:00 bis 22:00 Uhr im Haus und nachts in Rufbereitschaft. Dringende Probleme (Wasser, Strom, Heizung, Klimaanlage) bearbeiten wir in der Regel innerhalb von 30 Minuten.
