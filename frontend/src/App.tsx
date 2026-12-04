@@ -28,10 +28,10 @@ function store(key: string, value: string) {
   }
 }
 
+const viewFromHash = (): View => (location.hash === '#lab' ? 'lab' : location.hash === '#team' ? 'team' : 'guest')
+
 export default function App() {
-  const [view, setView] = useState<View>(() =>
-    location.hash === '#lab' ? 'lab' : location.hash === '#team' ? 'team' : 'guest',
-  )
+  const [view, setView] = useState<View>(viewFromHash)
   const [lang, setLang] = useState<Lang>(() => readStored('lumen.lang', ['de', 'en', 'fr', 'es', 'it'] as const, 'de'))
   const [health, setHealth] = useState<Health | null>(null)
   const [backendDown, setBackendDown] = useState(false)
@@ -93,12 +93,27 @@ export default function App() {
   // Without a room there is no stay; stale data for the previous room is never shown.
   const currentStay = room && stay?.room_number === room ? stay : null
 
+  const showView = useCallback(
+    (v: View) => {
+      setView(v)
+      if (v === 'lab') setLabLoaded(true)
+      if (v === 'guest') refreshStay() // the team may have changed the status of the guest's requests
+    },
+    [refreshStay],
+  )
+
   const changeView = (v: View) => {
-    setView(v)
-    if (v === 'lab') setLabLoaded(true)
-    if (v === 'guest') refreshStay() // the team may have changed the status of the guest's requests
-    history.replaceState(null, '', v === 'guest' ? '#' : `#${v}`)
+    if (v === view) return
+    showView(v)
+    // one history entry per area, so the browser's back/forward buttons switch between them
+    history.pushState(null, '', v === 'guest' ? location.pathname + location.search : `#${v}`)
   }
+
+  useEffect(() => {
+    const onPop = () => showView(viewFromHash())
+    window.addEventListener('popstate', onPop)
+    return () => window.removeEventListener('popstate', onPop)
+  }, [showView])
 
   const changeLang = (l: Lang) => {
     setLang(l)

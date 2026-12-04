@@ -82,9 +82,9 @@ h1, h2, h3, .font-serif { font-optical-sizing: auto; letter-spacing: -0.01em; }
 }
 .animate-in { animation: lumen-fade-in 0.25s ease-out both; }
 
-/* Hotel plan: urgent rooms pulse */
-@keyframes plan-pulse { 0%, 100% { stroke-opacity: 1; } 50% { stroke-opacity: 0.25; } }
-.plan-urgent { stroke-width: 2.2; animation: plan-pulse 1.6s ease-in-out infinite; }
+/* Hotel plan: urgent rooms pulse (a soft red halo around the tile) */
+@keyframes plan-pulse { 0%, 100% { box-shadow: 0 0 0 0 rgb(178 60 44 / 0.35); } 50% { box-shadow: 0 0 0 4px rgb(178 60 44 / 0); } }
+.plan-urgent { animation: plan-pulse 1.8s ease-in-out infinite; }
 
 @media (prefers-reduced-motion: reduce) {
   .plan-urgent { animation: none; }

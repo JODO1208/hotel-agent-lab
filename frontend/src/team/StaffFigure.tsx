@@ -5,7 +5,8 @@ import type { FigureState } from './figureState'
  * Small caricature of a staff member, recognisable by their job:
  * housekeeping – headscarf, apron, spray bottle · maintenance – hard hat, overalls, wrench ·
  * front desk – suit, brass bow tie, name badge · kitchen – toque, white jacket, cloche.
- * Pure SVG (no images), scales with `size`. viewBox 40 × 56.
+ * Pure SVG (no images), scales with `size`. viewBox 40 × 56; `variant="head"` crops to head and hat
+ * (used as a round avatar in the floor plan and on task cards).
  */
 
 const SKIN = ['#f1c9a5', '#e0ac85', '#c68b63', '#9c6644', '#f5d5bd', '#7a4b31']
@@ -25,13 +26,16 @@ export function StaffFigure({
   state = 'free',
   size = 40,
   title,
+  variant = 'full',
 }: {
   department: TeamDepartment | 'guest'
   seed?: number
   state?: FigureState
   size?: number
   title?: string
+  variant?: 'full' | 'head'
 }) {
+  const head = variant === 'head'
   const skin = SKIN[seed % SKIN.length]
   const hair = HAIR[(seed * 7) % HAIR.length]
   const outfit = {
@@ -44,12 +48,13 @@ export function StaffFigure({
 
   return (
     <svg
-      viewBox="0 0 40 56"
-      width={size * (40 / 56)}
+      viewBox={head ? '7 -1 26 26' : '0 0 40 56'}
+      width={head ? size : size * (40 / 56)}
       height={size}
       role="img"
       aria-label={title}
-      style={{ opacity: state === 'off' ? 0.45 : 1, overflow: 'visible' }}
+      aria-hidden={title ? undefined : true}
+      style={{ opacity: state === 'off' ? 0.45 : 1, overflow: head ? 'hidden' : 'visible' }}
     >
       {title && <title>{title}</title>}
       {/* shadow + status ring on the floor */}
@@ -169,3 +174,33 @@ export function StaffFigure({
     </svg>
   )
 }
+
+/** Round head avatar with a status ring (green free · blue busy · brass break · grey off). */
+export function StaffAvatar({
+  department,
+  seed = 0,
+  state = 'free',
+  size = 24,
+  title,
+}: {
+  department: TeamDepartment | 'guest'
+  seed?: number
+  state?: FigureState
+  size?: number
+  title?: string
+}) {
+  return (
+    <span
+      title={title}
+      className="inline-grid shrink-0 place-items-center overflow-hidden rounded-full bg-paper"
+      style={{
+        width: size,
+        height: size,
+        boxShadow: `0 0 0 1.5px var(--color-card), 0 0 0 3px ${department === 'guest' ? 'var(--color-line)' : STATE_COLOR[state]}`,
+      }}
+    >
+      <StaffFigure department={department} seed={seed} state={state === 'off' ? 'off' : 'free'} size={size} variant="head" />
+    </span>
+  )
+}
+

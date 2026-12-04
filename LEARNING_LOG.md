@@ -5,6 +5,21 @@ Neueste Einträge oben.
 
 ---
 
+## 2026-12-04 – Version 6.5: Frontend aufgeräumt, Hotelplan in 2D
+
+### Was gebaut wurde
+- **Hotelplan als 2D-Gebäudeschnitt statt isometrischer 3D-Zeichnung.** Dach mit Schild, vier Gästeetagen, Erdgeschoss (Rezeption & Lobby, Pause, Küche, Wäscherei), Straßenniveau, Keller (Werkstatt, Lager). Jedes Zimmer ist eine Kachel: Nummer, Gast oder „frei“, Bett-Symbol bei Belegung, Reinigungsstatus, Zahl der Aufgaben, Farbe nach Zustand (offen · in Arbeit · dringend, dringend pulsiert dezent) und die runden Avatare der Leute, die gerade dort arbeiten. Neben jeder Etage steht die Belegung („1/10 Gäste“).
+- **Kopf-Avatare:** Die SVG-Karikaturen gibt es jetzt auch als runde Köpfe (Kopftuch, Bauhelm, Kochmütze, Frisur), mit Statusring (grün frei · blau arbeitet · messing Pause · grau Feierabend). Sie erscheinen im Plan, auf Aufgabenkarten, in „Wer ist wo?“ und in der Profilleiste.
+- **Team-Ansicht aufgeräumt:** Eine Profilleiste bündelt Anmeldung, Status (Im Dienst / Pause / Feierabend), Filter „Nur meine Aufgaben“ und die Zahl offener Aufgaben. Alarme stehen in einer kompakten Box: drei sichtbar, der Rest per Klick (eine Leitung bekam bei Eskalationen über zehn große Alarmkarten). Der Simulationskopf zeigt Kennzahlen statt eines Fließtextes.
+- **Mobil:** Etagen brechen auf dem Handy auf fünf Zimmer pro Reihe um (kein seitliches Scrollen). Das Aufgabenboard scrollt mit der Seite statt in einem Kasten fester Höhe, und die Aufgabendetails rücken bei Auswahl ins Bild.
+- **Navigation:** Die Zurück- und Vorwärts-Taste des Browsers wechselt zwischen Rezeption, Team und AI Lab (`pushState` + `popstate`). Das AI Lab zeigt einen erklärenden Leerzustand, solange es keine Agent-Läufe gibt.
+
+### Erkenntnisse
+- **Lesbarkeit vor Effekt:** Die isometrische Ansicht sah verspielt aus, war aber schlecht lesbar – Zimmer verdeckten sich, Beschriftungen standen schräg, Figuren überlappten. Ein flacher Schnitt mit HTML/CSS-Grid ist klarer und lässt sich mit Tastatur und Screenreader bedienen (jede Kachel ist ein Button mit Beschreibung). Er bricht außerdem responsiv um, ohne Projektionsrechnung.
+- **UX-Probleme zeigen sich erst mit echten Daten:** Die Alarmflut fiel erst auf, als die Simulation viele Abreisen erzeugte und die Eskalation griff. Listen, die wachsen können, brauchen eine Obergrenze und „mehr anzeigen“.
+
+---
+
 ## 2026-12-04 – Version 6.2 und 6.3: Team-Feedback, Eskalation, Live-Updates
 
 ### Was gebaut wurde
