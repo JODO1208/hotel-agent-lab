@@ -247,6 +247,9 @@ def complete(conn: sqlite3.Connection, request_id: int, staff_id: int, note: str
                  (note, now, now, staff.id, request_id))
     conn.execute("UPDATE alerts SET status = 'cancelled', answered_at = ? WHERE request_id = ? AND status = 'pending'",
                  (now, request_id))
+    if req.department == "housekeeping" and req.category in ("departure_cleaning", "cleaning"):
+        # Version 6.4: the room is ready for the next guest
+        conn.execute("UPDATE rooms SET cleaning_status = 'clean' WHERE number = ?", (req.room_number,))
     log_event(conn, request_id, "completed", staff.id, note)
     conn.commit()
     if request_cleanup and req.department != "housekeeping":
@@ -436,10 +439,14 @@ def hotel_plan(conn: sqlite3.Connection) -> dict:
                 "presence": loc.staff.presence, "busy": loc.busy, "place": loc.place}
 
     floors: dict[int, list[dict]] = {}
+    guests = {r["room_number"]: r["name"] for r in conn.execute(
+        "SELECT b.room_number, g.last_name AS name FROM bookings b JOIN guests g ON g.id = b.guest_id "
+        "WHERE b.status = 'checked_in'")}
     for r in conn.execute("SELECT number, floor, status, cleaning_status FROM rooms ORDER BY floor, number"):
         mine = [q for q in reqs if q["room_number"] == r["number"]]
         floors.setdefault(r["floor"], []).append({
             "number": r["number"], "out_of_service": r["status"] == "out_of_service",
+            "occupied": r["number"] in guests, "guest": guests.get(r["number"]), "cleaning": r["cleaning_status"],
             "open": sum(q["status"] == "open" for q in mine),
             "in_progress": sum(q["status"] == "in_progress" for q in mine),
             "urgent": any(q["priority"] in ("urgent", "high") for q in mine),
@@ -453,8 +460,10 @@ def hotel_plan(conn: sqlite3.Connection) -> dict:
              for name, floor in dict.fromkeys(HOME_BASE.values())]
     zones.append({"name": "Pause", "floor": 0, "label": "Pause",
                   "staff": [person(loc) for loc in locations if loc.staff.presence == "break"]})
+    from app.hotel.simulation import lobby
+
     return {"floors": [{"floor": f, "label": _floor_name(f), "rooms": rooms} for f, rooms in sorted(floors.items(), reverse=True)],
-            "zones": zones, "staff": [loc.model_dump() for loc in locations]}
+            "zones": zones, "staff": [loc.model_dump() for loc in locations], "lobby": lobby(conn)}
 
 
 # --- Targeted alerts ----------------------------------------------------------------------------------
@@ -542,3 +551,22 @@ def respond_alert(conn: sqlite3.Connection, alert_id: int, staff_id: int, accept
         conn.commit()
         dispatch(conn, rid, 1)  # ask the next best person
     return get_request(conn, rid)
+
+
+# --- Lobby: check-in by the front desk (Version 6.4) --------------------------------------------------
+
+def check_in_guest(conn: sqlite3.Connection, booking_id: int, staff_id: int) -> dict:
+    staff = get_staff(conn, staff_id)
+    if staff.department != "front_desk":
+        raise TeamError("Only the front desk checks guests in.")
+    row = conn.execute("SELECT b.status, b.arrived_at, b.room_number, r.cleaning_status FROM bookings b "
+                       "JOIN rooms r ON r.number = b.room_number WHERE b.id = ?", (booking_id,)).fetchone()
+    if row is None:
+        raise NotFoundError("Unknown booking")
+    if row["status"] != "confirmed" or row["arrived_at"] is None:
+        raise TeamError("This guest is not waiting in the lobby.")
+    if row["cleaning_status"] not in ("clean", "inspected"):
+        raise TeamError(f"Room {row['room_number']} is still being cleaned – please wait for housekeeping.")
+    conn.execute("UPDATE bookings SET status = 'checked_in', checked_in_by = ? WHERE id = ?", (staff.id, booking_id))
+    conn.commit()
+    return {"booking_id": booking_id, "room": row["room_number"], "checked_in_by": f"{staff.first_name}"}

@@ -111,3 +111,16 @@ def test_placeholder_special_request_is_dropped(make_client, placeholder):
                                                        "room_number": "102"}))
     labels = [d["label_en"] for d in events[-1]["confirmation"]["details"]]
     assert "Special request" not in labels
+
+
+def test_supervisor_language_prefers_clear_rules():
+    from app.agent.multi_agent import _message_language
+
+    assert _message_language("Puis-je venir avec mon chien ? Combien ça coûte ?", "de") == "fr"
+    assert _message_language("OK", "it") == "it"  # no signal -> the LLM decides
+
+
+def test_italian_answer_is_recognised():
+    from app.agent.languages import detect_language
+
+    assert detect_language("Ecco due ristoranti italiani vicini al hotel. Hai bisogno di ulteriori informazioni?") == "it"

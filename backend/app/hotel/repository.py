@@ -253,6 +253,23 @@ def list_facilities(conn: sqlite3.Connection) -> list[Facility]:
     return [Facility(**_row(r, ("opening_hours",))) for r in rows]
 
 
+_WORD = re.compile(r"[a-zäöüßéèàùâêîôûçñ]+", re.IGNORECASE)
+
+
+def _menu_match(query: str, item: "MenuItem") -> bool:
+    """Word-based, forgiving match (Version 6.4 benchmark: "Cheeseburger" did not find the "Lumen Burger").
+    A query word matches if it appears in the dish text, or a dish word (>= 4 letters) appears inside it."""
+    text = f"{item.name_de} {item.name_en} {item.description_de} {item.description_en}".lower()
+    words = set(_WORD.findall(text))
+    for q in (w.lower() for w in _WORD.findall(query) if len(w) >= 3):
+        for w in words:
+            # whole word, compound part from 5 letters ("suppe" in "kürbissuppe"), or a dish word inside the
+            # query word ("burger" in "cheeseburger") – but "cola" must not match "chocolate"
+            if w == q or (len(q) >= 5 and q in w) or (len(w) >= 4 and w in q):
+                return True
+    return False
+
+
 def search_menu(
     conn: sqlite3.Connection,
     query: str | None = None,
@@ -263,9 +280,6 @@ def search_menu(
 ) -> list[MenuItem]:
     """Filter the menu. Allergen/tag filtering happens in Python on the stored JSON lists."""
     clauses, params = ["available = 1"], []
-    if query:
-        clauses.append("(name_de LIKE ? OR name_en LIKE ? OR description_de LIKE ? OR description_en LIKE ?)")
-        params.extend([f"%{query}%"] * 4)
     if category:
         clauses.append("category = ?")
         params.append(category)
@@ -273,6 +287,8 @@ def search_menu(
         clauses.append("room_service = 1")
     rows = conn.execute(f"SELECT * FROM menu_items WHERE {' AND '.join(clauses)} ORDER BY id", params)
     items = [MenuItem(**_row(r, ("allergens", "tags"))) for r in rows]
+    if query:
+        items = [i for i in items if _menu_match(query, i)]
     if exclude_allergens:
         excluded = {a.lower() for a in exclude_allergens}
         items = [i for i in items if not excluded & set(i.allergens)]

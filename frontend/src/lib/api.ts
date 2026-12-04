@@ -233,6 +233,9 @@ export interface PlanPerson {
 export interface PlanRoom {
   number: string
   out_of_service: boolean
+  occupied: boolean
+  guest: string | null
+  cleaning: 'clean' | 'dirty' | 'in_progress' | 'inspected'
   open: number
   in_progress: number
   urgent: boolean
@@ -240,10 +243,42 @@ export interface PlanRoom {
   requests: { id: number; status: string; priority: string; department: string; description: string }[]
 }
 
+export interface SimulationState {
+  date: string
+  in_house: number
+  arrivals_today: number
+  departures_today: number
+  upcoming: number
+  dirty_rooms: number
+  in_lobby: number
+}
+
+export interface SimulationEvents {
+  date: string
+  departures: { guest: string; room: string }[]
+  arrivals: { guest: string; room: string }[]
+  new_bookings: { guest: string; room: string; check_in: string; nights: number }[]
+  cleaning_requests: number[]
+}
+
+export interface LobbyGuest {
+  booking_id: number
+  guest: string
+  guest_id: number
+  room_number: string
+  arrived_at: string
+  nights: number
+  adults: number
+  children: number
+  room_ready: boolean
+  cleaning_status: string
+}
+
 export interface HotelPlan {
   floors: { floor: number; label: string; rooms: PlanRoom[] }[]
   zones: { name: string; floor: number; label: string; staff: PlanPerson[] }[]
   staff: StaffLocation[]
+  lobby: LobbyGuest[]
 }
 
 export interface RequestEvent {
@@ -338,6 +373,13 @@ export const teamApi = {
     postJson<TeamRequest>(`/team/requests/${id}/answer`, { staff_id, text }),
   orders: () => getJson<KitchenOrder[]>('/team/orders'),
   plan: () => getJson<HotelPlan>('/team/plan'),
+  simulation: () => getJson<SimulationState>('/team/simulation'),
+  lobby: () => getJson<LobbyGuest[]>('/team/lobby'),
+  checkIn: (bookingId: number, staff_id: number) =>
+    postJson<{ booking_id: number; room: string }>(`/team/lobby/${bookingId}/check-in`, { staff_id }),
+  advanceDay: () => postJson<{ events: SimulationEvents; state: SimulationState }>('/team/simulation/advance', {}),
+  walkIn: () =>
+    postJson<{ booking: { guest: string; room: string; nights: number }; state: SimulationState }>('/team/simulation/walk-in', {}),
   alerts: (staffId: number) => getJson<{ alert: AlertInfo; request: TeamRequest }[]>(`/team/alerts?staff_id=${staffId}`),
   respond: (alertId: number, staff_id: number, accept: boolean) =>
     postJson<TeamRequest>(`/team/alerts/${alertId}/respond`, { staff_id, accept }),
@@ -484,6 +526,7 @@ export interface AgentEvalConfig {
   prompt_variant: 'default' | 'minimal'
   rag_enabled: boolean
   case_ids: string[] | null
+  suite?: 'core' | 'benchmark'
 }
 
 export interface AgentEvalSummary {

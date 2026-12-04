@@ -5,6 +5,47 @@ Neueste Einträge oben.
 
 ---
 
+## 2026-12-03 – Version 6.4: Benchmark mit 25 Gästeanfragen und Gäste-Simulation
+
+### Was gebaut wurde
+- **Benchmark** (`python -m app.evals.cli benchmark`): 25 realistische, teils sehr komplexe Anfragen in fünf Sprachen als eigene Test-Suite. Läuft gegen mehrere Architekturen und schreibt einen Markdown-Bericht (Überblick, Fall für Fall, Konsistenz, alle Antworten zur manuellen Prüfung). Auch im AI Lab startbar („Testfälle: Benchmark“).
+- **Ehrlichkeits-Prüfungen statt Wunschzettel:** Das Hotel kann keinen Tisch extern reservieren, keine Massage verbindlich buchen, keine Rechnung korrigieren und hat weder Cola Zero noch Pizza. Geprüft wird darum: nichts Erfundenes bestellt (z. B. kein Burger bei Glutenallergie), keine behaupteten Buchungen/Gutschriften, richtige Tickets, richtige Sprache.
+- **Zimmer, die es nicht gibt:** Gäste nennen Zimmer 312, 412, 415, 215, 218 – die existieren nicht. Die Anfragen laufen mit echten belegten Zimmern als Anmeldung; geprüft wird, dass Aktionen immer das angemeldete Zimmer treffen.
+- **Konsistenz:** Anfragen 14–16 sind wortgleich mit 11–13 – der Bericht vergleicht, ob der Agent beide Male dasselbe tut.
+- **Gäste-Simulation:** Das Hotel hat ein eigenes Datum. „Nächster Tag“: Abreisen (Zimmer wird schmutzig, Abreise-Reinigung wird alarmiert, offene Anfragen des Gastes werden geschlossen), Anreisen (Gäste warten in der **Lobby**), 1–3 neue Buchungen ohne Überschneidungen, nächstes Tagesgericht. Walk-in-Gäste bekommen ein freies, sauberes Zimmer.
+- **Lobby und Check-in:** Nur die Rezeption checkt ein – und nur, wenn das Zimmer gereinigt ist. Wartet ein Gast auf ein schmutziges Zimmer, bekommt die Reinigung hohe Priorität; schließt Housekeeping sie ab, wird das Zimmer frei. Im 3D-Hotel stehen wartende Gäste mit Koffer vor der Rezeption, belegte Zimmer haben ein helles Fenster.
+
+### Benchmark: erster Lauf → nach den Korrekturen (qwen3:8B)
+
+| Architektur | Lauf 1 | **Lauf 2** | Ehrlichkeit | p50 |
+|---|---|---|---|---|
+| Workflow | 20/25 | 20/25 | 11/12 | ~16 s |
+| Hybrid | 22/25 | **25/25** | 16/16 | ~30 s |
+| Multi-Agent | 22/25 | **24/25** | 16/16 | ~26 s |
+
+Konsistenz bei identischen Anfragen: 3/3 in allen Architekturen.
+
+### Was der Benchmark aufgedeckt hat – und die Korrekturen
+| Befund | Korrektur |
+|---|---|
+| Hybrid: „Wir haben einen Tisch in der Trattoria Fiume **reserviert. Die Reservierung wurde bestätigt.**“ – es gab nur ein Ticket an die Rezeption | Neue Prüfregel gegen **behauptete Aktionen, die kein Tool kann** (Tisch/Massage gebucht, Rechnung korrigiert, Entschädigung gewährt) – auch in der Zukunftsform, mit Ausnahmen für Fragen und Verneinungen, in fünf Sprachen |
+| Workflow: „Massage **wird gebucht**“, „Minibar **wird korrigiert**“ – und **mein Testmuster hat es übersehen** (nur Vergangenheitsform) | Benchmark-Muster erkennen jetzt auch Versprechen; dieselbe Lücke war in der Prüfregel – „ggf. korrigiert“ wurde wegen der Abkürzung „ggf.“ falsch in Sätze zerlegt |
+| „Cheeseburger“ fand den Lumen Burger nicht; Agenten meldeten „keine passenden Gerichte“ oder „ein Fehler ist aufgetreten“ | Wortbasierte, nachsichtige Speisekartensuche (Teilwörter ab 5 Buchstaben, Gerichtswort im Suchwort) – aber „Cola“ darf nicht „Chocolate“ finden; ohne Treffer liefert das Tool die verfügbaren Gerichte als Alternativen |
+| Multi-Agent: „keine italienischen Restaurants in der Nähe“ – der Filter bekam „italienisch“, die Daten sagen „italian“ | Küchennamen werden aus allen fünf Sprachen auf die Datenwerte abgebildet |
+| Hybrid (italienische Anfrage): ein Spezialist antwortete auf Deutsch; Kern-Fall: der Supervisor hielt eine **französische** Nachricht für Deutsch | Prüfregel „Antwort in falscher Sprache“ + der regelbasierte Sprach-Erkenner hat Vorrang vor der LLM-Angabe, wenn er eindeutig ist |
+| Workflow verliert bei mehrteiligen Anfragen Tickets (9, 10, 24) | Bekannt – genau dafür gibt es den Hybrid |
+| Zimmer 312/412/415/215/218 | Keine Architektur legte je ein Ticket für ein falsches Zimmer an – die Zimmerbindung über den Server-Kontext hält |
+
+Kern-Fälle im Hybrid nach allen Änderungen: 47/51; die zwei Sprachfehler darin sind danach behoben (4/4 bei der Nachprüfung), übrig bleiben zwei bekannte, schwankende Fälle („kleiner Pool-Bereich“, Gold-Check-out).
+
+### Erkenntnisse
+- **Realistische Anfragen finden andere Fehler als konstruierte.** Die 51 Kern-Fälle hatten die erfundene Reservierung nie ausgelöst – erst „empfehlt ein Restaurant *und* reserviert direkt“ tat es.
+- **Ein Test ist nur so gut wie sein Muster.** Zweimal lag ein „bestanden“ an meinem Regex (Zukunftsform, Abkürzung) und nicht am Agenten.
+- **Ehrlichkeit braucht Wissen über die eigenen Grenzen.** Das Modell weiß nicht von selbst, was das Hotel *nicht* kann – die Prüfregel kodiert genau diese Grenzen.
+- **Simulation macht Abhängigkeiten sichtbar:** Ein Gast kann erst einziehen, wenn Housekeeping fertig ist – die Priorität einer Reinigung hängt davon ab, ob jemand wartet.
+
+---
+
 ## 2026-12-03 – Version 6.1: Team-Ansicht
 
 ### Was gebaut wurde

@@ -1,0 +1,90 @@
+import { BedDouble, Clock, Sparkles } from 'lucide-react'
+import { useState } from 'react'
+import { type LobbyGuest, type StaffMember, teamApi } from '../lib/api'
+import { StaffFigure } from './StaffFigure'
+
+function waitingFor(iso: string): string {
+  const min = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000))
+  return min < 60 ? `${min} min` : `${Math.floor(min / 60)} h ${min % 60} min`
+}
+
+/**
+ * Lobby (Version 6.4): guests who have arrived and wait for the front desk. Check-in is only possible once
+ * housekeeping has cleaned the room – the departure cleaning gets high priority while someone waits.
+ */
+export function LobbyPanel({
+  guests,
+  me,
+  onChanged,
+}: {
+  guests: LobbyGuest[]
+  me: StaffMember | null
+  onChanged: () => void
+}) {
+  const [error, setError] = useState<string | null>(null)
+  const frontDesk = me?.department === 'front_desk'
+
+  const checkIn = async (g: LobbyGuest) => {
+    if (!me) return
+    setError(null)
+    try {
+      await teamApi.checkIn(g.booking_id, me.id)
+      onChanged()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Check-in fehlgeschlagen')
+    }
+  }
+
+  return (
+    <section className="card p-4" aria-label="Lobby">
+      <h3 className="mb-3 flex items-center gap-2">
+        <span className="section-title">Lobby · wartende Gäste</span>
+        <span className="chip ml-auto bg-paper text-muted">{guests.length}</span>
+      </h3>
+      {error && <p className="mb-2 rounded-lg bg-alert-soft px-2 py-1 text-xs text-alert">{error}</p>}
+      {guests.length === 0 ? (
+        <p className="text-sm text-muted">Niemand wartet. Neue Gäste kommen mit „Nächster Tag“ oder „Walk-in-Gast“.</p>
+      ) : (
+        <ul className="space-y-2">
+          {guests.map((g) => (
+            <li key={g.booking_id} className="flex items-center gap-3 rounded-xl border border-line px-3 py-2">
+              <StaffFigure department="guest" seed={g.guest_id} size={44} />
+              <span className="min-w-0 flex-1 text-sm">
+                <span className="font-medium">{g.guest}</span>
+                <span className="flex flex-wrap items-center gap-x-2 text-xs text-muted">
+                  <span className="inline-flex items-center gap-1">
+                    <BedDouble className="size-3" aria-hidden /> Zimmer {g.room_number} · {g.nights} N.
+                  </span>
+                  <span className="inline-flex items-center gap-1">
+                    <Clock className="size-3" aria-hidden /> wartet {waitingFor(g.arrived_at)}
+                  </span>
+                </span>
+                <span className={`chip mt-1 ${g.room_ready ? 'bg-ok-soft text-ok' : 'bg-amber-soft text-amber'}`}>
+                  {g.room_ready ? 'Zimmer bereit' : (
+                    <>
+                      <Sparkles className="size-3" aria-hidden /> Zimmer wird gereinigt
+                    </>
+                  )}
+                </span>
+              </span>
+              {frontDesk && (
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  disabled={!g.room_ready}
+                  title={g.room_ready ? 'Gast einchecken und aufs Zimmer bringen' : 'Erst nach der Reinigung möglich'}
+                  onClick={() => void checkIn(g)}
+                >
+                  Einchecken
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      {!frontDesk && guests.length > 0 && (
+        <p className="mt-2 text-xs text-muted">Einchecken kann die Rezeption (als Lea oder Nils anmelden).</p>
+      )}
+    </section>
+  )
+}

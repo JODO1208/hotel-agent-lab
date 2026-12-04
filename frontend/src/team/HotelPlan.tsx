@@ -1,6 +1,16 @@
 import { useEffect, useMemo, useState } from 'react'
-import { type HotelPlan as Plan, type PlanPerson, type PlanRoom, teamApi, type TeamDepartment } from '../lib/api'
+import { CalendarDays, FastForward, UserPlus } from 'lucide-react'
+import {
+  type HotelPlan as Plan,
+  type PlanPerson,
+  type PlanRoom,
+  type SimulationState,
+  type StaffMember,
+  teamApi,
+  type TeamDepartment,
+} from '../lib/api'
 import { figureState } from './figureState'
+import { LobbyPanel } from './LobbyPanel'
 import { StaffFigure } from './StaffFigure'
 
 /**
@@ -95,8 +105,11 @@ function Block({ b, selected, onSelect }: { b: Box; selected: boolean; onSelect?
       {b.room && (
         <polygon
           points={pts([x0 + W * 0.58, D, z0 + H * 0.3], [x0 + W * 0.88, D, z0 + H * 0.3], [x0 + W * 0.88, D, z0 + H * 0.78], [x0 + W * 0.58, D, z0 + H * 0.78])}
-          fill="#ffffff" opacity="0.7" stroke={t.stroke} strokeWidth="0.5"
+          fill={b.room.occupied ? '#f6d77a' : '#ffffff'} opacity={b.room.occupied ? 0.95 : 0.7} stroke={t.stroke} strokeWidth="0.5"
         />
+      )}
+      {b.room?.cleaning === 'dirty' && !b.room.occupied && (
+        <text x={0} y={0} fontSize="7" fill="#8a6d3b" transform={onFacade(x0 + W * 0.1, D, z0 + H * 0.15)}>Reinigung</text>
       )}
       <text x={0} y={0} textAnchor="middle" className="fill-ink font-mono" fontSize={b.room ? 9 : 8.5} fontWeight={600}
         transform={onFacade(b.room ? x0 + W * 0.3 : (x0 + x1) / 2, D, z0 + H * (b.room ? 0.42 : 0.62))}>
@@ -136,15 +149,54 @@ function Figures({ b }: { b: Box }) {
   )
 }
 
-export function HotelPlan({ onOpenRequest }: { onOpenRequest: (id: number) => void }) {
+export function HotelPlan({ onOpenRequest, me }: { onOpenRequest: (id: number) => void; me: StaffMember | null }) {
   const [plan, setPlan] = useState<Plan | null>(null)
   const [selected, setSelected] = useState<string | null>(null)
+  const [sim, setSim] = useState<SimulationState | null>(null)
+  const [log, setLog] = useState<string[]>([])
+  const [busy, setBusy] = useState(false)
+
+  const refresh = async () => {
+    setPlan(await teamApi.plan().catch(() => null))
+    setSim(await teamApi.simulation().catch(() => null))
+  }
+
+  const nextDay = async () => {
+    setBusy(true)
+    try {
+      const { events: e } = await teamApi.advanceDay()
+      const day = new Date(`${e.date}T12:00:00`).toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'short' })
+      setLog((l) => [
+        `${day}: ${e.departures.length} Abreise(n), ${e.arrivals.length} Gäste in der Lobby, ${e.new_bookings.length} neue Buchung(en)` +
+          (e.departures.length ? ` · ${e.departures.map((d) => `${d.room} ${d.guest}`).join(', ')} abgereist` : '') +
+          (e.arrivals.length ? ` · ${e.arrivals.map((d) => `${d.guest} (für ${d.room})`).join(', ')} warten an der Rezeption` : ''),
+        ...l.slice(0, 4),
+      ])
+      await refresh()
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const walkIn = async () => {
+    setBusy(true)
+    try {
+      const { booking } = await teamApi.walkIn()
+      setLog((l) => [`Walk-in: ${booking.guest} wartet in der Lobby (Zimmer ${booking.room}, ${booking.nights} Nächte)`, ...l.slice(0, 4)])
+      await refresh()
+    } catch (err) {
+      setLog((l) => [err instanceof Error ? err.message : 'Kein Zimmer frei', ...l.slice(0, 4)])
+    } finally {
+      setBusy(false)
+    }
+  }
 
   useEffect(() => {
     let timer = 0
     let stopped = false
     const tick = async () => {
       setPlan(await teamApi.plan().catch(() => null))
+      setSim(await teamApi.simulation().catch(() => null))
       if (!stopped) timer = window.setTimeout(tick, 5000)
     }
     timer = window.setTimeout(tick, 0)
@@ -168,7 +220,9 @@ export function HotelPlan({ onOpenRequest }: { onOpenRequest: (id: number) => vo
     for (const f of [...plan.floors].sort((a, b) => a.floor - b.floor)) {
       f.rooms.forEach((r, i) =>
         out.push({
-          key: r.number, label: r.number, sub: `${f.label} · ${r.open} offen · ${r.in_progress} in Arbeit`, x: i, units: 1,
+          key: r.number, label: r.number,
+          sub: `${f.label} · ${r.occupied ? `Gast ${r.guest}` : 'frei'}${r.cleaning === 'dirty' ? ' · muss gereinigt werden' : ''} · ${r.open} offen · ${r.in_progress} in Arbeit`,
+          x: i, units: 1,
           z: (f.floor + 1) * H, tone: roomTone(r), people: r.staff, room: r,
         }),
       )
@@ -185,12 +239,45 @@ export function HotelPlan({ onOpenRequest }: { onOpenRequest: (id: number) => vo
 
   return (
     <div className="grid gap-5 py-4 xl:grid-cols-[minmax(0,1fr)_320px]">
+      {sim && (
+        <section className="card flex flex-wrap items-center gap-x-5 gap-y-2 px-4 py-3 text-sm xl:col-span-2" aria-label="Simulation">
+          <span className="flex items-center gap-2 font-medium">
+            <CalendarDays className="size-4 text-brass" aria-hidden />
+            Hoteltag:{' '}
+            {new Date(`${sim.date}T12:00:00`).toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' })}
+          </span>
+          <span className="text-muted">
+            <strong className="text-ink">{sim.in_house}</strong> Zimmer belegt · <strong className="text-ink">{sim.in_lobby}</strong> in
+            der Lobby · <strong className="text-ink">{sim.arrivals_today}</strong> erwartet · <strong className="text-ink">{sim.departures_today}</strong> Abreisen heute ·{' '}
+            <strong className="text-ink">{sim.upcoming}</strong> künftige Buchungen · <strong className="text-ink">{sim.dirty_rooms}</strong>{' '}
+            zu reinigen
+          </span>
+          <span className="ml-auto flex gap-2">
+            <button type="button" className="btn" disabled={busy} onClick={() => void walkIn()}>
+              <UserPlus className="size-4" aria-hidden /> Walk-in-Gast
+            </button>
+            <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void nextDay()}>
+              <FastForward className="size-4" aria-hidden /> Nächster Tag
+            </button>
+          </span>
+          {log.length > 0 && (
+            <ul className="w-full space-y-0.5 border-t border-line pt-2 text-xs text-muted">
+              {log.map((l, i) => (
+                <li key={i} className={i === 0 ? 'text-ink' : ''}>
+                  {l}
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
       <section className="card overflow-hidden p-3" aria-label="Hotel in 3D">
         <div className="flex flex-wrap items-center gap-3 px-2 pb-1 text-xs text-muted">
           <span className="section-title">Maison Lumen · Live</span>
           <span className="ml-auto flex items-center gap-1"><i className="size-2.5 rounded-sm bg-[#fbecd0] ring-1 ring-[#c99a4c]" /> offen</span>
           <span className="flex items-center gap-1"><i className="size-2.5 rounded-sm bg-[#dfe9f6] ring-1 ring-[#6f93c0]" /> in Arbeit</span>
           <span className="flex items-center gap-1"><i className="size-2.5 rounded-sm bg-[#f8d9d3] ring-1 ring-[#b23c2c]" /> dringend</span>
+          <span className="flex items-center gap-1"><i className="size-2.5 rounded-sm bg-[#f6d77a]" /> Fenster hell = belegt</span>
         </div>
         <svg viewBox={`${-70} ${-topZ - 50} ${560} ${topZ + 330}`} className="mx-auto h-auto max-h-[78vh] w-full" role="img" aria-label="Isometrische Ansicht des Hotels">
           <defs>
@@ -234,10 +321,21 @@ export function HotelPlan({ onOpenRequest }: { onOpenRequest: (id: number) => vo
           })}
 
           {boxes.map((b) => (b.people.length ? <Figures key={`f-${b.key}`} b={b} /> : null))}
+          {/* waiting guests stand in front of the reception */}
+          {plan.lobby.map((g, i) => {
+            const [px, py] = iso(W * 0.35 + (i % 4) * 30, D + 20 + Math.floor(i / 4) * 16, H)
+            const size = 38
+            return (
+              <g key={g.booking_id} transform={`translate(${px - (size * 40) / 56 / 2} ${py - size + 3})`} pointerEvents="none">
+                <StaffFigure department="guest" seed={g.guest_id} size={size} title={`${g.guest} wartet auf Zimmer ${g.room_number}`} />
+              </g>
+            )
+          })}
         </svg>
       </section>
 
       <aside className="space-y-4">
+        <LobbyPanel guests={plan.lobby} me={me} onChanged={() => void refresh()} />
         {sel?.room && (
           <section className="card p-4">
             <h3 className="font-serif text-lg">Zimmer {sel.room.number}</h3>

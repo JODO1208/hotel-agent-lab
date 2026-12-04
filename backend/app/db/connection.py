@@ -38,6 +38,10 @@ _ADDED_COLUMNS = {
     "staff": [
         ("presence", "TEXT NOT NULL DEFAULT 'on_duty'"),
     ],
+    "bookings": [
+        ("arrived_at", "TEXT"),
+        ("checked_in_by", "INTEGER REFERENCES staff(id)"),
+    ],
 }
 
 
@@ -67,6 +71,10 @@ def migrate(conn: sqlite3.Connection) -> None:
             if name not in existing:
                 conn.execute(f"ALTER TABLE {table} ADD COLUMN {name} {ddl}")
     _rebuild_if_check_outdated(conn, "request_events", "'alerted'")
+    if conn.execute("SELECT COUNT(*) FROM simulation").fetchone()[0] == 0:
+        from datetime import date
+
+        conn.execute("INSERT INTO simulation (id, current_date_value) VALUES (1, ?)", (date.today().isoformat(),))
     if conn.execute("SELECT COUNT(*) FROM staff").fetchone()[0] == 0:
         conn.executemany("INSERT INTO staff (first_name, last_name, department, role) VALUES (?, ?, ?, ?)", STAFF)
     conn.commit()

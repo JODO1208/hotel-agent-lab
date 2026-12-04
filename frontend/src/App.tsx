@@ -37,6 +37,10 @@ export default function App() {
   const [backendDown, setBackendDown] = useState(false)
   const [guests, setGuests] = useState<DemoGuest[]>([])
   const [room, setRoom] = useState<string | null>('102')
+  // Guests leave in the simulation (Version 6.4): if the selected guest has departed, switch to someone in-house.
+  if (room && guests.length > 0 && !guests.some((g) => g.room_number === room)) {
+    setRoom(guests[0].room_number)
+  }
   const [stay, setStay] = useState<StayOverview | null>(null)
   const [facilities, setFacilities] = useState<Facility[]>([])
   const [traceId, setTraceId] = useState<string | null>(null)
@@ -71,6 +75,16 @@ export default function App() {
   }, [room])
 
   useEffect(refreshStay, [refreshStay])
+  // Guests arrive and leave in the simulation (Version 6.4) – keep the guest list current.
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      api
+        .demoGuests()
+        .then(setGuests)
+        .catch(() => undefined)
+    }, 15_000)
+    return () => window.clearInterval(id)
+  }, [])
   // Live status for the guest: the team works on requests in another view or browser – poll gently.
   useEffect(() => {
     const id = window.setInterval(refreshStay, 10_000)

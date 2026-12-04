@@ -42,7 +42,8 @@ _STOPWORDS: dict[str, set[str]] = {
            "posso", "può", "buongiorno", "ciao", "grazie", "camera", "favore", "avete", "vorrei", "domani",
            "stasera", "della", "alla", "non", "ci", "quanto", "che", "sono", "nel", "sul", "dall'", "farà",
            "c'è", "mi", "ho", "abbiamo", "costa", "giorno", "più", "anche", "questo", "questa", "ogni",
-           "qualsiasi", "consiglia", "sì", "molto", "dei", "degli"},
+           "qualsiasi", "consiglia", "sì", "molto", "dei", "degli",
+           "di", "ecco", "hai", "bisogno", "ulteriori", "informazioni", "vicino", "vicini", "prezzo", "abbiamo"},
 }
 # Characters that strongly suggest a language
 _CHARS: dict[str, str] = {"de": "äöüß", "fr": "çœêâîûë", "es": "ñ¿¡áíóú", "it": "ìò"}  # shared accents (é, à, è, ù) left out

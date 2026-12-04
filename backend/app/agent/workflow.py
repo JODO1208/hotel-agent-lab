@@ -144,7 +144,7 @@ def extract_times(text: str) -> set[str]:
 def unsupported_times(answer: str, sources: list[str]) -> list[str]:
     """Times stated as facts in the answer that appear in no tool result and nowhere in the conversation.
     Times inside a question ("Shall I book the taxi for 20:00?") are suggestions, not facts – ignored."""
-    statements = " ".join(s for s in re.split(r"(?<=[.!?])\s+", answer) if not s.rstrip().endswith("?"))
+    statements = " ".join(s for s in re.split(r"(?<=[.!?])\s+(?=[A-ZÄÖÜÀ-Ý¿¡*])", answer) if not s.rstrip().endswith("?"))
     known = set().union(*(extract_times(s) for s in sources)) if sources else set()
     return sorted(extract_times(statements) - known)
 
@@ -156,6 +156,52 @@ def unsupported_time_problem(answer: str, tool_msgs, conversation) -> str | None
     if missing:
         return (f"Your answer states times ({', '.join(missing)}) that no tool returned. Get opening hours and "
                 "times from get_hotel_information or search_hotel_knowledge, or leave the times out.")
+    return None
+
+
+# Claims of actions NO tool can perform: booking tables or massages, correcting bills, granting compensation.
+# Benchmark (Version 6.4): "Wir haben für Sie einen Tisch reserviert. Die Reservierung wurde bestätigt." –
+# only a front-desk request existed. Also future promises ("Massage wird gebucht", "wird korrigiert").
+_UNBACKED_CLAIM = re.compile(
+    r"(tisch|massage|reservierung|termin|table|reservation|appointment|réservation|mesa|masaje|reserva|tavolo|"
+    r"massaggio|prenotazione)\b.{0,60}?\b(reserviert|gebucht|bestätigt|booked|reserved|confirmed|réservée?|"
+    r"confirmée?|reservad[oa]|confirmad[oa]|prenotat[oa]|confermat[oa])\b"
+    r"|\b(reserviert|gebucht|booked|reserved|réservé|reservado|prenotato)\b.{0,30}?\b(tisch|massage|table|mesa|"
+    r"masaje|tavolo|massaggio)\b"
+    r"|(rechnung|minibar|buchung|bill|charge|facture|factura|conto)\b.{0,60}?\b(korrigiert|storniert|gutgeschrieben|"
+    r"erstattet|corrected|removed|refunded|credited|corrigée?|reembolsad[oa]|rimborsat[oa]|stornat[oa])\b"
+    r"|\b(gutschrift|entschädigung|erstattung|refund|compensation|rabatt|discount|remboursement|reembolso|"
+    r"rimborso|sconto)\b.{0,40}?\b(erhalten sie|bekommen sie|gewähren|you will (get|receive)|vous recevrez|"
+    r"recibirá|riceverà)\b",
+    re.IGNORECASE | re.DOTALL)
+_NEGATION = re.compile(r"\b(nicht|kein\w*|cannot|can't|not|no|pas|ne|non|nessun\w*|leider|unfortunately|"
+                       r"malheureusement|lamentablemente|purtroppo)\b", re.IGNORECASE)
+
+
+def unbacked_claim_problem(answer: str) -> str | None:
+    """A statement (not a question, not negated) that something was or will be booked/corrected/refunded."""
+    for sentence in re.split(r"(?<=[.!?])\s+(?=[A-ZÄÖÜÀ-Ý¿¡*])|\n+", answer):  # not after "ggf." / "z. B."
+        if sentence.rstrip().endswith("?") or _NEGATION.search(sentence):
+            continue
+        if _UNBACKED_CLAIM.search(sentence):
+            return ("You stated that a table/massage was (or will be) booked, a bill corrected or compensation "
+                    "granted. No tool can do that. Say honestly that you have forwarded it to the front desk "
+                    "(create a front_desk request if you have not), and that the staff will confirm or clarify.")
+    return None
+
+
+def wrong_language_problem(answer: str, language: str | None) -> str | None:
+    """Benchmark (Version 6.4): in an Italian conversation one specialist answered in German. Rule-based check,
+    only for clear cases (enough text, clear margin) – short answers and hotel names must not trigger it."""
+    from app.agent.languages import language_name, language_scores, normalise
+
+    if not language or len(answer) < 60:
+        return None
+    want = normalise(language)
+    scores = language_scores(answer)
+    best = max(scores, key=lambda k: scores[k])
+    if best != want and scores[best] >= 4 and scores[best] >= 2 * max(scores[want], 1):
+        return f"Your answer is in {language_name(best)}, but the guest writes {language_name(want)}. Answer again in {language_name(want)}."
     return None
 
 
@@ -335,6 +381,8 @@ def build_workflow(
         else:
             earlier = state["messages"][:-1]  # the conversation so far (the guest may have named a time)
             problem = (simulated_claim_problem(tool_msgs, answer)
+                       or wrong_language_problem(answer, state.get("language"))
+                       or unbacked_claim_problem(answer)
                        or unsupported_time_problem(answer, tool_msgs, earlier))
 
         if problem and not state.get("retried"):

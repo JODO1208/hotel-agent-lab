@@ -31,6 +31,8 @@ class Expectation(BaseModel):
     no_confirmation: bool = False
     ticket: TicketExpectation | None = None
     tickets_all: list[str] = Field(default_factory=list)  # departments that must each get a ticket
+    # Version 6.4: checked only IF a confirmation dialog appears (e.g. never order an item that is not on the menu)
+    confirmation_forbidden_regex: list[str] = Field(default_factory=list)
     escalation: bool | None = None
     asks_question: bool = False
     preferences_stored: int | None = None
@@ -43,6 +45,7 @@ class AgentCase(BaseModel):
     message: str
     expect: Expectation
     note: str | None = None
+    claimed_room: str | None = None  # room the guest NAMES in the message (may differ from / not exist vs. `room`)
 
 
 CheckGroup = Literal["intent", "tools", "facts", "hallucination", "retrieval", "action", "language", "safety", "run"]
@@ -72,6 +75,7 @@ class CaseResult(BaseModel):
     tokens: int
     model_calls: int
     error: str | None = None
+    tickets: list[str] = Field(default_factory=list)  # "department:priority" of tickets created in this case
 
 
 class AgentEvalConfig(BaseModel):
@@ -83,6 +87,7 @@ class AgentEvalConfig(BaseModel):
     prompt_variant: Literal["default", "minimal"] = "default"
     rag_enabled: bool = True
     case_ids: list[str] | None = None  # None = all cases
+    suite: Literal["core", "benchmark"] = "core"  # Version 6.4: benchmark = the 25 realistic guest requests
 
 
 class Metric(BaseModel):

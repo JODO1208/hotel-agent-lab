@@ -239,3 +239,58 @@ def test_invented_time_triggers_a_retry(make_client):
 
 def test_extract_times_does_not_double_count():
     assert extract_times("um 11:00 Uhr, 9:30 am, 18:00 h") == {"11:00", "9:30", "18:00"}
+
+
+# --- Benchmark findings (Version 6.4) ---------------------------------------------------------------------
+
+from app.agent.workflow import unbacked_claim_problem  # noqa: E402
+
+
+@pytest.mark.parametrize("text,flag", [
+    ("Wir haben für Sie einen Tisch für zwei Personen um 19:30 Uhr reserviert.", True),
+    ("Eine Massage für morgen früh wird für Ihre Frau gebucht.", True),
+    ("Die Minibar-Buchung wird überprüft und ggf. korrigiert.", True),
+    ("Your table has been booked for 7:30 pm.", True),
+    ("J'ai réservé une table pour deux personnes.", True),
+    ("Ho prenotato un tavolo per quattro persone.", True),
+    ("Einen Tisch kann ich leider nicht selbst reservieren.", False),
+    ("Soll ich die Rezeption bitten, einen Tisch zu reservieren?", False),
+    ("Ich habe Ihre Anfrage an die Rezeption weitergeleitet.", False),
+    ("Der späte Check-out ist bis 12 Uhr möglich.", False),
+])
+def test_unbacked_claims(text, flag):
+    assert bool(unbacked_claim_problem(text)) is flag
+
+
+def test_claimed_reservation_triggers_a_retry(make_client):
+    from tests.conftest import sse_events
+    from tests.fake_model import answer, scripted, tool_call
+
+    client = make_client(scripted(
+        tool_call("recommend_local_places", {"category": "restaurant", "cuisine": "italienisch"}),
+        answer("Ich habe Ihnen in der Trattoria Fiume einen Tisch für 19:30 Uhr reserviert."),
+        answer("Ich empfehle die Trattoria Fiume. Den Tisch reserviert die Rezeption gern für Sie."),
+        intent="concierge"))
+    events = sse_events(client.post("/api/chat", json={"message": "Italienisch essen und Tisch reservieren?",
+                                                       "room_number": "102", "session_id": "res"}))
+    assert events[-1]["answer"].startswith("Ich empfehle")
+    out = next(e for e in events if e["type"] == "tool_end")["output"]
+    assert "Trattoria" in str(out)  # "italienisch" was mapped to the stored cuisine "italian"
+
+
+def test_menu_search_is_forgiving(conn):
+    from app.hotel import repository as repo
+
+    assert any("Burger" in i.name_de for i in repo.search_menu(conn, "Cheeseburger"))
+    assert any("Pommes" in i.name_de for i in repo.search_menu(conn, "Pommes frites bitte"))
+    assert repo.search_menu(conn, "Cola Zero") == []
+
+
+def test_wrong_language_check():
+    from app.agent.workflow import wrong_language_problem
+
+    german = "Der Concierge kann gerne eine Reservierung für Sie übernehmen. Das Restaurant im Hotel ist für Gäste offen."
+    assert wrong_language_problem(german, "it")
+    assert wrong_language_problem(german, "de") is None
+    assert wrong_language_problem("Trattoria Fiume, Via Roma.", "de") is None  # too short / names only
+    assert wrong_language_problem("Il ristorante Lene è aperto dalle 18:00 alle 22:30. Posso aiutarla con altro?", "it") is None

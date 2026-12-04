@@ -108,6 +108,7 @@ hotel-agent-lab/
   - [ ] 6.2 Routing feedback in the AI Lab: misrouting rate, corrections become evaluation cases
   - [x] 6.1b Hotel plan and alerts: floors with rooms and open requests, who is where (derived from tasks, no tracking), staff presence (on duty / break / off); the agent decides how many people a request needs (urgent = at least 2), the system alerts the best-placed staff (free before busy, nearest floor first), accept / decline with automatic replacement; completing a messy repair can alert housekeeping for cleaning (pre-ticked for water, drilling, glass …)
   - [x] 6.1c Design: dark app bar with monogram, card-based layout, consistent status colours, kanban board with priority stripes; the hotel plan as an isometric 3D drawing (SVG) with caricatured staff figures by job (housekeeping, maintenance, front desk, kitchen)
+  - [x] 6.4 Benchmark and guest simulation: 25 realistic guest requests in five languages (`python -m app.evals.cli benchmark`) run against workflow, hybrid and multi-agent, with a Markdown comparison report (honesty, actions, language, consistency of repeated requests); the hotel has its own date – "next day" runs departures (room becomes dirty, departure cleaning is alerted), arrivals (guests wait in the lobby), new reservations; walk-in guests; the front desk checks guests in only once housekeeping has cleaned the room
   - [ ] 6.3 Escalation when nobody accepts, live push updates instead of polling
 
 ## Principles
@@ -178,12 +179,13 @@ Open http://localhost:8010/docs for the interactive API, or check `GET /api/heal
  "llm":{"provider":"ollama","name":"qwen3:8B","installed":true}, ...}
 ```
 
-Evaluations (real model, results appear in AI Lab → Evaluation):
+Evaluations (real model, results appear in AI Lab → Evaluation; `benchmark` writes a Markdown report to `data/runtime/evals/`):
 
 ```bash
 .venv/bin/python -m app.evals.cli agent --label baseline         # 30 cases, a few minutes
 .venv/bin/python -m app.evals.cli agent --mode simple --label mvp # compare with the MVP loop
 .venv/bin/python -m app.evals.cli retrieval --chunk-size 400      # retrieval only, seconds
+.venv/bin/python -m app.evals.cli benchmark --modes workflow,hybrid,multi   # 25 guest requests, ~20 min
 ```
 
 Voice: with the `voice` extra installed, the guest chat shows a microphone button. The first recording

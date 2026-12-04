@@ -69,6 +69,8 @@ CREATE TABLE IF NOT EXISTS bookings (
     breakfast_included  INTEGER NOT NULL DEFAULT 0,
     late_checkout_until TEXT,            -- 'HH:MM' if granted
     notes               TEXT,
+    arrived_at          TEXT,            -- Version 6.4: guest is waiting in the lobby (status still 'confirmed')
+    checked_in_by       INTEGER REFERENCES staff(id),
     CHECK (check_out > check_in)
 );
 CREATE INDEX IF NOT EXISTS idx_bookings_room_dates ON bookings(room_number, check_in, check_out);
@@ -229,4 +231,10 @@ CREATE TABLE IF NOT EXISTS local_places (
     distance_km         REAL NOT NULL,
     description_de      TEXT NOT NULL,
     description_en      TEXT NOT NULL
+);
+
+-- Guest simulation (Version 6.4): the hotel's own date. Advancing it runs arrivals and departures.
+CREATE TABLE IF NOT EXISTS simulation (
+    id                  INTEGER PRIMARY KEY CHECK (id = 1),
+    current_date_value  TEXT NOT NULL
 );

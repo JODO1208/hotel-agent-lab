@@ -292,6 +292,7 @@ def seed(conn: sqlite3.Connection, ref: date) -> None:
             ((ref + timedelta(days=day)).isoformat(), *special[:6], J(special[6])),
         )
 
+    cur.execute("INSERT OR REPLACE INTO simulation (id, current_date_value) VALUES (1, ?)", (ref.isoformat(),))
     morning = datetime.combine(ref, time(8, 0))
     service_requests = [
         (7, "208", "housekeeping", "towels", "2 zusätzliche Badetücher", "normal", "open", morning + timedelta(minutes=40)),

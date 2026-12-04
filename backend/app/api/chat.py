@@ -94,7 +94,20 @@ def _sse(stream) -> StreamingResponse:
 
 
 def hotel_today(settings: Settings) -> date:
-    return date.fromisoformat(settings.hotel_today) if settings.hotel_today else date.today()
+    """HOTEL_TODAY (tests, demos) wins; otherwise the simulated hotel date from the database (Version 6.4)."""
+    if settings.hotel_today:
+        return date.fromisoformat(settings.hotel_today)
+    from app.db.connection import connect
+    from app.hotel.simulation import current_date
+
+    try:
+        conn = connect(settings.database_path)
+        try:
+            return current_date(conn)
+        finally:
+            conn.close()
+    except Exception:  # noqa: BLE001 – a missing table must never break the chat
+        return date.today()
 
 
 @router.post("/chat")

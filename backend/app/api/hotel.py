@@ -94,7 +94,9 @@ def menu(
 
 @router.get("/specials", response_model=list[DailySpecial])
 def specials(conn: Db, day: date | None = None):
-    return repo.get_daily_specials(conn, day or date.today())
+    from app.hotel.simulation import current_date
+
+    return repo.get_daily_specials(conn, day or current_date(conn))
 
 
 @lab_router.get("/service-requests", response_model=list[ServiceRequest])
