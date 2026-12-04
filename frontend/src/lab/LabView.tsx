@@ -1,4 +1,4 @@
-import { Activity, BookOpen, Brain, Gauge, MessageSquareWarning, Plug, RefreshCw } from 'lucide-react'
+import { Activity, BookOpen, Brain, Gauge, MessageSquareWarning, Plug, RefreshCw, Workflow } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { type AgentMode, api, type Trace } from '../lib/api'
 import type { ExplainTopic } from '../lib/explain'
@@ -170,9 +170,7 @@ function RunsPanel({
           </button>
         </div>
         {error && <p className="rounded-lg bg-alert-soft p-3 text-sm text-alert">{error}</p>}
-        {!error && traces.length === 0 && (
-          <p className="text-sm text-muted">Noch keine Läufe. Stelle der Rezeption eine Frage – jeder Lauf erscheint hier.</p>
-        )}
+        {!error && traces.length === 0 && <p className="text-sm text-muted">Noch keine Läufe.</p>}
         <ul className="min-h-0 max-h-[40vh] space-y-1.5 overflow-y-auto lg:max-h-none">
           {traces.map((tr) => (
             <li key={tr.id}>
@@ -200,7 +198,22 @@ function RunsPanel({
       </section>
 
       <section className="min-h-0 overflow-y-auto" aria-label="Trace">
-        {selected ? <TraceDetail trace={selected} onExplain={onExplain} /> : null}
+        {selected ? (
+          <TraceDetail trace={selected} onExplain={onExplain} />
+        ) : (
+          !error && (
+            <div className="grid h-full min-h-[320px] place-items-center rounded-2xl border border-dashed border-line p-8 text-center">
+              <div className="max-w-sm">
+                <Workflow className="mx-auto size-8 text-river" aria-hidden />
+                <h3 className="mt-3 font-serif text-lg">Noch keine Agent-Läufe</h3>
+                <p className="mt-1 text-sm text-muted">
+                  Stelle der Rezeption eine Frage (Bereich „Rezeption“). Jeder Lauf erscheint hier mit Graph, Tool-Aufrufen, Quellen und
+                  Laufzeiten – live, während der Agent arbeitet.
+                </p>
+              </div>
+            </div>
+          )
+        )}
       </section>
     </div>
   )

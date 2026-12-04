@@ -12,7 +12,7 @@ import {
   User,
   Wrench,
 } from 'lucide-react'
-import { type FormEvent, useCallback, useEffect, useState } from 'react'
+import { type FormEvent, useCallback, useEffect, useRef, useState } from 'react'
 import {
   type AlertInfo,
   type KitchenOrder,
@@ -27,7 +27,8 @@ import {
 import { useTeamEvents } from '../lib/teamEvents'
 import { HotelPlan } from './HotelPlan'
 import { LobbyPanel } from './LobbyPanel'
-import { StaffFigure } from './StaffFigure'
+import { figureState } from './figureState'
+import { StaffAvatar } from './StaffFigure'
 
 /**
  * Team view (Version 6.1): the hotel staff side of the AI front desk.
@@ -120,8 +121,13 @@ export function TeamView() {
     return () => window.clearTimeout(t)
   }, [load])
 
+  const detailRef = useRef<HTMLElement>(null)
   const refreshSelected = useCallback(async (id: number) => {
     setSelected(await teamApi.request(id))
+    // on small screens the detail sits below the board – bring it into view
+    if (window.matchMedia('(max-width: 1023px)').matches) {
+      requestAnimationFrame(() => detailRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
+    }
   }, [])
 
   const choose = (id: number) => {
@@ -173,11 +179,14 @@ export function TeamView() {
     { key: 'done', title: 'Erledigt', items: visible.filter((r) => r.status === 'done').slice(0, 8) },
   ]
 
+  const myBusy = requests.some((r) => r.assigned_staff_id === meId && r.status === 'in_progress')
+  const openCount = requests.filter((r) => r.status !== 'done').length
+
   return (
-    <div className="mx-auto flex h-full max-w-7xl flex-col px-4 sm:px-6">
-      <div className="flex flex-wrap items-center gap-3 border-b border-line py-4">
+    <div className="mx-auto flex min-h-full max-w-7xl flex-col px-4 pb-8 sm:px-6">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-3 pt-5 pb-3">
         <h1 className="font-serif text-2xl">Team</h1>
-        <nav className="mr-auto flex rounded-full border border-line bg-card p-0.5 text-sm" aria-label="Team-Bereich">
+        <nav className="flex rounded-full border border-line bg-card p-0.5 text-sm shadow-sm" aria-label="Team-Bereich">
           {(
             [
               ['tasks', 'Aufgaben'],
@@ -189,35 +198,54 @@ export function TeamView() {
               type="button"
               onClick={() => setTab(k)}
               aria-current={tab === k ? 'page' : undefined}
-              className={`rounded-full px-3 py-1 ${tab === k ? 'bg-ink text-white' : 'text-muted hover:text-ink'}`}
+              className={`rounded-full px-3.5 py-1 transition-colors ${tab === k ? 'bg-ink text-white' : 'text-muted hover:text-ink'}`}
             >
               {label}
             </button>
           ))}
         </nav>
-        <label className="flex items-center gap-2 text-sm">
-          <span className="text-muted">Angemeldet als</span>
-          <select
-            value={meId ?? ''}
-            onChange={(e) => choose(Number(e.target.value))}
-            className="rounded-lg border border-line bg-card px-2 py-1.5 text-sm"
+        <span className="ml-auto flex items-center gap-1">
+          <span
+            className={`chip ${live ? 'bg-ok-soft text-ok' : 'bg-paper text-muted'}`}
+            title={live ? 'Änderungen erscheinen sofort (Server-Push)' : 'Keine Live-Verbindung – Aktualisierung alle 30 s'}
           >
-            {Object.keys(DEPT).map((d) => (
-              <optgroup key={d} label={DEPT[d]}>
-                {staff
-                  .filter((s) => s.department === d)
-                  .map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.first_name} {s.last_name}
-                      {s.role === 'lead' ? ' (Leitung)' : ''}
-                    </option>
-                  ))}
-              </optgroup>
-            ))}
-          </select>
-        </label>
+            <span className={`size-1.5 rounded-full ${live ? 'animate-pulse bg-ok' : 'bg-muted'}`} aria-hidden />
+            {live ? 'Live' : 'Offline'}
+          </span>
+          <button type="button" onClick={() => void load()} aria-label="Aktualisieren" title="Aktualisieren" className="rounded-lg p-2 text-muted hover:bg-card hover:text-ink">
+            <RefreshCw className="size-4" aria-hidden />
+          </button>
+        </span>
+      </div>
+
+      {/* Who am I – simulated staff login, presence and filter in one bar */}
+      <div className="card flex flex-wrap items-center gap-x-5 gap-y-3 px-4 py-2.5">
+        <div className="flex min-w-0 items-center gap-3">
+          {me && <StaffAvatar department={me.department} seed={me.id} size={38} state={figureState(me.presence, myBusy)} />}
+          <label className="min-w-0">
+            <span className="block text-[11px] text-muted">Angemeldet als</span>
+            <select
+              value={meId ?? ''}
+              onChange={(e) => choose(Number(e.target.value))}
+              className="-ml-1 max-w-[16rem] cursor-pointer rounded-md bg-transparent px-1 py-0.5 text-sm font-medium hover:bg-paper"
+            >
+              {Object.keys(DEPT).map((d) => (
+                <optgroup key={d} label={DEPT[d]}>
+                  {staff
+                    .filter((s) => s.department === d)
+                    .map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.first_name} {s.last_name}
+                        {s.role === 'lead' ? ' (Leitung)' : ''}
+                      </option>
+                    ))}
+                </optgroup>
+              ))}
+            </select>
+          </label>
+        </div>
         {me && (
-          <div className="flex rounded-lg border border-line text-xs" role="group" aria-label="Mein Status">
+          <div className="flex rounded-lg border border-line bg-paper/60 p-0.5 text-xs" role="group" aria-label="Mein Status">
             {(
               [
                 ['on_duty', 'Im Dienst'],
@@ -230,29 +258,24 @@ export function TeamView() {
                 type="button"
                 onClick={() => void changePresence(p)}
                 aria-pressed={me.presence === p}
-                className={`px-2 py-1.5 ${me.presence === p ? 'bg-river-soft font-semibold text-river' : 'text-muted'}`}
+                className={`rounded-md px-2.5 py-1 transition-colors ${me.presence === p ? 'bg-card font-semibold text-river shadow-sm' : 'text-muted hover:text-ink'}`}
               >
                 {label}
               </button>
             ))}
           </div>
         )}
-        {me && me.department !== 'room_service' && (
-          <label className="flex items-center gap-1.5 text-sm text-muted">
-            <input type="checkbox" checked={onlyMine} onChange={(e) => setOnlyMine(e.target.checked)} />
-            Nur meine
+        {me && me.department !== 'room_service' && tab === 'tasks' && (
+          <label className="flex cursor-pointer items-center gap-2 text-sm text-muted">
+            <input type="checkbox" className="accent-river" checked={onlyMine} onChange={(e) => setOnlyMine(e.target.checked)} />
+            Nur meine Aufgaben
           </label>
         )}
-        <span
-          className={`chip ${live ? 'bg-ok-soft text-ok' : 'bg-paper text-muted'}`}
-          title={live ? 'Änderungen erscheinen sofort (Server-Push)' : 'Keine Live-Verbindung – Aktualisierung alle 30 s'}
-        >
-          <span className={`size-1.5 rounded-full ${live ? 'animate-pulse bg-ok' : 'bg-muted'}`} aria-hidden />
-          {live ? 'Live' : 'Offline'}
-        </span>
-        <button type="button" onClick={() => void load()} aria-label="Aktualisieren" className="rounded-lg p-2 text-muted hover:bg-paper">
-          <RefreshCw className="size-4" aria-hidden />
-        </button>
+        {me && me.department !== 'room_service' && (
+          <span className="ml-auto text-xs text-muted">
+            {DEPT[me.department]} · <strong className="text-ink">{openCount}</strong> offen
+          </span>
+        )}
       </div>
 
       {error && (
@@ -267,28 +290,7 @@ export function TeamView() {
         </p>
       )}
 
-      {myAlerts.length > 0 && (
-        <section aria-label="Alarme" className="mt-3 space-y-2">
-          {myAlerts.map(({ alert, request }) => (
-            <div key={alert.id} className="flex flex-wrap items-center gap-3 rounded-xl border-2 border-alert bg-alert-soft px-3 py-2 text-sm">
-              <Bell className="size-4 animate-pulse text-alert" aria-hidden />
-              <span className="min-w-0 flex-1">
-                <strong>Alarm · Zimmer {request.room_number}</strong> · {PRIORITY[request.priority].label} ·{' '}
-                {request.description}
-                <span className="block text-xs text-muted">
-                  {request.people_needed > 1 ? `${request.people_needed} Personen gebraucht · ` : ''}Warum du: {alert.reason}
-                </span>
-              </span>
-              <button type="button" onClick={() => void respond(alert.id, true)} className="rounded-lg bg-river px-3 py-1.5 text-xs text-white">
-                Annehmen
-              </button>
-              <button type="button" onClick={() => void respond(alert.id, false)} className="rounded-lg px-3 py-1.5 text-xs text-muted">
-                Ablehnen
-              </button>
-            </div>
-          ))}
-        </section>
-      )}
+      {myAlerts.length > 0 && <AlertInbox alerts={myAlerts} onRespond={respond} onOpen={refreshSelected} />}
 
       {tab === 'plan' ? (
         <HotelPlan
@@ -301,16 +303,13 @@ export function TeamView() {
       ) : me?.department === 'room_service' ? (
         <KitchenBoard orders={orders} me={me} onChanged={load} onError={setError} />
       ) : (
-        <div className="grid min-h-0 flex-1 gap-4 py-4 lg:grid-cols-[minmax(0,1fr)_380px]">
-          <div className="min-h-0 overflow-y-auto">
+        <div className="grid gap-4 py-4 lg:grid-cols-[minmax(0,1fr)_380px]">
+          <div>
             {me?.department === 'front_desk' && lobby.length > 0 && (
               <div className="mb-4">
                 <LobbyPanel guests={lobby} me={me} onChanged={() => void load()} />
               </div>
             )}
-            <p className="mb-3 text-xs text-muted">
-              {me ? `${DEPT[me.department]} · ${requests.filter((r) => r.status !== 'done').length} offene Aufgaben` : ''}
-            </p>
             <div className={`grid gap-3 ${questions.length ? 'md:grid-cols-4' : 'md:grid-cols-3'}`}>
               {questions.length > 0 && (
                 <Column title="Rückfragen an euch" items={questions} selectedId={selected?.id} onSelect={refreshSelected} staff={staff} highlight />
@@ -320,7 +319,7 @@ export function TeamView() {
               ))}
             </div>
           </div>
-          <aside className="min-h-0 overflow-y-auto">
+          <aside ref={detailRef} className="scroll-mt-4 lg:sticky lg:top-4 lg:max-h-[calc(100vh-2rem)] lg:self-start lg:overflow-y-auto">
             {selected && me ? (
               <Detail request={selected} me={me} act={act} onOpen={refreshSelected} />
             ) : (
@@ -332,6 +331,56 @@ export function TeamView() {
         </div>
       )}
     </div>
+  )
+}
+
+/** Alarms for the logged-in person – compact: the first three, the rest on demand (a lead can get many escalations). */
+function AlertInbox({
+  alerts,
+  onRespond,
+  onOpen,
+}: {
+  alerts: { alert: AlertInfo; request: TeamRequest }[]
+  onRespond: (alertId: number, accept: boolean) => Promise<void>
+  onOpen: (id: number) => void
+}) {
+  const [all, setAll] = useState(false)
+  const shown = all ? alerts : alerts.slice(0, 3)
+  return (
+    <section aria-label="Alarme" className="mt-3 overflow-hidden rounded-2xl border border-alert/40 bg-card shadow-[var(--shadow-card)]">
+      <h2 className="flex items-center gap-2 border-b border-alert/20 bg-alert-soft px-4 py-2 text-sm font-semibold text-alert">
+        <Bell className="size-4 animate-pulse" aria-hidden />
+        {alerts.length === 1 ? 'Ein Alarm für dich' : `${alerts.length} Alarme für dich`}
+        <span className="ml-auto hidden text-xs font-normal text-alert/80 md:inline">Annehmen = du hilfst mit · Ablehnen = der Nächste wird alarmiert</span>
+      </h2>
+      <ul className="divide-y divide-line">
+        {shown.map(({ alert, request }) => (
+          <li key={alert.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2 text-sm">
+            <span className="rounded-md bg-night px-1.5 py-0.5 font-mono text-[11px] font-semibold text-white">{request.room_number}</span>
+            <span className={`chip ${PRIORITY[request.priority].cls}`}>{PRIORITY[request.priority].label}</span>
+            <button type="button" onClick={() => onOpen(request.id)} className="order-last w-full min-w-0 text-left hover:text-river sm:order-none sm:w-auto sm:flex-1">
+              <span className="line-clamp-1">{request.description}</span>
+              <span className="block truncate text-xs text-muted">
+                {request.people_needed > 1 ? `${request.people_needed} Personen gebraucht · ` : ''}Warum du: {alert.reason}
+              </span>
+            </button>
+            <span className="ml-auto flex gap-1.5 sm:ml-0">
+              <button type="button" onClick={() => void onRespond(alert.id, true)} className="btn btn-primary !py-1 text-xs">
+                Annehmen
+              </button>
+              <button type="button" onClick={() => void onRespond(alert.id, false)} className="btn !py-1 text-xs">
+                Ablehnen
+              </button>
+            </span>
+          </li>
+        ))}
+      </ul>
+      {alerts.length > 3 && (
+        <button type="button" onClick={() => setAll((v) => !v)} className="w-full border-t border-line px-4 py-1.5 text-xs font-medium text-muted hover:bg-paper hover:text-ink">
+          {all ? 'Weniger anzeigen' : `Alle ${alerts.length} Alarme anzeigen`}
+        </button>
+      )}
+    </section>
   )
 }
 
@@ -405,9 +454,9 @@ function Column({
                       : r.created_by === 'agent'
                         ? 'KI'
                         : 'Team'}
-                  <span className="ml-auto flex items-end -space-x-1.5" title={r.team.join(', ')}>
+                  <span className="ml-auto flex items-center gap-1" title={r.team.join(', ')}>
                     {members.map((m) => (
-                      <StaffFigure key={m.id} department={m.department} seed={m.id} size={26} state={r.status === 'done' ? 'free' : 'busy'} />
+                      <StaffAvatar key={m.id} department={m.department} seed={m.id} size={20} state={r.status === 'done' ? 'free' : 'busy'} />
                     ))}
                   </span>
                 </span>

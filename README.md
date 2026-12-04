@@ -25,7 +25,7 @@ The agent never exposes hidden chain-of-thought. The Lab shows status, decisions
 
 | Layer | Technology |
 |---|---|
-| Frontend | React 19 · TypeScript · Vite · Tailwind CSS 4 · react-markdown · React Flow (`@xyflow/react`) · self-hosted fonts (Inter, Fraunces via Fontsource) · hand-drawn SVG (isometric hotel, staff figures) |
+| Frontend | React 19 · TypeScript · Vite · Tailwind CSS 4 · react-markdown · React Flow (`@xyflow/react`) · self-hosted fonts (Inter, Fraunces via Fontsource) · hand-drawn SVG (staff figures and avatars), hotel plan as a CSS-grid cross-section |
 | Backend | Python · FastAPI · Pydantic |
 | Agents | LangChain · LangGraph (custom `StateGraph` workflow) |
 | Data | SQLite (hotel data) · FAISS + JSON (vector store, see [LEARNING_LOG](LEARNING_LOG.md) for FAISS vs. Chroma) |
@@ -110,6 +110,7 @@ hotel-agent-lab/
   - [x] 6.1c Design: dark app bar with monogram, card-based layout, consistent status colours, kanban board with priority stripes; the hotel plan as an isometric 3D drawing (SVG) with caricatured staff figures by job (housekeeping, maintenance, front desk, kitchen)
   - [x] 6.4 Benchmark and guest simulation: 25 realistic guest requests in five languages (`python -m app.evals.cli benchmark`) run against workflow, hybrid and multi-agent, with a Markdown comparison report (honesty, actions, language, consistency of repeated requests); the hotel has its own date – "next day" runs departures (room becomes dirty, departure cleaning is alerted), arrivals (guests wait in the lobby), new reservations; walk-in guests; the front desk checks guests in only once housekeeping has cleaned the room
   - [x] 6.3 Escalation and live updates: alerts nobody accepts escalate to the department lead, then to the shift lead (priority raised, logged); the team view and the hotel plan update instantly via Server-Sent Events instead of polling
+  - [x] 6.5 UI clean-up: the hotel plan is now a flat 2D cross-section (roof, four guest floors, ground floor with reception & lobby, basement) – room tiles coloured by their requests, cleaning state, guest, round staff avatars by job; wraps to five rooms per row on phones; compact alarm inbox (three visible, rest on demand), one profile bar for login/presence/filter, browser back/forward between areas, empty state for agent runs
 
 ## Principles
 
