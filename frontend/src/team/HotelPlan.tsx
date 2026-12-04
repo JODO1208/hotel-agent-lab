@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { CalendarDays, FastForward, UserPlus } from 'lucide-react'
 import {
   type HotelPlan as Plan,
@@ -10,6 +10,7 @@ import {
   type TeamDepartment,
 } from '../lib/api'
 import { figureState } from './figureState'
+import { useTeamEvents } from '../lib/teamEvents'
 import { LobbyPanel } from './LobbyPanel'
 import { StaffFigure } from './StaffFigure'
 
@@ -191,20 +192,7 @@ export function HotelPlan({ onOpenRequest, me }: { onOpenRequest: (id: number) =
     }
   }
 
-  useEffect(() => {
-    let timer = 0
-    let stopped = false
-    const tick = async () => {
-      setPlan(await teamApi.plan().catch(() => null))
-      setSim(await teamApi.simulation().catch(() => null))
-      if (!stopped) timer = window.setTimeout(tick, 5000)
-    }
-    timer = window.setTimeout(tick, 0)
-    return () => {
-      stopped = true
-      window.clearTimeout(timer)
-    }
-  }, [])
+  useTeamEvents(() => void refresh()) // live updates (Version 6.3)
 
   const boxes = useMemo(() => {
     if (!plan) return []

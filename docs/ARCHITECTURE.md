@@ -226,6 +226,27 @@ on the menu or unsafe for an allergy), the right tickets, the answer language, a
 logged-in room even when the guest names a different or non-existent one. `cli benchmark` runs several
 architectures and writes a Markdown report incl. consistency of three repeated requests.
 
+## Live updates and escalation (Version 6.3)
+
+`app/hotel/changes.py` keeps an in-memory version number; every team-visible change bumps it (activity log
+entries, presence, orders, check-ins, simulation). `GET /api/team/events` (SSE) pushes a message when it
+changes; the browser reloads only then (fallback poll every 30 s). Streams end after ~55 s and the browser
+reconnects – an endless stream would block server restarts; uvicorn additionally gets
+`--timeout-graceful-shutdown 3`. Single process only – several processes would need a shared channel
+(Redis pub/sub, Postgres LISTEN/NOTIFY).
+
+A background task checks every 15 s: pending alerts older than `ALERT_ESCALATION_MINUTES` (default 2)
+alert the department lead and raise the priority; after twice the time the shift lead (front-desk lead), who
+coordinates without taking over the job. Each step happens once and is logged.
+
+## Routing feedback (Version 6.2, `app/evals/feedback.py`)
+
+Requests store the guest's own words (`source_message`). A "wrong department" correction in the team view
+is a human label; `GET /api/lab/feedback` aggregates them (misrouting rate of AI-created requests, mix-ups)
+and `POST /api/lab/feedback/{id}/case` turns one into an evaluation case (`data/runtime/evals/
+feedback_cases.json`, git-ignored; suite `feedback`). Cases whose room is empty in the evaluation database
+run with an occupied room.
+
 ## Tracing
 
 `AgentRunner` consumes `astream_events` and builds both the SSE stream and the trace: workflow nodes, model

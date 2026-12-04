@@ -75,12 +75,13 @@ def _bind_session(request: Request, session_id: str, room_number: str | None) ->
     rooms[session_id] = room_number
 
 
-def _context(request: Request, settings: Settings, room_number: str | None, channel: str = "text") -> GuestContext:
+def _context(request: Request, settings: Settings, room_number: str | None, channel: str = "text",
+             message: str | None = None) -> GuestContext:
     return GuestContext(
         db_path=str(settings.database_path), today=hotel_today(settings), room_number=room_number,
         knowledge=request.app.state.knowledge if settings.rag_enabled else None,
         rag_top_k=settings.rag_top_k, rag_min_score=settings.rag_min_score, channel=channel,
-        integrations=request.app.state.integrations,
+        integrations=request.app.state.integrations, guest_message=message,
     )
 
 
@@ -121,7 +122,7 @@ async def chat(
     _bind_session(request, session_id, body.room_number)
     if await runner.pending_confirmation(session_id) is not None:
         raise HTTPException(status_code=409, detail="Please confirm or cancel the pending action first.")
-    context = _context(request, settings, body.room_number, body.channel)
+    context = _context(request, settings, body.room_number, body.channel, body.message)
     voice = body.voice.model_dump() if body.channel == "voice" and body.voice else None
     stream = runner.stream(body.message, session_id, context, voice=voice)
     if body.continues and not await runner.has_history(session_id):

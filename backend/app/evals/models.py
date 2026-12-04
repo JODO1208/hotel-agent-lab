@@ -87,7 +87,7 @@ class AgentEvalConfig(BaseModel):
     prompt_variant: Literal["default", "minimal"] = "default"
     rag_enabled: bool = True
     case_ids: list[str] | None = None  # None = all cases
-    suite: Literal["core", "benchmark"] = "core"  # Version 6.4: benchmark = the 25 realistic guest requests
+    suite: Literal["core", "benchmark", "feedback"] = "core"  # benchmark = 25 guest requests (6.4); feedback = team corrections (6.2)
 
 
 class Metric(BaseModel):

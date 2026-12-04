@@ -39,5 +39,5 @@ export function runLabel(run: AgentEvalRun): string {
 
 export function configChips(run: AgentEvalRun): string[] {
   const c = run.config
-  return [...(c.suite === 'benchmark' ? ['Benchmark'] : []), run.model, c.agent_mode === 'workflow' ? 'Workflow' : c.agent_mode === 'multi' ? 'Multi-Agent' : c.agent_mode === 'hybrid' ? 'Hybrid' : 'Einfache Schleife', `Prompt ${c.prompt_variant}`, `RAG ${c.rag_enabled ? 'an' : 'aus'}`]
+  return [...(c.suite === 'benchmark' ? ['Benchmark'] : c.suite === 'feedback' ? ['Team-Feedback'] : []), run.model, c.agent_mode === 'workflow' ? 'Workflow' : c.agent_mode === 'multi' ? 'Multi-Agent' : c.agent_mode === 'hybrid' ? 'Hybrid' : 'Einfache Schleife', `Prompt ${c.prompt_variant}`, `RAG ${c.rag_enabled ? 'an' : 'aus'}`]
 }

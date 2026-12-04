@@ -1,8 +1,9 @@
-import { Activity, BookOpen, Brain, Gauge, Plug, RefreshCw } from 'lucide-react'
+import { Activity, BookOpen, Brain, Gauge, MessageSquareWarning, Plug, RefreshCw } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { type AgentMode, api, type Trace } from '../lib/api'
 import type { ExplainTopic } from '../lib/explain'
 import { EvalView } from './EvalView'
+import { FeedbackView } from './FeedbackView'
 import { IntegrationsView } from './IntegrationsView'
 import { RagView } from './RagView'
 import { StateView } from './StateView'
@@ -16,7 +17,7 @@ const statusDot: Record<Trace['status'], string> = {
   waiting: 'bg-brass',
 }
 
-type LabTab = 'runs' | 'state' | 'rag' | 'evals' | 'integrations'
+type LabTab = 'runs' | 'state' | 'rag' | 'evals' | 'feedback' | 'integrations'
 
 interface Props {
   selectedId: string | null
@@ -98,6 +99,7 @@ export function LabView({ selectedId, onSelect, sessionId, room, learning, onExp
         {tabButton('state', 'State & Gedächtnis', Brain)}
         {tabButton('rag', 'Wissen (RAG)', BookOpen)}
         {tabButton('evals', 'Evaluation', Gauge)}
+        {tabButton('feedback', 'Team-Feedback', MessageSquareWarning)}
         {tabButton('integrations', 'Integrationen', Plug)}
         <ArchitectureSwitch onChanged={onArchitectureChange} />
       </nav>
@@ -106,6 +108,8 @@ export function LabView({ selectedId, onSelect, sessionId, room, learning, onExp
           <RunsPanel selectedId={selectedId} onSelect={onSelect} onExplain={learning ? onExplain : undefined} />
         ) : tab === 'evals' ? (
           <EvalView />
+        ) : tab === 'feedback' ? (
+          <FeedbackView />
         ) : tab === 'integrations' ? (
           <IntegrationsView />
         ) : tab === 'state' ? (

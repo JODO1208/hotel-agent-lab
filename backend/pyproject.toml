@@ -1,6 +1,6 @@
 [project]
 name = "hotel-agent-lab-backend"
-version = "0.13.0"
+version = "0.14.0"
 description = "Backend of Hotel Agent Lab: FastAPI, simulated hotel data, LangGraph workflow and RAG."
 requires-python = ">=3.11"
 license = "MIT"

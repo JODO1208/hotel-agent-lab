@@ -329,9 +329,9 @@ def create_service_request(conn: sqlite3.Connection, req: ServiceRequestCreate) 
     people = max(req.people_needed, 2) if req.priority == "urgent" else req.people_needed
     cur = conn.execute(
         "INSERT INTO service_requests (booking_id, room_number, department, category, description, priority, "
-        "status, created_at, updated_at, people_needed) VALUES (?, ?, ?, ?, ?, ?, 'open', ?, ?, ?)",
+        "status, created_at, updated_at, people_needed, source_message) VALUES (?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?)",
         (req.booking_id, req.room_number, req.department, req.category, req.description, req.priority, now, now,
-         people),
+         people, req.source_message),
     )
     # Activity log for the team view (Version 6.1): created by the AI front desk
     conn.execute("INSERT INTO request_events (request_id, kind, to_department, created_at) VALUES (?, 'created', ?, ?)",
@@ -340,6 +340,9 @@ def create_service_request(conn: sqlite3.Connection, req: ServiceRequestCreate) 
     from app.hotel.team import dispatch  # local import: team imports this module
 
     dispatch(conn, cur.lastrowid)  # targeted alerts to the best-placed staff (Version 6.1b)
+    from app.hotel import changes
+
+    changes.bump()
     row = conn.execute("SELECT * FROM service_requests WHERE id = ?", (cur.lastrowid,)).fetchone()
     return ServiceRequest(**_row(row))
 
@@ -413,6 +416,9 @@ def create_room_service_order(
         [(cur.lastrowid, q.menu_item_id, q.quantity, q.unit_price) for q in quote.lines],
     )
     conn.commit()
+    from app.hotel import changes
+
+    changes.bump()  # after the commit, so a reload sees the new order
     return RoomServiceOrder(id=cur.lastrowid, room_number=booking.room_number, status="placed",
                             special_requests=special_requests, total=quote.total, created_at=now, lines=quote.lines)
 

@@ -251,6 +251,7 @@ def create_service_request(
             room_number=room, department=department, category=category, description=description,
             priority=priority, booking_id=booking.id if booking else None,
             people_needed=min(max(int(people_needed), 1), 3),
+            source_message=runtime.context.guest_message,
         ))
     return _json({"created": created, "simulated": True})
 

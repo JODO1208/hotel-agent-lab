@@ -21,6 +21,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from app.hotel import changes
 from app.hotel.models import Department, Priority
 from app.hotel.repository import NotFoundError, get_room
 
@@ -83,11 +84,13 @@ class TeamRequest(BaseModel):
     parent_id: int | None
     resolution_note: str | None
     completed_at: str | None
+    source_message: str | None = None  # the guest's own words (Version 6.2) – helps staff and routing feedback
     open_question: bool = False  # a question to the front desk is waiting for an answer
     people_needed: int = 1
     team: list[str] = Field(default_factory=list)  # assignee + staff who accepted an alert
     alerts: list[AlertInfo] = Field(default_factory=list)
     cleanup_suggested: bool = False  # repair that probably leaves dirt -> pre-tick "request cleaning"
+    escalated: bool = False  # Version 6.3: nobody accepted in time – lead / shift lead was alerted
     events: list[RequestEvent] = Field(default_factory=list)
 
 
@@ -137,7 +140,9 @@ def _enrich(conn: sqlite3.Connection, row, questions: set[int], events: bool = F
     alerts = _alerts(conn, data["id"])
     team = ([data["assigned_to"]] if data.get("assigned_to") else []) + [
         a.staff_name for a in alerts if a.status == "accepted" and a.staff_id != data.get("assigned_staff_id")]
-    extra = {"open_question": data["id"] in questions, "alerts": alerts, "team": team,
+    escalated = conn.execute("SELECT 1 FROM request_events WHERE request_id = ? AND kind = 'escalated' LIMIT 1",
+                             (data["id"],)).fetchone() is not None
+    extra = {"open_question": data["id"] in questions, "alerts": alerts, "team": team, "escalated": escalated,
              "cleanup_suggested": data["department"] == "maintenance" and bool(
                  _DIRTY.search(f"{data['category']} {data['description']} {data.get('resolution_note') or ''}"))}
     if events:
@@ -189,6 +194,7 @@ def log_event(conn: sqlite3.Connection, request_id: int, kind: str, staff_id: in
         "related_request_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
         (request_id, staff_id, kind, text, from_department, to_department, related_request_id, _now()),
     )
+    changes.bump()  # live updates (Version 6.3): every logged action is a visible change
 
 
 def _clean(text: str | None, limit: int = 500) -> str | None:
@@ -355,6 +361,7 @@ def advance_order(conn: sqlite3.Connection, order_id: int, staff_id: int) -> dic
         raise TeamError(f"Order is already {row['status']}.")
     conn.execute("UPDATE room_service_orders SET status = ? WHERE id = ?", (nxt, order_id))
     conn.commit()
+    changes.bump()
     return next(o for o in list_kitchen_orders(conn) if o["id"] == order_id)
 
 
@@ -377,6 +384,7 @@ def set_presence(conn: sqlite3.Connection, staff_id: int, presence: str) -> Staf
         raise TeamError("Unknown presence.")
     conn.execute("UPDATE staff SET presence = ? WHERE id = ?", (presence, staff_id))
     conn.commit()
+    changes.bump()
     return get_staff(conn, staff_id)
 
 
@@ -531,7 +539,13 @@ def respond_alert(conn: sqlite3.Connection, alert_id: int, staff_id: int, accept
         raise TeamError(f"Alert already {row['status']}.")
     rid, now = row["request_id"], _now()
     req = get_request(conn, rid)
-    if accept:
+    if accept and get_staff(conn, staff_id).department != req.department:
+        # Escalated to the shift lead (other department): they coordinate, but cannot do the job themselves –
+        # the request stays open for its department.
+        conn.execute("UPDATE alerts SET status = 'accepted', answered_at = ? WHERE id = ?", (now, alert_id))
+        log_event(conn, rid, "joined", staff_id, "koordiniert (Schichtleitung)")
+        conn.commit()
+    elif accept:
         conn.execute("UPDATE alerts SET status = 'accepted', answered_at = ? WHERE id = ?", (now, alert_id))
         if req.status == "open":  # the first to accept takes the lead on the request
             conn.execute("UPDATE service_requests SET status = 'in_progress', assigned_staff_id = ?, updated_at = ? "
@@ -569,4 +583,52 @@ def check_in_guest(conn: sqlite3.Connection, booking_id: int, staff_id: int) -> 
         raise TeamError(f"Room {row['room_number']} is still being cleaned – please wait for housekeeping.")
     conn.execute("UPDATE bookings SET status = 'checked_in', checked_in_by = ? WHERE id = ?", (staff.id, booking_id))
     conn.commit()
+    changes.bump()
     return {"booking_id": booking_id, "room": row["room_number"], "checked_in_by": f"{staff.first_name}"}
+
+
+# --- Escalation (Version 6.3) ---------------------------------------------------------------------------
+# Alerts can go unanswered (everyone busy, phone in the locker …). After `minutes` without anyone accepting,
+# the department lead is alerted; after twice the time, the shift lead (lead of the front desk). Each step
+# happens once per request and is visible in the activity log – nothing escalates silently.
+
+def _lead(conn: sqlite3.Connection, department: str) -> Staff | None:
+    return next((s for s in list_staff(conn) if s.department == department and s.role == "lead"
+                 and s.presence != "off"), None)
+
+
+def escalate_overdue(conn: sqlite3.Connection, minutes: float, now: datetime | None = None) -> list[int]:
+    """Escalate requests whose alerts have been pending too long. Returns the escalated request ids."""
+    now = now or datetime.now()
+    escalated: list[int] = []
+    rows = conn.execute("""
+        SELECT r.id, r.department, r.people_needed, MIN(a.created_at) AS first_alert,
+               (SELECT COUNT(*) FROM request_events e WHERE e.request_id = r.id AND e.kind = 'escalated') AS level,
+               (SELECT COUNT(*) FROM alerts x WHERE x.request_id = r.id AND x.status = 'accepted') AS accepted
+        FROM service_requests r JOIN alerts a ON a.request_id = r.id
+        WHERE r.status IN ('open', 'in_progress') AND a.status = 'pending'
+        GROUP BY r.id""").fetchall()
+    for r in rows:
+        if r["accepted"] >= r["people_needed"]:
+            continue
+        waited = (now - datetime.fromisoformat(r["first_alert"])).total_seconds() / 60
+        if r["level"] == 0 and waited >= minutes:
+            target, who = _lead(conn, r["department"]), "Abteilungsleitung"
+        elif r["level"] == 1 and waited >= 2 * minutes:
+            target, who = _lead(conn, "front_desk"), "Schichtleitung"
+        else:
+            continue
+        text = f"Niemand hat seit {int(waited)} min angenommen – {who} informiert"
+        if target and not conn.execute("SELECT 1 FROM alerts WHERE request_id = ? AND staff_id = ?",
+                                       (r["id"], target.id)).fetchone():
+            conn.execute("INSERT INTO alerts (request_id, staff_id, status, reason, created_at) "
+                         "VALUES (?, ?, 'pending', ?, ?)", (r["id"], target.id, f"Eskalation: {text}", _now()))
+        elif target is None:
+            text += " (niemand erreichbar)"
+        if r["level"] == 0:
+            conn.execute("UPDATE service_requests SET priority = CASE priority WHEN 'low' THEN 'normal' "
+                         "WHEN 'normal' THEN 'high' ELSE priority END, updated_at = ? WHERE id = ?", (_now(), r["id"]))
+        log_event(conn, r["id"], "escalated", target.id if target else None, text)
+        escalated.append(r["id"])
+    conn.commit()
+    return escalated

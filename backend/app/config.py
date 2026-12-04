@@ -104,6 +104,10 @@ class Settings(BaseSettings):
 
     cors_origins: list[str] = ["http://localhost:5173", "http://127.0.0.1:5173"]
 
+    # Escalation (Version 6.3): if nobody accepts an alert within this time, the department lead is alerted;
+    # after twice the time the shift lead (front desk lead). Short default so it is visible in a demo.
+    alert_escalation_minutes: float = 2.0
+
     # Team view (Version 6.1): staff endpoints without login – development only by default, like the lab
     team_api_enabled: bool | None = None
 

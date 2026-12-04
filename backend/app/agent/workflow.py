@@ -250,6 +250,7 @@ def create_ticket(ctx: GuestContext, department: str, guest_text: str, complaint
             description=f"(created by workflow) {guest_text[:400]}",
             priority="high" if complaint else "normal",
             booking_id=booking.id if booking else None,
+            source_message=guest_text[:2000],
         ))
     finally:
         conn.close()

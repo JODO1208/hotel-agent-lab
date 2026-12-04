@@ -103,13 +103,13 @@ hotel-agent-lab/
   - [x] 5.3 More languages: German, English, French, Spanish, Italian – rule-based language detection, emergency rules and fixed safety texts in all five languages, cross-lingual retrieval on the German knowledge base (measured per language), guest UI and confirmation dialogs translated
   - [x] 5.4 Optional external APIs: weather (Open-Meteo) and exchange rates (Frankfurter/ECB) behind a provider interface – simulated by default, live switchable in the AI Lab; strict HTTP client (host allow-list, HTTPS only, timeouts, size limit, strict schemas, cache), honest errors instead of fake fallbacks, data source labelled by the app
   - [x] 5.5 Hybrid architecture (`AGENT_MODE=hybrid`): the workflow's intent classifier also flags multi-part messages; single requests run through the workflow, only multi-part ones through supervisor + specialists – one graph, one shared state
-- [ ] **Version 6 – Hotel team**
+- [x] **Version 6 – Hotel team**
   - [x] 6.1 Team view: staff pick themselves (simulated login), department boards (open / in progress / done), claim, complete with an internal note, hand back, "wrong department" (re-routes and logs the correction), follow-up requests to another department, questions to the front desk with answers, kitchen board for room-service orders; activity log per request; guests and the agent see the live status (without internal notes)
-  - [ ] 6.2 Routing feedback in the AI Lab: misrouting rate, corrections become evaluation cases
+  - [x] 6.2 Routing feedback in the AI Lab: every "wrong department" correction from the team is a label on the AI's routing – misrouting rate, most common mix-ups, and one click turns a correction into an evaluation case (suite `feedback`, stored locally)
   - [x] 6.1b Hotel plan and alerts: floors with rooms and open requests, who is where (derived from tasks, no tracking), staff presence (on duty / break / off); the agent decides how many people a request needs (urgent = at least 2), the system alerts the best-placed staff (free before busy, nearest floor first), accept / decline with automatic replacement; completing a messy repair can alert housekeeping for cleaning (pre-ticked for water, drilling, glass …)
   - [x] 6.1c Design: dark app bar with monogram, card-based layout, consistent status colours, kanban board with priority stripes; the hotel plan as an isometric 3D drawing (SVG) with caricatured staff figures by job (housekeeping, maintenance, front desk, kitchen)
   - [x] 6.4 Benchmark and guest simulation: 25 realistic guest requests in five languages (`python -m app.evals.cli benchmark`) run against workflow, hybrid and multi-agent, with a Markdown comparison report (honesty, actions, language, consistency of repeated requests); the hotel has its own date – "next day" runs departures (room becomes dirty, departure cleaning is alerted), arrivals (guests wait in the lobby), new reservations; walk-in guests; the front desk checks guests in only once housekeeping has cleaned the room
-  - [ ] 6.3 Escalation when nobody accepts, live push updates instead of polling
+  - [x] 6.3 Escalation and live updates: alerts nobody accepts escalate to the department lead, then to the shift lead (priority raised, logged); the team view and the hotel plan update instantly via Server-Sent Events instead of polling
 
 ## Principles
 
@@ -134,7 +134,7 @@ python3.12 -m venv .venv
 .venv/bin/pip install -e ".[dev]"
 .venv/bin/pip install -e ".[voice]"      # optional: microphone in the guest chat (local Whisper)
 .venv/bin/python -m app.db.seed          # optional: the app also creates the DB on first start
-.venv/bin/uvicorn app.main:app --reload --port 8010
+.venv/bin/uvicorn app.main:app --reload --port 8010 --timeout-graceful-shutdown 3
 ```
 
 ```bash

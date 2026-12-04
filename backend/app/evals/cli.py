@@ -32,6 +32,7 @@ def main() -> None:
     a.add_argument("--prompt", choices=["default", "minimal"], default="default")
     a.add_argument("--no-rag", action="store_true")
     a.add_argument("--cases", nargs="*")
+    a.add_argument("--suite", choices=["core", "benchmark", "feedback"], default="core")
     b = sub.add_parser("benchmark", help="25 realistic guest requests against several architectures")
     b.add_argument("--modes", default="workflow,hybrid,multi")
     b.add_argument("--model")
@@ -76,7 +77,8 @@ def main() -> None:
 
     if args.kind == "agent":
         config = AgentEvalConfig(label=args.label, llm_model=args.model, agent_mode=args.mode,
-                                 prompt_variant=args.prompt, rag_enabled=not args.no_rag, case_ids=args.cases)
+                                 prompt_variant=args.prompt, rag_enabled=not args.no_rag, case_ids=args.cases,
+                                 suite=args.suite)
         knowledge = build_knowledge_base(settings)
         knowledge.ensure_index()
         run = AgentEvalRun(id=new_run_id(), config=config, model=args.model or settings.llm_model, started_at=now)

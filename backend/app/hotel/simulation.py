@@ -126,6 +126,9 @@ def advance_day(conn: sqlite3.Connection) -> dict:
     _ensure_special(conn, new + timedelta(days=6))
     set_current_date(conn, new)
     conn.commit()
+    from app.hotel import changes
+
+    changes.bump()
     return {"date": new.isoformat(), **events}
 
 
@@ -142,6 +145,9 @@ def walk_in(conn: sqlite3.Connection) -> dict:
     conn.execute("UPDATE bookings SET arrived_at = ? WHERE room_number = ? AND check_in = ? AND status = 'confirmed'",
                  (datetime.now().isoformat(timespec="seconds"), booking["room"], booking["check_in"]))
     conn.commit()
+    from app.hotel import changes
+
+    changes.bump()
     return booking  # waits in the lobby until the front desk checks them in
 
 

@@ -280,3 +280,51 @@ def test_plan_and_alert_api(client):
     assert client.put(f"/api/team/staff/{tom['id']}/presence", json={"presence": "break"}).json()["presence"] == "break"
     assert client.put(f"/api/team/staff/{tom['id']}/presence", json={"presence": "sleep"}).status_code == 422
     assert isinstance(client.get("/api/team/alerts", params={"staff_id": tom["id"]}).json(), list)
+
+
+# --- Escalation and live updates (Version 6.3) --------------------------------------------------------------
+
+def test_escalation_lead_then_shift_lead(conn):
+    from datetime import datetime, timedelta
+
+    from app.hotel import changes
+
+    ali = _staff(conn, "housekeeping", "staff")
+    mara = _staff(conn, "housekeeping", "lead")
+    lea = _staff(conn, "front_desk", "lead")
+    team.set_presence(conn, mara.id, "on_duty")
+    req = _new_prio(conn, "housekeeping", "normal", room="401", text="Handtücher")
+    (alert,) = _pending(conn, req.id)
+    assert alert.staff_id == ali.id  # free staff first, lead last
+    v = changes.current()
+    later = datetime.now() + timedelta(minutes=3)
+    assert team.escalate_overdue(conn, 2, now=later) == [req.id]
+    after = team.get_request(conn, req.id)
+    assert after.priority == "high"  # normal -> high on escalation
+    assert mara.id in [a.staff_id for a in after.alerts if a.status == "pending"]
+    assert [e.kind for e in after.events].count("escalated") == 1
+    assert changes.current() > v  # the browser is told
+    assert team.escalate_overdue(conn, 2, now=later) == []  # each step only once
+    assert team.escalate_overdue(conn, 2, now=datetime.now() + timedelta(minutes=5)) == [req.id]
+    shift = team.get_request(conn, req.id)
+    lea_alert = next(a for a in shift.alerts if a.staff_id == lea.id)
+    # the shift lead coordinates but does not take over the housekeeping job
+    coordinated = team.respond_alert(conn, lea_alert.id, lea.id, True)
+    assert coordinated.status == "open" and coordinated.assigned_staff_id is None
+    assert team.claim(conn, req.id, ali.id).status == "in_progress"
+
+
+def test_no_escalation_once_enough_people_accepted(conn):
+    from datetime import datetime, timedelta
+
+    req = _new_prio(conn, "housekeeping", "normal", room="402", text="Decke")
+    (alert,) = _pending(conn, req.id)
+    team.respond_alert(conn, alert.id, alert.staff_id, True)
+    assert team.escalate_overdue(conn, 2, now=datetime.now() + timedelta(minutes=10)) == []
+
+
+def test_live_event_stream(client):
+    with client.stream("GET", "/api/team/events") as r:
+        assert r.headers["content-type"].startswith("text/event-stream")
+        first = next(line for line in r.iter_lines() if line.startswith("data:"))
+        assert "version" in first

@@ -130,7 +130,8 @@ CREATE TABLE IF NOT EXISTS service_requests (
     created_by          TEXT NOT NULL DEFAULT 'agent' CHECK (created_by IN ('agent', 'staff', 'seed')),
     resolution_note     TEXT,                                       -- internal, never shown to the guest
     completed_at        TEXT,
-    people_needed       INTEGER NOT NULL DEFAULT 1 CHECK (people_needed BETWEEN 1 AND 3)
+    people_needed       INTEGER NOT NULL DEFAULT 1 CHECK (people_needed BETWEEN 1 AND 3),
+    source_message      TEXT            -- Version 6.2: the guest's own words (for routing feedback / eval cases)
 );
 
 -- Hotel staff (simulated – no real people, no login yet)
@@ -162,7 +163,7 @@ CREATE TABLE IF NOT EXISTS request_events (
     staff_id            INTEGER REFERENCES staff(id),   -- NULL = created by the AI / the system
     kind                TEXT NOT NULL CHECK (kind IN ('created', 'claimed', 'released', 'completed', 'reassigned',
                                                       'follow_up', 'question', 'answer', 'alerted',
-                                                      'joined', 'declined')),
+                                                      'joined', 'declined', 'escalated')),
     text                TEXT,
     from_department     TEXT,
     to_department       TEXT,
