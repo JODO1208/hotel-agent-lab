@@ -5,6 +5,29 @@ Neueste Einträge oben.
 
 ---
 
+## 2026-12-04 – Version 7.1: Hoteluhr und simulierte Mitarbeiter
+
+### Was gebaut wurde
+- **Hoteluhr** (`app/hotel/clock.py`): Das Hotel hat seine eigene Zeit – Pause, Echtzeit oder Zeitraffer (1, 5 oder 15 Hotelminuten pro Sekunde). **Jeder** Zeitstempel (Aufgaben, Alarme, Verlauf, Bestellungen, Ankünfte) und jede Warteregel (Eskalation nach 2 Minuten, „wartet seit“, Arbeitsdauer) liest diese Uhr statt der Systemuhr. Auch der Browser rechnet „vor 5 min“ in Hotelzeit.
+- **Der Tag folgt der Uhr:** Um Mitternacht beginnt ein neuer Hoteltag (neue Buchungen, Tagesgericht), um 11:00 reisen Gäste ab (Zimmer schmutzig, Abreise-Reinigung), um 15:00 warten Ankünfte in der Lobby. Ist das Zimmer dann noch nicht sauber, wird seine Reinigung dringend. „Nächster Tag“ springt wie bisher auf einen Schlag zum nächsten Morgen.
+- **Mitarbeiter-Simulation** (`app/hotel/staff_sim.py`), regelbasiert und ohne Sprachmodell:
+  - Früh-, Mittel- und Spätschichten, 30 Minuten Pause, nachts niemand im Dienst;
+  - Alarme werden nach 0,3–1,8 Minuten beantwortet – Freie nehmen meist an, Beschäftigte lehnen ab (eine Aufgabe zur Zeit, der Nächste wird alarmiert);
+  - Arbeitsdauer je Aufgabenart (Handtücher 8 min, Abreise-Reinigung 35 min, Technik 30 min, ±30 %), danach „erledigt“ mit Notiz, bei schmutzigen Reparaturen mit Nachreinigung;
+  - freie Kollegen nehmen liegengebliebene Aufgaben vom Board, die Rezeption checkt Gäste ein und beantwortet Rückfragen, die Küche bereitet Room-Service-Bestellungen zu;
+  - wer gerade arbeitet, geht erst nach der Aufgabe in Pause oder Feierabend.
+- **Selbst mitspielen:** In der Profilleiste lässt sich eine Person aus der Simulation nehmen („Du spielst Mara“) – alle anderen handeln weiter automatisch.
+- **Bedienung im Hotelplan:** Tempo, Schalter „Mitarbeiter simulieren“, Feed „Gerade im Hotel“, Schichtzeiten in „Wer ist wo?“, Uhr oben in der Team-Ansicht. **Zurücksetzen** startet ein frisches Testhotel und sichert vorher die Datenbank (`data/runtime/backups/`, die letzten fünf).
+
+### Erkenntnisse
+- **Zeit ist eine Abhängigkeit wie jede andere.** Solange Code `datetime.now()` direkt aufruft, lässt sich ein Tag weder beschleunigen noch reproduzierbar testen. Die Uhr ist als *Anker* gespeichert (zur echten Zeit R war es im Hotel S, Tempo v): Lesen ist reine Rechnung, kein Thread muss „ticken“, und ein Tempowechsel setzt nur einen neuen Anker – die Zeit springt nie.
+- **Testumgebung ≠ Testobjekt.** Die Mitarbeiter sind Teil des Prüfstands, deshalb folgen sie festen, nachvollziehbaren Regeln mit Zufall aus festen Startwerten (Alarm- oder Aufgaben-Nummer). Derselbe Tag läuft immer gleich ab – ein Test lässt einen ganzen Tag zweimal laufen und vergleicht das Ergebnis. Ein Sprachmodell würde hier nur bremsen und jedes Mal anders entscheiden.
+- **Simulierte Mitarbeiter klicken nur.** Sie nutzen dieselben Funktionen wie Menschen in der Team-Ansicht, also gelten alle Regeln weiter (nur die eigene Abteilung, Check-in nur in saubere Zimmer). Ein Mensch kann jederzeit schneller sein – dann macht die Simulation einfach weiter.
+- **Ein Probelauf deckt Parameterfehler auf:** Im ersten Testtag eskalierten 21 von 29 Aufgaben. Die Eskalation lief im Takt *vor* den Mitarbeitern, und die Reaktionszeit (bis 3 min) war länger als die Eskalationsgrenze (2 min). Nach dem Umbau (erst die Mitarbeiter, dann die Eskalation; Reaktion bis 1,8 min) eskaliert nur noch, wenn wirklich niemand kann. Im Live-Test nahm ein Mitarbeiter drei Alarme in derselben Minute an – deshalb lehnen Beschäftigte jetzt ab.
+- **Sichtbare Lücke:** Nach 19:00 gibt es kein Housekeeping mehr – Anfragen am Abend warten bis zum Morgen. Genau solche Erkenntnisse soll der Testbetrieb liefern (Tagesbericht in 7.3).
+
+---
+
 ## 2026-12-04 – Version 6.5: Frontend aufgeräumt, Hotelplan in 2D
 
 ### Was gebaut wurde

@@ -1,10 +1,11 @@
 import { BedDouble, Clock, Sparkles } from 'lucide-react'
 import { useState } from 'react'
 import { type LobbyGuest, type StaffMember, teamApi } from '../lib/api'
+import { useHotelNow } from '../lib/hotelClock'
 import { StaffFigure } from './StaffFigure'
 
-function waitingFor(iso: string): string {
-  const min = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000))
+function waitingFor(iso: string, now: number): string {
+  const min = Math.max(0, Math.round((now - new Date(iso).getTime()) / 60000))
   return min < 60 ? `${min} min` : `${Math.floor(min / 60)} h ${min % 60} min`
 }
 
@@ -22,6 +23,7 @@ export function LobbyPanel({
   onChanged: () => void
 }) {
   const [error, setError] = useState<string | null>(null)
+  const { now } = useHotelNow()
   const frontDesk = me?.department === 'front_desk'
 
   const checkIn = async (g: LobbyGuest) => {
@@ -56,7 +58,7 @@ export function LobbyPanel({
                     <BedDouble className="size-3" aria-hidden /> Zimmer {g.room_number} · {g.nights} N.
                   </span>
                   <span className="inline-flex items-center gap-1">
-                    <Clock className="size-3" aria-hidden /> wartet {waitingFor(g.arrived_at)}
+                    <Clock className="size-3" aria-hidden /> wartet {waitingFor(g.arrived_at, now)}
                   </span>
                 </span>
                 <span className={`chip mt-1 ${g.room_ready ? 'bg-ok-soft text-ok' : 'bg-amber-soft text-amber'}`}>

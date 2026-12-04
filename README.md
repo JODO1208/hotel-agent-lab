@@ -111,6 +111,10 @@ hotel-agent-lab/
   - [x] 6.4 Benchmark and guest simulation: 25 realistic guest requests in five languages (`python -m app.evals.cli benchmark`) run against workflow, hybrid and multi-agent, with a Markdown comparison report (honesty, actions, language, consistency of repeated requests); the hotel has its own date – "next day" runs departures (room becomes dirty, departure cleaning is alerted), arrivals (guests wait in the lobby), new reservations; walk-in guests; the front desk checks guests in only once housekeeping has cleaned the room
   - [x] 6.3 Escalation and live updates: alerts nobody accepts escalate to the department lead, then to the shift lead (priority raised, logged); the team view and the hotel plan update instantly via Server-Sent Events instead of polling
   - [x] 6.5 UI clean-up: the hotel plan is now a flat 2D cross-section (roof, four guest floors, ground floor with reception & lobby, basement) – room tiles coloured by their requests, cleaning state, guest, round staff avatars by job; wraps to five rooms per row on phones; compact alarm inbox (three visible, rest on demand), one profile bar for login/presence/filter, browser back/forward between areas, empty state for agent runs
+- [ ] **Version 7 – Test operation (simulated hotel days)**
+  - [x] 7.1 Hotel clock and staff simulation: the hotel has its own clock (pause, real time, 1 / 5 / 15 hotel minutes per second) that every timestamp and every waiting rule uses; the day follows it (new day at midnight, check-out 11:00, check-in 15:00). Rule-based, seeded staff autopilot – early/late shifts, a 30-minute break, reaction time to alerts (busy people decline), work time per task type, front desk checks guests in and answers questions, kitchen prepares orders – using the same team functions as people do; you can play one staff member yourself; live feed "Gerade im Hotel"; reset with automatic backup
+  - [ ] 7.2 Guest generator: scenario templates with the correct department, daily rhythm, five languages – requests run through the real agent
+  - [ ] 7.3 Daily report: reaction and completion times, misrouting, escalations, lobby waiting time; `simulate a day` from the command line to compare architectures
 
 ## Principles
 
@@ -203,7 +207,14 @@ Tests: `.venv/bin/pytest` (backend) and `npm test` (frontend). CI runs both plus
 **Maison Lumen**, a fictional boutique hotel on the river Lene in the fictional city of Altenbrück:
 38 rooms in 5 room types, 20 guests, 20 bookings, 28 menu items with allergens, daily specials,
 6 facilities, concierge offers and local places. Booking dates are generated **relative to today**,
-so there are always guests in-house, arriving and departing. Re-run the seed to reset all data.
+so there are always guests in-house, arriving and departing. Re-run the seed to reset all data – or use
+**Zurücksetzen** in the team view's hotel plan (the current database is backed up to `data/runtime/backups/` first).
+
+**Test operation (Version 7.1):** the hotel plan has a clock control – pause, real time, or time-lapse (up to
+15 hotel minutes per second) – and the switch **Mitarbeiter simulieren**. The simulated staff then work through
+the day by fixed rules (shifts, breaks, alerts, tasks, check-ins); tick *selbst spielen* in the profile bar to
+act as one of them yourself. The staff follow rules, not a language model: they are the test setup, the AI front
+desk is what is being tested.
 Schema: [`backend/app/db/schema.sql`](backend/app/db/schema.sql).
 
 ## Security

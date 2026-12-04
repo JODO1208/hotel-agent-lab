@@ -9,6 +9,7 @@ Run:  python -m app.db.seed            (creates/overwrites data/runtime/hotel.db
 """
 
 import argparse
+import time as _time
 import json
 import sqlite3
 from datetime import date, datetime, time, timedelta
@@ -292,7 +293,10 @@ def seed(conn: sqlite3.Connection, ref: date) -> None:
             ((ref + timedelta(days=day)).isoformat(), *special[:6], J(special[6])),
         )
 
-    cur.execute("INSERT OR REPLACE INTO simulation (id, current_date_value) VALUES (1, ?)", (ref.isoformat(),))
+    # Hotel clock (Version 7.1): the demo starts at 08:00 on the reference day, running in real time
+    cur.execute("INSERT OR REPLACE INTO simulation (id, current_date_value, clock_anchor_sim, clock_anchor_real, "
+                "clock_speed) VALUES (1, ?, ?, ?, 1)", (ref.isoformat(), datetime.combine(ref, time(8, 0)).isoformat(),
+                                                        _time.time()))
     morning = datetime.combine(ref, time(8, 0))
     service_requests = [
         (7, "208", "housekeeping", "towels", "2 zusätzliche Badetücher", "normal", "open", morning + timedelta(minutes=40)),
@@ -346,6 +350,26 @@ def build_database(db_path: Path, ref: date | None = None) -> None:
         seed(conn, ref or date.today())
     finally:
         conn.close()
+
+
+def reset_with_backup(db_path: Path, ref: date | None = None, keep: int = 5) -> Path | None:
+    """Test operation (Version 7.1): save the current database, then build a fresh demo hotel.
+    Backups go to `<db folder>/backups/` (git-ignored, like the database); only the newest `keep` are kept."""
+    backup = None
+    if db_path.exists():
+        folder = db_path.parent / "backups"
+        folder.mkdir(parents=True, exist_ok=True)
+        backup = folder / f"{db_path.stem}-{datetime.now():%Y%m%d-%H%M%S}.db"
+        src, dst = connect(db_path), sqlite3.connect(backup)
+        try:
+            src.backup(dst)  # consistent copy even while the app is writing
+        finally:
+            src.close()
+            dst.close()
+        for old in sorted(folder.glob(f"{db_path.stem}-*.db"))[:-keep]:
+            old.unlink(missing_ok=True)
+    build_database(db_path, ref)
+    return backup
 
 
 def main() -> None:

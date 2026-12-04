@@ -202,6 +202,19 @@ export interface StaffMember {
   department: TeamDepartment
   role: 'staff' | 'lead'
   presence: Presence
+  autopilot: boolean // Version 7.1: simulated (when the staff simulation runs) or played by a person
+  shift: string | null // "07:00–15:30"
+}
+
+/** Hotel clock and staff simulation (Version 7.1) */
+export interface HotelClock {
+  now: string // hotel time, local ISO without zone
+  speed: number // 0 pause · 1 real time · 60 / 300 / 900 hotel seconds per real second
+  speeds: number[]
+  running: boolean
+  date: string
+  autopilot: boolean
+  log: { time: string; text: string }[]
 }
 
 export interface AlertInfo {
@@ -341,9 +354,9 @@ export interface KitchenOrder {
   items: { quantity: number; name_de: string; name_en: string }[]
 }
 
-async function postJson<T>(path: string, body: unknown): Promise<T> {
+async function postJson<T>(path: string, body: unknown, method: 'POST' | 'PUT' = 'POST'): Promise<T> {
   const res = await fetch(`/api${path}`, {
-    method: 'POST',
+    method,
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   })
@@ -395,6 +408,13 @@ export const teamApi = {
     return (await res.json()) as StaffMember
   },
   advanceOrder: (id: number, staff_id: number) => postJson<KitchenOrder>(`/team/orders/${id}/advance`, { staff_id }),
+  // Version 7.1: hotel clock and staff simulation
+  clock: () => getJson<HotelClock>('/team/clock'),
+  setSpeed: (speed: number) => postJson<HotelClock>('/team/clock', { speed }, 'PUT'),
+  setAutopilot: (enabled: boolean) => postJson<HotelClock>('/team/simulation/autopilot', { enabled }, 'PUT'),
+  setStaffAutopilot: (staffId: number, enabled: boolean) =>
+    postJson<StaffMember>(`/team/staff/${staffId}/autopilot`, { enabled }, 'PUT'),
+  resetSimulation: () => postJson<{ backup: string | null }>('/team/simulation/reset', {}),
 }
 
 /** Routing feedback from the team view (Version 6.2) */

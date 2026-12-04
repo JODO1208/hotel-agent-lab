@@ -54,23 +54,26 @@ def ensure_database(settings: Settings) -> None:
     build_database(path)
 
 
-async def _escalation_loop(settings: Settings) -> None:
-    """Every 15 s: escalate alerts nobody accepted (Version 6.3). Runs the sync DB work in a thread."""
-    from app.hotel.team import escalate_overdue
+async def _hotel_loop(settings: Settings) -> None:
+    """The hotel's heartbeat (Version 7.1, replaces the 6.3 escalation loop): runs what the hotel clock says is
+    due – new day, check-out, check-in –, escalates unanswered alerts and moves the simulated staff.
+    The sync DB work runs in a thread; the loop waits 0.5–15 s depending on the clock speed."""
+    from app.hotel.staff_sim import hotel_tick
 
-    def run() -> None:
+    def run() -> float:
         conn = connect(settings.database_path)
         try:
-            escalate_overdue(conn, settings.alert_escalation_minutes)
+            return hotel_tick(conn, settings.alert_escalation_minutes)
         finally:
             conn.close()
 
     while True:
-        await asyncio.sleep(15)
         try:
-            await asyncio.to_thread(run)
+            delay = await asyncio.to_thread(run)
         except Exception as exc:  # noqa: BLE001 – the loop must survive a single failure
-            log.warning("Escalation check failed: %s", exc)
+            log.warning("Hotel loop failed: %s", exc)
+            delay = 5.0
+        await asyncio.sleep(delay)
 
 
 def _build_transcriber(settings: Settings) -> Transcriber | None:
@@ -103,7 +106,7 @@ def create_app(
         app.state.transcriber = transcriber or _build_transcriber(settings)
         app.state.voice_pending = 0
         app.state.integrations = integrations or build_integrations(settings)
-        escalation = asyncio.create_task(_escalation_loop(settings)) if settings.team_enabled else None
+        hotel_loop = asyncio.create_task(_hotel_loop(settings)) if settings.team_enabled else None
         # Building the RAG index calls the embedding model – run it off the event loop.
         services = await asyncio.to_thread(
             build_services, settings, app.state.checkpointer, app.state.traces, chat_model, embeddings
@@ -116,13 +119,13 @@ def create_app(
         try:
             yield
         finally:
-            if escalation:
-                escalation.cancel()
+            if hotel_loop:
+                hotel_loop.cancel()
 
     production = settings.app_env == "production"
     app = FastAPI(
         title=settings.app_name,
-        version="0.14.0",
+        version="0.16.0",
         lifespan=lifespan,
         # Interactive docs reveal the whole API surface – development only.
         docs_url=None if production else "/docs",

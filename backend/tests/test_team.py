@@ -285,7 +285,9 @@ def test_plan_and_alert_api(client):
 # --- Escalation and live updates (Version 6.3) --------------------------------------------------------------
 
 def test_escalation_lead_then_shift_lead(conn):
-    from datetime import datetime, timedelta
+    from datetime import timedelta
+
+    from app.hotel import clock
 
     from app.hotel import changes
 
@@ -297,7 +299,7 @@ def test_escalation_lead_then_shift_lead(conn):
     (alert,) = _pending(conn, req.id)
     assert alert.staff_id == ali.id  # free staff first, lead last
     v = changes.current()
-    later = datetime.now() + timedelta(minutes=3)
+    later = clock.now(conn) + timedelta(minutes=3)
     assert team.escalate_overdue(conn, 2, now=later) == [req.id]
     after = team.get_request(conn, req.id)
     assert after.priority == "high"  # normal -> high on escalation
@@ -305,7 +307,7 @@ def test_escalation_lead_then_shift_lead(conn):
     assert [e.kind for e in after.events].count("escalated") == 1
     assert changes.current() > v  # the browser is told
     assert team.escalate_overdue(conn, 2, now=later) == []  # each step only once
-    assert team.escalate_overdue(conn, 2, now=datetime.now() + timedelta(minutes=5)) == [req.id]
+    assert team.escalate_overdue(conn, 2, now=clock.now(conn) + timedelta(minutes=5)) == [req.id]
     shift = team.get_request(conn, req.id)
     lea_alert = next(a for a in shift.alerts if a.staff_id == lea.id)
     # the shift lead coordinates but does not take over the housekeeping job
@@ -315,12 +317,14 @@ def test_escalation_lead_then_shift_lead(conn):
 
 
 def test_no_escalation_once_enough_people_accepted(conn):
-    from datetime import datetime, timedelta
+    from datetime import timedelta
+
+    from app.hotel import clock
 
     req = _new_prio(conn, "housekeeping", "normal", room="402", text="Decke")
     (alert,) = _pending(conn, req.id)
     team.respond_alert(conn, alert.id, alert.staff_id, True)
-    assert team.escalate_overdue(conn, 2, now=datetime.now() + timedelta(minutes=10)) == []
+    assert team.escalate_overdue(conn, 2, now=clock.now(conn) + timedelta(minutes=10)) == []
 
 
 def test_live_event_stream(client):

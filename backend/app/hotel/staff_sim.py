@@ -1,0 +1,268 @@
+"""Staff autopilot (Version 7.1): simulated hotel staff work through the day – rule-based, no language model.
+
+Learning notes
+- What we want to test is the AI front desk and the team workflow around it. The staff are part of the TEST
+  SETUP, so they follow plain rules instead of an LLM: early and late shifts, a 30-minute break, a reaction time
+  to alerts, a work duration per kind of task. Fast, free, explainable – and reproducible: every random choice
+  is seeded with the id of the alert or request, so the same situation always plays out the same way.
+- Simulated staff use exactly the same functions as people in the team view (claim, complete, respond to an
+  alert, check a guest in). The autopilot cannot do anything a human could not do – it only clicks for them,
+  so every rule of the workflow (only the own department, check-in only into a clean room …) still applies.
+- A person can take over: staff with `autopilot = 0` are left alone (e.g. the one you are logged in as).
+- All waiting is measured on the hotel clock (`clock.py`), so a whole day can run in a few minutes.
+"""
+
+import random
+import sqlite3
+from collections import deque
+from datetime import date, datetime, time
+
+from app.hotel import clock, simulation, team
+from app.hotel.repository import NotFoundError
+
+# (department, role) -> (shift start, shift end, break at). Early and late shift per department, nobody at night.
+SHIFTS: dict[tuple[str, str], tuple[str, str, str]] = {
+    ("front_desk", "lead"): ("06:30", "15:00", "11:00"),
+    ("front_desk", "staff"): ("14:30", "23:00", "18:30"),
+    ("housekeeping", "lead"): ("07:00", "15:30", "12:00"),
+    ("housekeeping", "staff"): ("10:30", "19:00", "14:30"),  # middle shift: departures at 11:00, evenings
+    ("maintenance", "lead"): ("07:00", "15:30", "11:30"),
+    ("maintenance", "staff"): ("12:00", "20:30", "16:30"),
+    ("room_service", "staff"): ("06:00", "14:30", "10:30"),
+    ("room_service", "lead"): ("14:00", "22:30", "18:00"),
+}
+BREAK_MINUTES = 30
+# Typical work time in hotel minutes (varies ±30 % per request)
+WORK_MINUTES = {"departure_cleaning": 35, "cleaning": 25, "towels": 8, "baby_cot": 12, "light": 10, "follow_up": 15}
+DEPARTMENT_MINUTES = {"housekeeping": 15, "maintenance": 30, "front_desk": 6}
+REACTION_MINUTES = (0.3, 1.8)  # until someone looks at an alert (escalation comes after 2 min)
+ACCEPT_IF_FREE = 0.9  # busy people decline – one task at a time, the next colleague is alerted
+PICKUP_AFTER_MINUTES = 3  # an open request nobody (on duty) is alerted for: a free colleague takes it from the board
+ANSWER_AFTER_MINUTES = 4  # front desk answers questions from colleagues
+KITCHEN_MINUTES = (3, 25)  # after the order: start preparing, delivered
+
+# What happened recently (hotel time, text) – shown in the team view. In memory only: a demo log, not an audit
+# trail (the audit trail is request_events).
+recent: deque[tuple[str, str]] = deque(maxlen=60)
+
+
+def _hm(value: str) -> time:
+    return time.fromisoformat(value)
+
+
+def shift_of(staff: team.Staff) -> tuple[time, time, time]:
+    start, end, brk = SHIFTS[(staff.department, staff.role)]
+    return _hm(start), _hm(end), _hm(brk)
+
+
+def shift_label(staff: team.Staff) -> str:
+    start, end, _ = SHIFTS[(staff.department, staff.role)]
+    return f"{start}–{end}"
+
+
+def _rng(kind: str, key: object) -> random.Random:
+    return random.Random(f"{kind}:{key}")  # string seeds are stable across runs
+
+
+def _minutes_since(ts: str | None, now: datetime) -> float:
+    if not ts:
+        return float("inf")  # no timestamp (e.g. a break set by hand): treat it as long ago
+    return (now - datetime.fromisoformat(ts)).total_seconds() / 60
+
+
+def work_minutes(request_id: int, category: str, department: str) -> float:
+    base = WORK_MINUTES.get(category, DEPARTMENT_MINUTES.get(department, 15))
+    return base * (0.7 + 0.6 * _rng("work", request_id).random())
+
+
+def _note(category: str, department: str) -> str:
+    if category == "departure_cleaning":
+        text = "Zimmer gereinigt, bereit für den nächsten Gast."
+    else:
+        text = {"housekeeping": "Erledigt und aufs Zimmer gebracht.",
+                "maintenance": "Geprüft und repariert – funktioniert wieder.",
+                "front_desk": "Erledigt, Gast ist informiert."}.get(department, "Erledigt.")
+    return f"{text} (simuliert)"
+
+
+def enabled(conn: sqlite3.Connection) -> bool:
+    row = conn.execute("SELECT autopilot FROM simulation WHERE id = 1").fetchone()
+    return bool(row and row["autopilot"])
+
+
+def set_enabled(conn: sqlite3.Connection, on: bool) -> None:
+    conn.execute("UPDATE simulation SET autopilot = ? WHERE id = 1", (1 if on else 0,))
+    conn.commit()
+    _say(conn, "Mitarbeiter-Simulation " + ("gestartet" if on else "angehalten"))
+
+
+def set_staff_autopilot(conn: sqlite3.Connection, staff_id: int, on: bool) -> team.Staff:
+    team.get_staff(conn, staff_id)
+    conn.execute("UPDATE staff SET autopilot = ? WHERE id = ?", (1 if on else 0, staff_id))
+    conn.commit()
+    from app.hotel import changes
+
+    changes.bump()
+    return team.get_staff(conn, staff_id)
+
+
+def autopilot_ids(conn: sqlite3.Connection) -> set[int]:
+    return {r[0] for r in conn.execute("SELECT id FROM staff WHERE autopilot = 1")}
+
+
+def _say(conn: sqlite3.Connection, text: str) -> None:
+    recent.appendleft((clock.now(conn).strftime("%H:%M"), text))
+
+
+def _safe(action, *args):
+    """A human may have been faster (claimed, completed …) – then the simulated colleague simply moves on."""
+    try:
+        return action(*args)
+    except (team.TeamError, NotFoundError):
+        return None
+
+
+def tick(conn: sqlite3.Connection) -> int:
+    """One step of the simulated staff at the current hotel time. Returns how many actions were taken."""
+    now = clock.now(conn)
+    today = now.date().isoformat()
+    actions = 0
+    pilots = autopilot_ids(conn)
+    staff = [s for s in team.list_staff(conn) if s.id in pilots]
+    by_id = {s.id: s for s in staff}
+    work = team._current_work(conn)
+
+    # 1) Shifts and breaks – nobody leaves in the middle of a task (they finish it first)
+    for s in staff:
+        start, end, brk = shift_of(s)
+        on_shift = start <= now.time() < end
+        busy = s.id in work
+        row = conn.execute("SELECT break_started_at, break_taken_on FROM staff WHERE id = ?", (s.id,)).fetchone()
+        if not on_shift and s.presence != "off" and not busy:
+            for a in conn.execute("SELECT id FROM alerts WHERE staff_id = ? AND status = 'pending'", (s.id,)).fetchall():
+                _safe(team.respond_alert, conn, a["id"], s.id, False)  # hand over: the next colleague is alerted
+            team.set_presence(conn, s.id, "off")
+            _say(conn, f"{s.first_name} hat Feierabend")
+        elif on_shift and s.presence == "off":
+            team.set_presence(conn, s.id, "on_duty")
+            _say(conn, f"{s.first_name} beginnt die Schicht ({shift_label(s)})")
+        elif on_shift and s.presence == "on_duty" and not busy and row["break_taken_on"] != today and now.time() >= brk:
+            conn.execute("UPDATE staff SET break_started_at = ? WHERE id = ?", (clock.iso(conn), s.id))
+            team.set_presence(conn, s.id, "break")
+            _say(conn, f"{s.first_name} macht Pause")
+        elif s.presence == "break" and _minutes_since(row["break_started_at"], now) >= BREAK_MINUTES:
+            conn.execute("UPDATE staff SET break_taken_on = ? WHERE id = ?", (today, s.id))
+            team.set_presence(conn, s.id, "on_duty")
+            _say(conn, f"{s.first_name} ist zurück aus der Pause")
+        else:
+            continue
+        actions += 1
+    staff = [s for s in team.list_staff(conn) if s.id in pilots]
+    by_id = {s.id: s for s in staff}
+
+    # 2) Alerts: look at the phone after a reaction time, then accept (usually) or decline (more likely when busy)
+    for a in conn.execute("""SELECT a.id, a.staff_id, a.created_at, r.id AS rid, r.department, r.room_number FROM alerts a
+                             JOIN service_requests r ON r.id = a.request_id
+                             WHERE a.status = 'pending' ORDER BY a.id""").fetchall():
+        s = by_id.get(a["staff_id"])
+        if s is None or s.presence != "on_duty":
+            continue
+        low, high = REACTION_MINUTES
+        if _minutes_since(a["created_at"], now) < low + (high - low) * _rng("react", a["id"]).random():
+            continue
+        busy = s.id in team._current_work(conn)
+        accept = s.department != a["department"] or (not busy and _rng("accept", a["id"]).random() < ACCEPT_IF_FREE)
+        if _safe(team.respond_alert, conn, a["id"], s.id, accept) is not None:
+            _say(conn, f"{s.first_name} {'nimmt' if accept else 'lehnt'} den Alarm für Zimmer {a['room_number']} "
+                       f"(#{a['rid']}) {'an' if accept else 'ab' + (' – beschäftigt' if busy else '')}")
+            actions += 1
+
+    # 3) Work: a task is done once its work time has passed since it was claimed
+    for r in conn.execute("""SELECT r.id, r.category, r.department, r.room_number, r.assigned_staff_id,
+                                    (SELECT MAX(e.created_at) FROM request_events e
+                                     WHERE e.request_id = r.id AND e.kind = 'claimed') AS claimed_at
+                             FROM service_requests r WHERE r.status = 'in_progress'""").fetchall():
+        s = by_id.get(r["assigned_staff_id"])
+        if s is None or s.presence == "break":
+            continue
+        if _minutes_since(r["claimed_at"], now) < work_minutes(r["id"], r["category"], r["department"]):
+            continue
+        cleanup = team.get_request(conn, r["id"]).cleanup_suggested
+        if _safe(team.complete, conn, r["id"], s.id, _note(r["category"], r["department"]), cleanup) is not None:
+            _say(conn, f"{s.first_name} hat Zimmer {r['room_number']} (#{r['id']}) erledigt"
+                       + (" – Housekeeping zur Nachreinigung gerufen" if cleanup else ""))
+            actions += 1
+
+    # 4) The board: a free colleague takes an open request that nobody on duty has been alerted for
+    #    (not right before their break – then the break comes first)
+    work = team._current_work(conn)
+    on_duty = {s.id for s in team.list_staff(conn) if s.presence == "on_duty"}
+    for s in staff:
+        if s.presence != "on_duty" or s.id in work or s.department not in team.TICKET_DEPARTMENTS:
+            continue
+        taken = conn.execute("SELECT break_taken_on FROM staff WHERE id = ?", (s.id,)).fetchone()[0]
+        if taken != today and now.time() >= shift_of(s)[2]:
+            continue
+        for r in conn.execute("""SELECT r.id, r.room_number, r.created_at FROM service_requests r
+                                 WHERE r.status = 'open' AND r.department = ?
+                                 ORDER BY CASE r.priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 ELSE 2 END, r.id""",
+                              (s.department,)).fetchall():
+            pending = {x[0] for x in conn.execute("SELECT staff_id FROM alerts WHERE request_id = ? AND status = 'pending'",
+                                                  (r["id"],))}
+            if pending & on_duty or _minutes_since(r["created_at"], now) < PICKUP_AFTER_MINUTES:
+                continue
+            if _safe(team.claim, conn, r["id"], s.id) is not None:
+                _say(conn, f"{s.first_name} übernimmt Zimmer {r['room_number']} (#{r['id']}) vom Board")
+                actions += 1
+                work = team._current_work(conn)
+                break
+
+    # 5) Front desk: check in guests whose room is ready, answer colleagues' questions
+    desk = next((s for s in staff if s.department == "front_desk" and s.presence == "on_duty"), None)
+    if desk:
+        for g in simulation.lobby(conn):
+            if g["room_ready"] and _safe(team.check_in_guest, conn, g["booking_id"], desk.id) is not None:
+                _say(conn, f"{desk.first_name} checkt {g['guest']} in Zimmer {g['room_number']} ein")
+                actions += 1
+        for q in team.list_open_questions(conn):
+            if _minutes_since(q.updated_at, now) >= ANSWER_AFTER_MINUTES and _safe(
+                    team.answer_question, conn, q.id, desk.id, "Geklärt – Gast ist informiert. (simuliert)") is not None:
+                _say(conn, f"{desk.first_name} beantwortet die Rückfrage zu Zimmer {q.room_number}")
+                actions += 1
+
+    # 6) Kitchen: room-service orders are prepared and delivered
+    cook = next((s for s in staff if s.department == "room_service" and s.presence == "on_duty"), None)
+    if cook:
+        prepare, deliver = KITCHEN_MINUTES
+        for o in conn.execute("SELECT id, room_number, status, created_at FROM room_service_orders "
+                              "WHERE status IN ('placed', 'preparing')").fetchall():
+            due = prepare if o["status"] == "placed" else deliver
+            if _minutes_since(o["created_at"], now) >= due and _safe(team.advance_order, conn, o["id"], cook.id):
+                _say(conn, f"{cook.first_name}: Room Service für Zimmer {o['room_number']} "
+                           + ("wird zubereitet" if o["status"] == "placed" else "geliefert"))
+                actions += 1
+    return actions
+
+
+def hotel_tick(conn: sqlite3.Connection, escalation_minutes: float) -> float:
+    """One pass of the hotel loop: due day events, escalation, simulated staff.
+    Returns how many real seconds to wait until the next pass."""
+    speed = clock.speed(conn)
+    if speed == 0:
+        return 1.0  # paused: time stands still, nothing is due
+    done = simulation.run_due(conn)
+    for day in done["days"]:
+        _say(conn, f"Neuer Hoteltag: {date.fromisoformat(day):%d.%m.%Y}")
+    if done["departures"]:
+        _say(conn, f"Check-out: {len(done['departures'])} Abreise(n) – Zimmer "
+                   f"{', '.join(d['room'] for d in done['departures'])} müssen gereinigt werden")
+    if done["arrivals"]:
+        _say(conn, f"Check-in-Zeit: {len(done['arrivals'])} Gast/Gäste warten in der Lobby")
+    autopilot = enabled(conn)
+    if autopilot:
+        tick(conn)  # staff first: whoever answers in time prevents the escalation
+    for rid in team.escalate_overdue(conn, escalation_minutes):
+        _say(conn, f"Eskalation: Aufgabe #{rid} – niemand hat rechtzeitig angenommen")
+    if speed >= 300:
+        return 0.5
+    return 1.0 if speed > 1 or autopilot else 15.0
