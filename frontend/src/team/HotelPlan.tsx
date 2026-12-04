@@ -1,6 +1,7 @@
 import { type CSSProperties, type ReactNode, useMemo, useState } from 'react'
-import { BedDouble, Bot, CalendarDays, FastForward, MousePointerClick, Pause, Play, RotateCcw, SkipForward, Sparkles, UserPlus, Wrench } from 'lucide-react'
+import { BedDouble, Bot, MessagesSquare, CalendarDays, FastForward, MousePointerClick, Pause, Play, RotateCcw, SkipForward, Sparkles, UserPlus, Wrench } from 'lucide-react'
 import {
+  type GuestSimOverview,
   type HotelPlan as Plan,
   type LobbyGuest,
   type PlanPerson,
@@ -12,6 +13,7 @@ import {
 import { figureState } from './figureState'
 import { formatHotelTime, SPEED_LABEL, useHotelNow } from '../lib/hotelClock'
 import { useTeamEvents } from '../lib/teamEvents'
+import { GuestFeed } from './GuestFeed'
 import { LobbyPanel } from './LobbyPanel'
 import { StaffAvatar } from './StaffFigure'
 
@@ -157,6 +159,17 @@ function FloorRow({ label, sub, children, basement }: { label: string; sub?: str
   )
 }
 
+function Switch({ on, onToggle, icon, label, title }: { on: boolean; onToggle: () => void; icon: ReactNode; label: string; title: string }) {
+  return (
+    <button type="button" role="switch" aria-checked={on} onClick={onToggle} className="flex items-center gap-2 text-sm" title={title}>
+      <span className={`relative h-5 w-9 rounded-full transition-colors ${on ? 'bg-river' : 'bg-line'}`}>
+        <span className={`absolute top-0.5 size-4 rounded-full bg-white shadow transition-all ${on ? 'left-4.5' : 'left-0.5'}`} />
+      </span>
+      {icon} {label}
+    </button>
+  )
+}
+
 function Stat({ value, label, tone }: { value: number; label: string; tone?: string }) {
   return (
     <div className="min-w-[5.5rem]">
@@ -173,11 +186,13 @@ export function HotelPlan({ onOpenRequest, me }: { onOpenRequest: (id: number) =
   const [log, setLog] = useState<string[]>([])
   const [busy, setBusy] = useState(false)
   const [confirmReset, setConfirmReset] = useState(false)
+  const [guests, setGuests] = useState<GuestSimOverview | null>(null)
   const { clock, now, refresh: refreshClock } = useHotelNow()
 
   const refresh = async () => {
     setPlan(await teamApi.plan().catch(() => null))
     setSim(await teamApi.simulation().catch(() => null))
+    setGuests(await teamApi.guests().catch(() => null))
   }
 
   const nextDay = async () => {
@@ -288,19 +303,22 @@ export function HotelPlan({ onOpenRequest, me }: { onOpenRequest: (id: number) =
               </div>
             )}
             {clock && (
-              <button
-                type="button"
-                role="switch"
-                aria-checked={clock.autopilot}
-                onClick={() => void control(() => teamApi.setAutopilot(!clock.autopilot))}
-                className="flex items-center gap-2 text-sm"
+              <Switch
+                on={clock.autopilot}
+                onToggle={() => void control(() => teamApi.setAutopilot(!clock.autopilot))}
+                icon={<Bot className="size-4 text-muted" aria-hidden />}
+                label="Mitarbeiter simulieren"
                 title="Simulierte Mitarbeiter arbeiten nach Schichtplan: Alarme annehmen, Aufgaben erledigen, Pausen, Feierabend, Gäste einchecken"
-              >
-                <span className={`relative h-5 w-9 rounded-full transition-colors ${clock.autopilot ? 'bg-river' : 'bg-line'}`}>
-                  <span className={`absolute top-0.5 size-4 rounded-full bg-white shadow transition-all ${clock.autopilot ? 'left-4.5' : 'left-0.5'}`} />
-                </span>
-                <Bot className="size-4 text-muted" aria-hidden /> Mitarbeiter simulieren
-              </button>
+              />
+            )}
+            {clock && (
+              <Switch
+                on={clock.guests}
+                onToggle={() => void control(() => teamApi.setGuests(!clock.guests))}
+                icon={<MessagesSquare className="size-4 text-muted" aria-hidden />}
+                label="Gäste simulieren"
+                title="Simulierte Gäste schreiben im Tagesrhythmus an die echte KI-Rezeption (eine Nachricht nach der anderen). Jede Antwort wird gegen die richtige Abteilung des Szenarios geprüft."
+              />
             )}
             <span className="ml-auto flex flex-wrap gap-2">
               <button type="button" className="btn" disabled={busy} onClick={() => void walkIn()}>
@@ -343,7 +361,8 @@ export function HotelPlan({ onOpenRequest, me }: { onOpenRequest: (id: number) =
         </section>
       )}
 
-      <section className="card min-w-0 self-start p-4" aria-label="Gebäudeschnitt des Hotels">
+      <div className="min-w-0 space-y-5 self-start">
+      <section className="card min-w-0 p-4" aria-label="Gebäudeschnitt des Hotels">
         <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[11px] text-muted">
           <h2 className="section-title mr-auto">Gebäudeschnitt · live</h2>
           <span className="flex items-center gap-1.5"><i className="size-2.5 rounded-sm bg-amber" /> offen</span>
@@ -397,6 +416,8 @@ export function HotelPlan({ onOpenRequest, me }: { onOpenRequest: (id: number) =
           </div>
         </div>
       </section>
+      {guests && <GuestFeed data={guests} />}
+      </div>
 
       <aside className="space-y-4">
         {clock && clock.log.length > 0 && (

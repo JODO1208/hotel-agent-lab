@@ -12,7 +12,7 @@ from pydantic import BaseModel, Field
 
 from app.api.hotel import Db
 from app.config import Settings, get_settings
-from app.hotel import clock, staff_sim, team
+from app.hotel import clock, guest_sim, staff_sim, team
 from app.hotel.models import Priority
 from app.hotel.repository import NotFoundError
 
@@ -210,6 +210,7 @@ def _clock_state(conn) -> dict:
     from app.hotel import simulation
 
     return {**clock.state(conn), "date": simulation.current_date(conn).isoformat(), "autopilot": staff_sim.enabled(conn),
+            "guests": guest_sim.enabled(conn),
             "log": [{"time": t, "text": text} for t, text in list(staff_sim.recent)[:25]]}
 
 
@@ -237,6 +238,23 @@ def autopilot(conn: Db, body: ToggleBody):
 
     changes.bump()
     return _clock_state(conn)
+
+
+@router.put("/simulation/guests")
+def guests_switch(conn: Db, body: ToggleBody):
+    """Version 7.2: simulated guests write to the real AI front desk (one message at a time)."""
+    guest_sim.set_enabled(conn, body.enabled)
+    staff_sim._say(conn, "Gäste-Simulation " + ("gestartet" if body.enabled else "angehalten"))
+    from app.hotel import changes
+
+    changes.bump()
+    return _clock_state(conn)
+
+
+@router.get("/simulation/guests")
+def guests_overview(conn: Db, limit: Annotated[int, Query(ge=1, le=100)] = 20):
+    """Simulated guest messages with the agent's answer and the graded outcome (ground truth of the scenario)."""
+    return guest_sim.overview(conn, limit)
 
 
 @router.put("/staff/{staff_id}/autopilot", response_model=team.Staff)

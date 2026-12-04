@@ -5,6 +5,37 @@ Neueste Einträge oben.
 
 ---
 
+## 2026-12-04 – Version 7.2: Simulierte Gäste schreiben an die echte KI
+
+### Was gebaut wurde
+- **Gäste-Generator** (`app/hotel/guest_sim.py`): Zehn Szenarien mit bekannter richtiger Antwort, der *Ground Truth*:
+  - Handtücher, Kissen und Glühbirne gehören zum Housekeeping;
+  - Klimaanlage, Fernseher und Abfluss zur Technik;
+  - Lärm zur Rezeption;
+  - bei Fragen zu Frühstück, WLAN und Parken darf **kein** Ticket entstehen.
+- **Rhythmus und Sprachen:** Jede Nachricht gibt es in fünf Sprachen. Die Gäste schreiben im Tagesrhythmus (morgens und abends am meisten, angepasst an die Belegung). Wer im Profil Englisch hat, schreibt teils Französisch, Spanisch oder Italienisch, fest pro Buchung.
+- **Echter Agent:** Jede Nachricht läuft einzeln durch den echten Agenten, in der gerade aktiven Architektur. Danach wird sie gegen das Szenario bewertet: *richtig*, *falsche Abteilung*, *kein Ticket*, *unnötiges Ticket*, *Rückfrage* oder *Fehler*.
+- **Simulierte Mitarbeiter nutzen dieselbe Ground Truth:** Landet ein Ticket in der falschen Abteilung, leiten sie es nach zwei Minuten mit Begründung weiter, wie ein Mensch in der Team-Ansicht. Damit füllt sich die Team-Feedback-Statistik (6.2) von selbst.
+- **Warteschlange:** Maximal vier Nachrichten warten. Läuft die Uhr schneller, als das Modell antworten kann, werden neue Nachrichten als „übersprungen“ gezählt statt sich still zu stapeln.
+- **Hotelplan:** Schalter „Gäste simulieren“ und eine Liste „Gäste schreiben an die KI-Rezeption“ mit Trefferquote, Erwartung und KI-Entscheidung, Antwort und Laufzeit.
+
+### Erster Live-Lauf (qwen3:8B, Workflow, 1 Min/s, Hoteltag ab 08:00)
+| Zeit | Zimmer | Nachricht | erwartet | KI | Ergebnis |
+|---|---|---|---|---|---|
+| 08:10 | 203 | zwei zusätzliche Handtücher | Housekeeping | Housekeeping | richtig |
+| 08:30 | 103 | Abfluss in der Dusche verstopft | Technik | Housekeeping | **falsche Abteilung** |
+| 08:40 | 103 | (dieselbe Nachricht) | Technik | Technik | richtig |
+| 08:50 | 103 | frische Handtücher | Housekeeping | Housekeeping | richtig |
+
+Die simulierte Housekeeping-Leitung Mara hat das falsche Ticket #45 um 09:13 übernommen und um 09:15 an die Technik weitergeleitet („Gehört zu Technik (simuliert)“).
+
+### Erkenntnisse
+- **Ground Truth statt Richter-Modell:** Das Szenario weiß, was richtig ist. Die Bewertung ist deshalb eine einfache Regel – billig, schnell und nicht selbst fehleranfällig wie ein LLM-als-Richter.
+- **Gleiche Frage, andere Antwort:** Derselbe Satz ging einmal an die Technik und einmal ans Housekeeping. Einzeltests mit je einem Lauf hätten das nicht gezeigt. Erst viele Wiederholungen im Betrieb machen die Streuung sichtbar. Ein Kandidat für die nächste Hausregel und einen Kern-Testfall: „verstopfter Abfluss → Technik“.
+- **Das Modell ist der Engpass:** Ein lokales Modell braucht 7–11 s pro Nachricht. Bei 1 Min/s sind das 7–11 Hotelminuten. Für die Gäste-Simulation passt deshalb Echtzeit oder 1 Min/s; schnellere Stufen erzeugen „übersprungen“.
+
+---
+
 ## 2026-12-04 – Version 7.1: Hoteluhr und simulierte Mitarbeiter
 
 ### Was gebaut wurde

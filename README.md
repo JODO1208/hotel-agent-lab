@@ -113,7 +113,7 @@ hotel-agent-lab/
   - [x] 6.5 UI clean-up: the hotel plan is now a flat 2D cross-section (roof, four guest floors, ground floor with reception & lobby, basement) – room tiles coloured by their requests, cleaning state, guest, round staff avatars by job; wraps to five rooms per row on phones; compact alarm inbox (three visible, rest on demand), one profile bar for login/presence/filter, browser back/forward between areas, empty state for agent runs
 - [ ] **Version 7 – Test operation (simulated hotel days)**
   - [x] 7.1 Hotel clock and staff simulation: the hotel has its own clock (pause, real time, 1 / 5 / 15 hotel minutes per second) that every timestamp and every waiting rule uses; the day follows it (new day at midnight, check-out 11:00, check-in 15:00). Rule-based, seeded staff autopilot – early/late shifts, a 30-minute break, reaction time to alerts (busy people decline), work time per task type, front desk checks guests in and answers questions, kitchen prepares orders – using the same team functions as people do; you can play one staff member yourself; live feed "Gerade im Hotel"; reset with automatic backup
-  - [ ] 7.2 Guest generator: scenario templates with the correct department, daily rhythm, five languages – requests run through the real agent
+  - [x] 7.2 Guest generator: ten scenarios with ground truth (which department must get a ticket – or none, for plain questions), daily rhythm scaled by occupancy, five languages; messages run one at a time through the real agent (whatever architecture is active) and are graded against the scenario (correct, wrong department, missing ticket, unexpected ticket); simulated staff reassign misrouted tickets, which fills the routing feedback; queue limit records "skipped" when the clock outruns the model
   - [ ] 7.3 Daily report: reaction and completion times, misrouting, escalations, lobby waiting time; `simulate a day` from the command line to compare architectures
 
 ## Principles
@@ -214,7 +214,9 @@ so there are always guests in-house, arriving and departing. Re-run the seed to 
 15 hotel minutes per second) – and the switch **Mitarbeiter simulieren**. The simulated staff then work through
 the day by fixed rules (shifts, breaks, alerts, tasks, check-ins); tick *selbst spielen* in the profile bar to
 act as one of them yourself. The staff follow rules, not a language model: they are the test setup, the AI front
-desk is what is being tested.
+desk is what is being tested. With **Gäste simulieren** (Version 7.2), simulated guests write to the real AI front
+desk in a daily rhythm; every answer is graded against the scenario's correct department. A local model needs
+~5–15 s per message, so use real time or 1 Min/s while guests are simulated.
 Schema: [`backend/app/db/schema.sql`](backend/app/db/schema.sql).
 
 ## Security

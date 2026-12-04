@@ -49,6 +49,8 @@ _ADDED_COLUMNS = {
         ("autopilot", "INTEGER NOT NULL DEFAULT 0"),
         ("departures_done_on", "TEXT"),
         ("arrivals_done_on", "TEXT"),
+        ("guests", "INTEGER NOT NULL DEFAULT 0"),
+        ("guests_until", "TEXT"),
     ],
     "bookings": [
         ("arrived_at", "TEXT"),

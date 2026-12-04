@@ -214,7 +214,37 @@ export interface HotelClock {
   running: boolean
   date: string
   autopilot: boolean
+  guests: boolean // Version 7.2: simulated guests write to the agent
   log: { time: string; text: string }[]
+}
+
+/** Simulated guest messages with ground truth and graded outcome (Version 7.2) */
+export type GuestOutcome = 'correct' | 'wrong_department' | 'missing_ticket' | 'unexpected_ticket' | 'confirmation' | 'error'
+export interface GuestMessage {
+  id: number
+  created_at: string
+  answered_at: string | null
+  room_number: string
+  guest_name: string | null
+  language: string
+  scenario: string
+  expected: 'housekeeping' | 'maintenance' | 'front_desk' | 'none'
+  message: string
+  status: 'queued' | 'running' | 'done' | 'error' | 'skipped'
+  answer: string
+  departments: string[]
+  outcome: GuestOutcome | null
+  latency_ms: number | null
+}
+export interface GuestSimOverview {
+  enabled: boolean
+  graded: number
+  correct: number
+  accuracy: number | null
+  outcomes: Partial<Record<GuestOutcome, number>>
+  queued: number
+  skipped: number
+  items: GuestMessage[]
 }
 
 export interface AlertInfo {
@@ -414,6 +444,8 @@ export const teamApi = {
   setAutopilot: (enabled: boolean) => postJson<HotelClock>('/team/simulation/autopilot', { enabled }, 'PUT'),
   setStaffAutopilot: (staffId: number, enabled: boolean) =>
     postJson<StaffMember>(`/team/staff/${staffId}/autopilot`, { enabled }, 'PUT'),
+  setGuests: (enabled: boolean) => postJson<HotelClock>('/team/simulation/guests', { enabled }, 'PUT'),
+  guests: () => getJson<GuestSimOverview>('/team/simulation/guests'),
   resetSimulation: () => postJson<{ backup: string | null }>('/team/simulation/reset', {}),
 }
 

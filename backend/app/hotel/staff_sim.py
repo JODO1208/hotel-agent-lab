@@ -17,7 +17,7 @@ import sqlite3
 from collections import deque
 from datetime import date, datetime, time
 
-from app.hotel import clock, simulation, team
+from app.hotel import clock, guest_sim, simulation, team
 from app.hotel.repository import NotFoundError
 
 # (department, role) -> (shift start, shift end, break at). Early and late shift per department, nobody at night.
@@ -40,6 +40,8 @@ ACCEPT_IF_FREE = 0.9  # busy people decline – one task at a time, the next col
 PICKUP_AFTER_MINUTES = 3  # an open request nobody (on duty) is alerted for: a free colleague takes it from the board
 ANSWER_AFTER_MINUTES = 4  # front desk answers questions from colleagues
 KITCHEN_MINUTES = (3, 25)  # after the order: start preparing, delivered
+LOOK_MINUTES = 2  # a misrouted ticket is noticed this long after taking it
+DEPARTMENT_LABEL = {"housekeeping": "Housekeeping", "maintenance": "Technik", "front_desk": "Rezeption"}
 
 # What happened recently (hotel time, text) – shown in the team view. In memory only: a demo log, not an audit
 # trail (the audit trail is request_events).
@@ -177,13 +179,23 @@ def tick(conn: sqlite3.Connection) -> int:
                        f"(#{a['rid']}) {'an' if accept else 'ab' + (' – beschäftigt' if busy else '')}")
             actions += 1
 
-    # 3) Work: a task is done once its work time has passed since it was claimed
+    # 3) Work: a task is done once its work time has passed since it was claimed. A ticket the AI sent to the
+    #    wrong department (ground truth of a simulated guest, Version 7.2) is noticed on the spot and reassigned.
     for r in conn.execute("""SELECT r.id, r.category, r.department, r.room_number, r.assigned_staff_id,
                                     (SELECT MAX(e.created_at) FROM request_events e
                                      WHERE e.request_id = r.id AND e.kind = 'claimed') AS claimed_at
                              FROM service_requests r WHERE r.status = 'in_progress'""").fetchall():
         s = by_id.get(r["assigned_staff_id"])
         if s is None or s.presence == "break":
+            continue
+        right = guest_sim.expected_department(conn, r["id"])
+        if right in team.TICKET_DEPARTMENTS and right != r["department"]:
+            if _minutes_since(r["claimed_at"], now) >= LOOK_MINUTES and _safe(
+                    team.reassign, conn, r["id"], s.id, right,
+                    f"Gehört zu {DEPARTMENT_LABEL[right]} (simuliert)") is not None:
+                _say(conn, f"{s.first_name}: Zimmer {r['room_number']} (#{r['id']}) falsch zugeordnet – "
+                           f"weitergeleitet an {DEPARTMENT_LABEL[right]}")
+                actions += 1
             continue
         if _minutes_since(r["claimed_at"], now) < work_minutes(r["id"], r["category"], r["department"]):
             continue
