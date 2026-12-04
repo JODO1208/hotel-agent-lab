@@ -141,7 +141,10 @@ CREATE TABLE IF NOT EXISTS staff (
     last_name           TEXT NOT NULL,
     department          TEXT NOT NULL CHECK (department IN ('housekeeping', 'maintenance', 'front_desk', 'room_service')),
     role                TEXT NOT NULL DEFAULT 'staff' CHECK (role IN ('staff', 'lead')),
-    presence            TEXT NOT NULL DEFAULT 'on_duty' CHECK (presence IN ('on_duty', 'break', 'off'))
+    presence            TEXT NOT NULL DEFAULT 'on_duty' CHECK (presence IN ('on_duty', 'break', 'off')),
+    autopilot           INTEGER NOT NULL DEFAULT 1,  -- Version 7.1: simulated (1) or played by a person (0)
+    break_started_at    TEXT,
+    break_taken_on      TEXT
 );
 
 -- Targeted alerts: the system asks specific staff to take a request (Version 6.1b)
@@ -237,5 +240,12 @@ CREATE TABLE IF NOT EXISTS local_places (
 -- Guest simulation (Version 6.4): the hotel's own date. Advancing it runs arrivals and departures.
 CREATE TABLE IF NOT EXISTS simulation (
     id                  INTEGER PRIMARY KEY CHECK (id = 1),
-    current_date_value  TEXT NOT NULL
+    current_date_value  TEXT NOT NULL,      -- the hotel day whose start has been processed
+    -- Hotel clock (Version 7.1): hotel time = anchor_sim + (real time − anchor_real) · speed
+    clock_anchor_sim    TEXT,
+    clock_anchor_real   REAL,
+    clock_speed         REAL NOT NULL DEFAULT 1,
+    autopilot           INTEGER NOT NULL DEFAULT 0,  -- simulated staff work through the day
+    departures_done_on  TEXT,               -- check-out (11:00) of this day has run
+    arrivals_done_on    TEXT                -- check-in (15:00) of this day has run
 );

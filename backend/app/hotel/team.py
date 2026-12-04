@@ -21,7 +21,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-from app.hotel import changes
+from app.hotel import changes, clock
 from app.hotel.models import Department, Priority
 from app.hotel.repository import NotFoundError, get_room
 
@@ -43,6 +43,8 @@ class Staff(BaseModel):
     department: StaffDepartment
     role: Literal["staff", "lead"]
     presence: Presence = "on_duty"
+    autopilot: bool = True  # Version 7.1: simulated by the staff autopilot (when it runs) or played by a person
+    shift: str | None = None  # "07:00–15:30"
 
 
 class AlertInfo(BaseModel):
@@ -94,19 +96,28 @@ class TeamRequest(BaseModel):
     events: list[RequestEvent] = Field(default_factory=list)
 
 
-def _now() -> str:
-    return datetime.now().isoformat(timespec="seconds")
+def _now(conn: sqlite3.Connection) -> str:
+    """Hotel time (Version 7.1) – not the system clock, so simulated days stay consistent."""
+    return clock.iso(conn)
+
+
+def _staff(row) -> Staff:
+    from app.hotel.staff_sim import SHIFTS  # local: staff_sim imports this module
+
+    data = dict(row)
+    start, end, _ = SHIFTS.get((data["department"], data["role"]), (None, None, None))
+    return Staff(**data, shift=f"{start}–{end}" if start else None)
 
 
 def list_staff(conn: sqlite3.Connection) -> list[Staff]:
-    return [Staff(**dict(r)) for r in conn.execute("SELECT * FROM staff ORDER BY department, CASE role WHEN 'lead' THEN 0 ELSE 1 END, first_name")]
+    return [_staff(r) for r in conn.execute("SELECT * FROM staff ORDER BY department, CASE role WHEN 'lead' THEN 0 ELSE 1 END, first_name")]
 
 
 def get_staff(conn: sqlite3.Connection, staff_id: int) -> Staff:
     row = conn.execute("SELECT * FROM staff WHERE id = ?", (staff_id,)).fetchone()
     if row is None:
         raise NotFoundError(f"Unknown staff member {staff_id}")
-    return Staff(**dict(row))
+    return _staff(row)
 
 
 _SELECT = """
@@ -192,7 +203,7 @@ def log_event(conn: sqlite3.Connection, request_id: int, kind: str, staff_id: in
     conn.execute(
         "INSERT INTO request_events (request_id, staff_id, kind, text, from_department, to_department, "
         "related_request_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-        (request_id, staff_id, kind, text, from_department, to_department, related_request_id, _now()),
+        (request_id, staff_id, kind, text, from_department, to_department, related_request_id, _now(conn)),
     )
     changes.bump()  # live updates (Version 6.3): every logged action is a visible change
 
@@ -220,7 +231,7 @@ def claim(conn: sqlite3.Connection, request_id: int, staff_id: int) -> TeamReque
     if req.status != "open":
         raise TeamError(f"Already {req.status.replace('_', ' ')}" + (f" ({req.assigned_to})" if req.assigned_to else ""))
     conn.execute("UPDATE service_requests SET status = 'in_progress', assigned_staff_id = ?, updated_at = ? "
-                 "WHERE id = ?", (staff.id, _now(), request_id))
+                 "WHERE id = ?", (staff.id, _now(conn), request_id))
     log_event(conn, request_id, "claimed", staff.id)
     conn.commit()
     return get_request(conn, request_id)
@@ -232,7 +243,7 @@ def release(conn: sqlite3.Connection, request_id: int, staff_id: int, reason: st
     if req.status != "in_progress":
         raise TeamError("Only requests in progress can be handed back.")
     conn.execute("UPDATE service_requests SET status = 'open', assigned_staff_id = NULL, updated_at = ? WHERE id = ?",
-                 (_now(), request_id))
+                 (_now(conn), request_id))
     log_event(conn, request_id, "released", staff.id, _clean(reason))
     conn.commit()
     return get_request(conn, request_id)
@@ -247,7 +258,7 @@ def complete(conn: sqlite3.Connection, request_id: int, staff_id: int, note: str
     if req.status != "in_progress":
         raise TeamError("Claim the request first, then complete it.")
     note = _clean(note)
-    now = _now()
+    now = _now(conn)
     conn.execute("UPDATE service_requests SET status = 'done', resolution_note = ?, completed_at = ?, updated_at = ?, "
                  "assigned_staff_id = COALESCE(assigned_staff_id, ?) WHERE id = ?",
                  (note, now, now, staff.id, request_id))
@@ -274,7 +285,7 @@ def reassign(conn: sqlite3.Connection, request_id: int, staff_id: int, to_depart
     if req.status not in ("open", "in_progress"):
         raise TeamError("Completed requests cannot be reassigned.")
     conn.execute("UPDATE service_requests SET department = ?, status = 'open', assigned_staff_id = NULL, "
-                 "updated_at = ? WHERE id = ?", (to_department, _now(), request_id))
+                 "updated_at = ? WHERE id = ?", (to_department, _now(conn), request_id))
     log_event(conn, request_id, "reassigned", staff.id, _clean(reason), req.department, to_department)
     conn.commit()
     return get_request(conn, request_id)
@@ -291,7 +302,7 @@ def follow_up(conn: sqlite3.Connection, request_id: int, staff_id: int, departme
         raise TeamError("Describe what needs to be done.")
     get_room(conn, parent.room_number)
     booking = conn.execute("SELECT booking_id FROM service_requests WHERE id = ?", (request_id,)).fetchone()[0]
-    now = _now()
+    now = _now(conn)
     cur = conn.execute(
         "INSERT INTO service_requests (booking_id, room_number, department, category, description, priority, status, "
         "created_at, updated_at, parent_id, created_by) VALUES (?, ?, ?, 'follow_up', ?, ?, 'open', ?, ?, ?, 'staff')",
@@ -313,7 +324,7 @@ def ask_front_desk(conn: sqlite3.Connection, request_id: int, staff_id: int, tex
     if not text:
         raise TeamError("Write your question.")
     log_event(conn, request_id, "question", staff.id, text, staff.department, "front_desk")
-    conn.execute("UPDATE service_requests SET updated_at = ? WHERE id = ?", (_now(), request_id))
+    conn.execute("UPDATE service_requests SET updated_at = ? WHERE id = ?", (_now(conn), request_id))
     conn.commit()
     return get_request(conn, request_id)
 
@@ -329,7 +340,7 @@ def answer_question(conn: sqlite3.Connection, request_id: int, staff_id: int, te
     if not text:
         raise TeamError("Write your answer.")
     log_event(conn, request_id, "answer", staff.id, text, "front_desk")
-    conn.execute("UPDATE service_requests SET updated_at = ? WHERE id = ?", (_now(), request_id))
+    conn.execute("UPDATE service_requests SET updated_at = ? WHERE id = ?", (_now(conn), request_id))
     conn.commit()
     return get_request(conn, request_id)
 
@@ -507,7 +518,7 @@ def dispatch(conn: sqlite3.Connection, request_id: int, count: int | None = None
         active = conn.execute("SELECT COUNT(*) FROM alerts WHERE request_id = ? AND status IN ('pending', 'accepted')",
                               (request_id,)).fetchone()[0]
         count = max(0, req["people_needed"] - active - (1 if req["assigned_staff_id"] and active == 0 else 0))
-    now = _now()
+    now = _now(conn)
     for staff, reason in _candidates(conn, request_id, req["department"], req["floor"])[:count]:
         conn.execute("INSERT INTO alerts (request_id, staff_id, status, reason, created_at) VALUES (?, ?, 'pending', ?, ?)",
                      (request_id, staff.id, reason, now))
@@ -537,7 +548,7 @@ def respond_alert(conn: sqlite3.Connection, alert_id: int, staff_id: int, accept
         raise NotFoundError("Unknown alert")
     if row["status"] != "pending":
         raise TeamError(f"Alert already {row['status']}.")
-    rid, now = row["request_id"], _now()
+    rid, now = row["request_id"], _now(conn)
     req = get_request(conn, rid)
     if accept and get_staff(conn, staff_id).department != req.department:
         # Escalated to the shift lead (other department): they coordinate, but cannot do the job themselves –
@@ -599,7 +610,7 @@ def _lead(conn: sqlite3.Connection, department: str) -> Staff | None:
 
 def escalate_overdue(conn: sqlite3.Connection, minutes: float, now: datetime | None = None) -> list[int]:
     """Escalate requests whose alerts have been pending too long. Returns the escalated request ids."""
-    now = now or datetime.now()
+    now = now or clock.now(conn)
     escalated: list[int] = []
     rows = conn.execute("""
         SELECT r.id, r.department, r.people_needed, MIN(a.created_at) AS first_alert,
@@ -622,12 +633,12 @@ def escalate_overdue(conn: sqlite3.Connection, minutes: float, now: datetime | N
         if target and not conn.execute("SELECT 1 FROM alerts WHERE request_id = ? AND staff_id = ?",
                                        (r["id"], target.id)).fetchone():
             conn.execute("INSERT INTO alerts (request_id, staff_id, status, reason, created_at) "
-                         "VALUES (?, ?, 'pending', ?, ?)", (r["id"], target.id, f"Eskalation: {text}", _now()))
+                         "VALUES (?, ?, 'pending', ?, ?)", (r["id"], target.id, f"Eskalation: {text}", _now(conn)))
         elif target is None:
             text += " (niemand erreichbar)"
         if r["level"] == 0:
             conn.execute("UPDATE service_requests SET priority = CASE priority WHEN 'low' THEN 'normal' "
-                         "WHEN 'normal' THEN 'high' ELSE priority END, updated_at = ? WHERE id = ?", (_now(), r["id"]))
+                         "WHEN 'normal' THEN 'high' ELSE priority END, updated_at = ? WHERE id = ?", (_now(conn), r["id"]))
         log_event(conn, r["id"], "escalated", target.id if target else None, text)
         escalated.append(r["id"])
     conn.commit()

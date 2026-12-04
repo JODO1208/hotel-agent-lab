@@ -38,6 +38,17 @@ _ADDED_COLUMNS = {
     ],
     "staff": [
         ("presence", "TEXT NOT NULL DEFAULT 'on_duty'"),
+        ("autopilot", "INTEGER NOT NULL DEFAULT 1"),
+        ("break_started_at", "TEXT"),
+        ("break_taken_on", "TEXT"),
+    ],
+    "simulation": [
+        ("clock_anchor_sim", "TEXT"),
+        ("clock_anchor_real", "REAL"),
+        ("clock_speed", "REAL NOT NULL DEFAULT 1"),
+        ("autopilot", "INTEGER NOT NULL DEFAULT 0"),
+        ("departures_done_on", "TEXT"),
+        ("arrivals_done_on", "TEXT"),
     ],
     "bookings": [
         ("arrived_at", "TEXT"),
@@ -76,6 +87,15 @@ def migrate(conn: sqlite3.Connection) -> None:
         from datetime import date
 
         conn.execute("INSERT INTO simulation (id, current_date_value) VALUES (1, ?)", (date.today().isoformat(),))
+    # Hotel clock (Version 7.1): an older database starts on its hotel date at the real time of day, in real time
+    row = conn.execute("SELECT current_date_value, clock_anchor_sim FROM simulation WHERE id = 1").fetchone()
+    if row["clock_anchor_sim"] is None:
+        import time as _time
+        from datetime import date, datetime
+
+        start = datetime.combine(date.fromisoformat(row["current_date_value"]), datetime.now().time())
+        conn.execute("UPDATE simulation SET clock_anchor_sim = ?, clock_anchor_real = ?, clock_speed = 1 WHERE id = 1",
+                     (start.replace(microsecond=0).isoformat(), _time.time()))
     if conn.execute("SELECT COUNT(*) FROM staff").fetchone()[0] == 0:
         conn.executemany("INSERT INTO staff (first_name, last_name, department, role) VALUES (?, ?, ?, ?)", STAFF)
     conn.commit()

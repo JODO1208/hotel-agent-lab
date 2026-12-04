@@ -10,6 +10,7 @@ import re
 import sqlite3
 from datetime import date, datetime
 
+from app.hotel import clock
 from app.hotel.models import (
     AvailabilityResult,
     Booking,
@@ -325,7 +326,7 @@ def list_service_requests(
 def create_service_request(conn: sqlite3.Connection, req: ServiceRequestCreate) -> ServiceRequest:
     """Create a (simulated) ticket for a hotel department."""
     get_room(conn, req.room_number)  # raises NotFoundError for unknown rooms
-    now = datetime.now().isoformat(timespec="seconds")
+    now = clock.iso(conn)  # hotel time (Version 7.1)
     people = max(req.people_needed, 2) if req.priority == "urgent" else req.people_needed
     cur = conn.execute(
         "INSERT INTO service_requests (booking_id, room_number, department, category, description, priority, "
@@ -405,7 +406,7 @@ def quote_room_service(conn: sqlite3.Connection, lines: list[OrderLine]) -> Room
 def create_room_service_order(
     conn: sqlite3.Connection, booking: Booking, quote: RoomServiceQuote, special_requests: str | None
 ) -> RoomServiceOrder:
-    now = datetime.now().isoformat(timespec="seconds")
+    now = clock.iso(conn)  # hotel time (Version 7.1)
     cur = conn.execute(
         "INSERT INTO room_service_orders (booking_id, room_number, status, special_requests, total, created_at) "
         "VALUES (?, ?, 'placed', ?, ?, ?)",
@@ -446,7 +447,7 @@ def list_room_service_orders(conn: sqlite3.Connection, room_number: str) -> list
 def _log_change(conn: sqlite3.Connection, booking_id: int, change: str, details: dict, amount: float) -> None:
     conn.execute(
         "INSERT INTO booking_changes (booking_id, change, details, amount, created_at) VALUES (?, ?, ?, ?, ?)",
-        (booking_id, change, json.dumps(details), amount, datetime.now().isoformat(timespec="seconds")),
+        (booking_id, change, json.dumps(details), amount, clock.iso(conn)),
     )
 
 

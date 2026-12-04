@@ -7,11 +7,12 @@ simulated guest room. Like the AI Lab, these endpoints are therefore only mounte
 
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, HTTPException, Path, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request
 from pydantic import BaseModel, Field
 
 from app.api.hotel import Db
-from app.hotel import team
+from app.config import Settings, get_settings
+from app.hotel import clock, staff_sim, team
 from app.hotel.models import Priority
 from app.hotel.repository import NotFoundError
 
@@ -55,6 +56,14 @@ class FollowUpBody(Actor):
 
 class TextBody(Actor):
     text: str = Field(min_length=1, max_length=500)
+
+
+class SpeedBody(BaseModel):
+    speed: float
+
+
+class ToggleBody(BaseModel):
+    enabled: bool
 
 
 def _run(action, *args):
@@ -181,6 +190,59 @@ def simulation_walk_in(conn: Db):
     except ValueError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from None
     return {"booking": booking, "state": simulation.summary(conn)}
+
+
+@router.post("/simulation/reset")
+def simulation_reset(settings: Settings = Depends(get_settings)):
+    """Test operation: back up the database and start a fresh demo hotel (today, 08:00, real time)."""
+    from app.db.seed import reset_with_backup
+    from app.hotel import changes
+
+    backup = reset_with_backup(settings.database_path)
+    staff_sim.recent.clear()
+    changes.bump()
+    return {"backup": backup.name if backup else None}
+
+
+# --- Hotel clock and staff autopilot (Version 7.1) -------------------------------------------------------
+
+def _clock_state(conn) -> dict:
+    from app.hotel import simulation
+
+    return {**clock.state(conn), "date": simulation.current_date(conn).isoformat(), "autopilot": staff_sim.enabled(conn),
+            "log": [{"time": t, "text": text} for t, text in list(staff_sim.recent)[:25]]}
+
+
+@router.get("/clock")
+def clock_state(conn: Db):
+    """Hotel time, speed, whether the staff autopilot runs, and what the simulated staff did recently."""
+    return _clock_state(conn)
+
+
+@router.put("/clock")
+def clock_speed(conn: Db, body: SpeedBody):
+    if body.speed not in clock.SPEEDS:
+        raise HTTPException(status_code=422, detail=f"Speed must be one of {list(clock.SPEEDS)}")
+    clock.set_speed(conn, body.speed)
+    from app.hotel import changes
+
+    changes.bump()
+    return _clock_state(conn)
+
+
+@router.put("/simulation/autopilot")
+def autopilot(conn: Db, body: ToggleBody):
+    staff_sim.set_enabled(conn, body.enabled)
+    from app.hotel import changes
+
+    changes.bump()
+    return _clock_state(conn)
+
+
+@router.put("/staff/{staff_id}/autopilot", response_model=team.Staff)
+def staff_autopilot(conn: Db, staff_id: RequestId, body: ToggleBody):
+    """`enabled = false`: a person plays this staff member – the autopilot leaves them alone."""
+    return _run(staff_sim.set_staff_autopilot, conn, staff_id, body.enabled)
 
 
 @router.get("/lobby")

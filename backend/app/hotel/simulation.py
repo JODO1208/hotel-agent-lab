@@ -1,9 +1,10 @@
 """Guest simulation (Version 6.4): the hotel has its own date, guests arrive and leave.
 
 Learning notes
-- The hotel date lives in the database (`simulation.current_date`), not in the system clock. Advancing it by one
-  day runs the daily operations deterministically: departures (rooms become dirty, housekeeping is alerted for
-  the departure cleaning), arrivals of confirmed bookings, a few new reservations, the next daily special.
+- The hotel date lives in the database (`simulation.current_date`), not in the system clock. Since Version 7.1
+  the hotel clock (`clock.py`) drives the day: at midnight a new day starts (a few new reservations, the next
+  daily special), at 11:00 guests check out (rooms become dirty, housekeeping is alerted for the departure
+  cleaning), at 15:00 arrivals wait in the lobby. "Next day" by hand runs all of it at once.
 - Randomness is seeded with the date, so the same day always produces the same new guests – reproducible
   for tests and demos.
 - All guests are fictional (names from fixed lists, e-mail addresses @example.com).
@@ -11,8 +12,9 @@ Learning notes
 
 import random
 import sqlite3
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time, timedelta
 
+from app.hotel import clock
 from app.hotel.models import ServiceRequestCreate
 
 FIRST = ["Anna", "Ben", "Clara", "David", "Elif", "Finn", "Greta", "Hugo", "Ida", "Jan", "Kira", "Leon", "Maya",
@@ -71,71 +73,117 @@ def _book(conn: sqlite3.Connection, rng: random.Random, room: str, check_in: dat
     return {"guest": name, "room": room, "check_in": check_in.isoformat(), "nights": nights}
 
 
-def advance_day(conn: sqlite3.Connection) -> dict:
-    """Move the hotel to the next day and run the daily operations. Returns what happened."""
+CHECK_OUT = time(11, 0)  # departures leave (Version 7.1: driven by the hotel clock)
+CHECK_IN = time(15, 0)  # arrivals reach the lobby
+
+
+def _state(conn: sqlite3.Connection):
+    return conn.execute("SELECT * FROM simulation WHERE id = 1").fetchone()
+
+
+def start_day(conn: sqlite3.Connection, day: date) -> list[dict]:
+    """Midnight: the hotel date moves on, a few guests book future stays, the next daily special is planned."""
+    rng = random.Random(day.toordinal())
+    new_bookings = []
+    for _ in range(rng.randint(1, 3)):
+        start = day + timedelta(days=rng.randint(1, 4))
+        nights = rng.randint(1, 5)
+        free = _free_rooms(conn, start, start + timedelta(days=nights))
+        if free:
+            new_bookings.append(_book(conn, rng, rng.choice(free), start, nights, "confirmed"))
+    _ensure_special(conn, day + timedelta(days=6))
+    set_current_date(conn, day)
+    conn.commit()
+    return new_bookings
+
+
+def process_departures(conn: sqlite3.Connection, day: date) -> tuple[list[dict], list[int]]:
+    """Check-out time: everyone whose stay ends today leaves; each room gets a departure cleaning."""
     from app.hotel import repository as repo  # local: repository imports team, team imports repository
 
-    today = current_date(conn)
-    new = today + timedelta(days=1)
-    rng = random.Random(new.toordinal())
-    events: dict[str, list] = {"departures": [], "arrivals": [], "new_bookings": [], "cleaning_requests": []}
-
-    # Departures: everyone whose stay ends today (or earlier) leaves
+    departures = []
     for b in conn.execute("""SELECT b.id, b.room_number, g.first_name || ' ' || g.last_name AS name FROM bookings b
                              JOIN guests g ON g.id = b.guest_id
-                             WHERE b.status = 'checked_in' AND b.check_out <= ?""", (new.isoformat(),)).fetchall():
+                             WHERE b.status = 'checked_in' AND b.check_out <= ?""", (day.isoformat(),)).fetchall():
         conn.execute("UPDATE bookings SET status = 'checked_out' WHERE id = ?", (b["id"],))
         conn.execute("UPDATE rooms SET cleaning_status = 'dirty' WHERE number = ?", (b["room_number"],))
         # Requests of a guest who left are closed – nobody should knock on an empty room
         conn.execute("UPDATE service_requests SET status = 'cancelled', updated_at = ? WHERE booking_id = ? "
-                     "AND status IN ('open', 'in_progress')", (datetime.now().isoformat(timespec="seconds"), b["id"]))
-        events["departures"].append({"guest": b["name"], "room": b["room_number"]})
+                     "AND status IN ('open', 'in_progress')", (clock.iso(conn), b["id"]))
+        departures.append({"guest": b["name"], "room": b["room_number"]})
+    conn.execute("UPDATE simulation SET departures_done_on = ? WHERE id = 1", (day.isoformat(),))
     conn.commit()
+    cleanings = []
+    for d in departures:  # every departed room must be cleaned before the next guest
+        req = repo.create_service_request(conn, ServiceRequestCreate(
+            room_number=d["room"], department="housekeeping", category="departure_cleaning",
+            description=f"Abreise-Reinigung Zimmer {d['room']} (Gast {d['guest']} ist abgereist)"))
+        cleanings.append(req.id)
+    return departures, cleanings
 
-    # Arrivals: guests with a booking for the new day arrive in the LOBBY. Checking in is a front-desk task –
-    # and only possible once their room is clean (see team.check_in_guest).
-    now = datetime.now().isoformat(timespec="seconds")
+
+def process_arrivals(conn: sqlite3.Connection, day: date) -> list[dict]:
+    """Check-in time: guests with a booking for today arrive in the LOBBY. Checking in is a front-desk task –
+    and only possible once their room is clean (see team.check_in_guest). If the room is still dirty, its
+    cleaning becomes urgent."""
+    now = clock.iso(conn)
+    arrivals = []
     for b in conn.execute("""SELECT b.id, b.room_number, g.first_name || ' ' || g.last_name AS name FROM bookings b
                              JOIN guests g ON g.id = b.guest_id
                              WHERE b.status = 'confirmed' AND b.arrived_at IS NULL
                              AND b.check_in <= ? AND b.check_out > ?""",
-                          (new.isoformat(), new.isoformat())).fetchall():
+                          (day.isoformat(), day.isoformat())).fetchall():
         conn.execute("UPDATE bookings SET arrived_at = ? WHERE id = ?", (now, b["id"]))
-        events["arrivals"].append({"guest": b["name"], "room": b["room_number"]})
+        arrivals.append({"guest": b["name"], "room": b["room_number"]})
+        conn.execute("""UPDATE service_requests SET priority = 'high', updated_at = ?,
+                        description = description || ' – neuer Gast wartet in der Lobby!'
+                        WHERE room_number = ? AND category = 'departure_cleaning' AND status IN ('open', 'in_progress')
+                        AND priority != 'high'""", (now, b["room_number"]))
+    conn.execute("UPDATE simulation SET arrivals_done_on = ? WHERE id = 1", (day.isoformat(),))
     conn.commit()
-    waiting_rooms = {a["room"] for a in events["arrivals"]}
+    return arrivals
 
-    # Every departed room must be cleaned before the next guest – urgent if someone is already waiting for it
-    for d in events["departures"]:
-        waiting = d["room"] in waiting_rooms
-        req = repo.create_service_request(conn, ServiceRequestCreate(
-            room_number=d["room"], department="housekeeping", category="departure_cleaning",
-            description=f"Abreise-Reinigung Zimmer {d['room']} (Gast {d['guest']} ist abgereist)"
-                        + (" – neuer Gast wartet in der Lobby!" if waiting else ""),
-            priority="high" if waiting else "normal"))
-        events["cleaning_requests"].append(req.id)
 
-    # New reservations: 1–3 guests book a stay starting in the next days
-    for _ in range(rng.randint(1, 3)):
-        start = new + timedelta(days=rng.randint(1, 4))
-        nights = rng.randint(1, 5)
-        free = _free_rooms(conn, start, start + timedelta(days=nights))
-        if free:
-            events["new_bookings"].append(_book(conn, rng, rng.choice(free), start, nights, "confirmed"))
-
-    _ensure_special(conn, new + timedelta(days=6))
-    set_current_date(conn, new)
-    conn.commit()
+def advance_day(conn: sqlite3.Connection) -> dict:
+    """'Next day' by hand: start the next day and run its check-out and check-in at once. The clock jumps to
+    08:00 of the new day (the hotel clock then keeps running from there)."""
+    new = current_date(conn) + timedelta(days=1)
+    new_bookings = start_day(conn, new)
+    clock.set_time(conn, datetime.combine(new, clock.DAY_START))
+    departures, cleanings = process_departures(conn, new)
+    arrivals = process_arrivals(conn, new)
     from app.hotel import changes
 
     changes.bump()
-    return {"date": new.isoformat(), **events}
+    return {"date": new.isoformat(), "departures": departures, "arrivals": arrivals, "new_bookings": new_bookings,
+            "cleaning_requests": cleanings}
+
+
+def run_due(conn: sqlite3.Connection) -> dict:
+    """Called by the hotel loop (Version 7.1): runs what the hotel clock says is due – a new day at midnight,
+    check-out at 11:00, check-in at 15:00. Each step at most once per day."""
+    now = clock.now(conn)
+    done: dict[str, list] = {"days": [], "departures": [], "arrivals": []}
+    while current_date(conn) < now.date():
+        day = current_date(conn) + timedelta(days=1)
+        start_day(conn, day)
+        done["days"].append(day.isoformat())
+    day, state = current_date(conn), _state(conn)
+    if now.time() >= CHECK_OUT and state["departures_done_on"] != day.isoformat():
+        done["departures"] = process_departures(conn, day)[0]
+    if now.time() >= CHECK_IN and state["arrivals_done_on"] != day.isoformat():
+        done["arrivals"] = process_arrivals(conn, day)
+    if any(done.values()):
+        from app.hotel import changes
+
+        changes.bump()
+    return done
 
 
 def walk_in(conn: sqlite3.Connection) -> dict:
     """A guest without reservation arrives today and waits in the lobby (a free, clean room is reserved)."""
     today = current_date(conn)
-    rng = random.Random(datetime.now().timestamp())
+    rng = random.Random(datetime.now().timestamp())  # walk-ins are meant to vary
     nights = rng.randint(1, 4)
     free = [r for r in _free_rooms(conn, today, today + timedelta(days=nights))
             if conn.execute("SELECT cleaning_status FROM rooms WHERE number = ?", (r,)).fetchone()[0]
@@ -144,7 +192,7 @@ def walk_in(conn: sqlite3.Connection) -> dict:
         raise ValueError("No clean room is free for a walk-in guest.")
     booking = _book(conn, rng, rng.choice(free), today, nights, "confirmed")
     conn.execute("UPDATE bookings SET arrived_at = ? WHERE room_number = ? AND check_in = ? AND status = 'confirmed'",
-                 (datetime.now().isoformat(timespec="seconds"), booking["room"], booking["check_in"]))
+                 (clock.iso(conn), booking["room"], booking["check_in"]))
     conn.commit()
     from app.hotel import changes
 

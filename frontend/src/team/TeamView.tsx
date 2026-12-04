@@ -4,6 +4,7 @@ import {
   Bot,
   Check,
   ChefHat,
+  Clock3,
   CornerDownRight,
   Hand,
   MessageCircleQuestion,
@@ -12,7 +13,7 @@ import {
   User,
   Wrench,
 } from 'lucide-react'
-import { type FormEvent, useCallback, useEffect, useRef, useState } from 'react'
+import { type FormEvent, useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
 import {
   type AlertInfo,
   type KitchenOrder,
@@ -24,6 +25,7 @@ import {
   type TicketDepartment,
   teamApi,
 } from '../lib/api'
+import { formatHotelTime, HotelClockContext, SPEED_LABEL, useHotelClockSource, useHotelNow } from '../lib/hotelClock'
 import { useTeamEvents } from '../lib/teamEvents'
 import { HotelPlan } from './HotelPlan'
 import { LobbyPanel } from './LobbyPanel'
@@ -54,8 +56,9 @@ const FOLLOW_UP_PRESETS: { dept: TicketDepartment; text: string }[] = [
   { dept: 'front_desk', text: 'Bitte Gast informieren' },
 ]
 
-function ago(iso: string): string {
-  const min = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000))
+/** Relative time on the hotel clock (Version 7.1) – in time-lapse "vor 40 min" means hotel minutes. */
+function ago(iso: string, now: number): string {
+  const min = Math.max(0, Math.round((now - new Date(iso).getTime()) / 60000))
   if (min < 1) return 'gerade eben'
   if (min < 60) return `vor ${min} min`
   const h = Math.round(min / 60)
@@ -86,6 +89,8 @@ export function TeamView() {
   const [lobby, setLobby] = useState<LobbyGuest[]>([])
 
   const me = staff.find((s) => s.id === meId) ?? null
+  const hotelClock = useHotelClockSource()
+  const { clock } = hotelClock
 
   useEffect(() => {
     teamApi
@@ -97,29 +102,37 @@ export function TeamView() {
       .catch(() => setError('Team-Daten nicht erreichbar (Team-API nur im Entwicklungsmodus aktiv).'))
   }, [])
 
-  const load = useCallback(async () => {
-    if (!me) return
+  const meDept = me?.department
+  const load = async () => {
+    if (!meId || !meDept) return
     try {
-      setMyAlerts(await teamApi.alerts(me.id))
-      if (me.department === 'room_service') {
+      // the staff list too: presence changes all the time when the staff simulation runs (Version 7.1)
+      const [list, alerts] = await Promise.all([teamApi.staff(), teamApi.alerts(meId)])
+      setStaff(list)
+      setMyAlerts(alerts)
+      if (meDept === 'room_service') {
         setOrders(await teamApi.orders())
       } else {
-        setRequests(await teamApi.requests(me.department))
-        setQuestions(me.department === 'front_desk' ? await teamApi.questions() : [])
-        setLobby(me.department === 'front_desk' ? await teamApi.lobby() : [])
+        setRequests(await teamApi.requests(meDept))
+        setQuestions(meDept === 'front_desk' ? await teamApi.questions() : [])
+        setLobby(meDept === 'front_desk' ? await teamApi.lobby() : [])
       }
     } catch {
       setError('Aufgaben konnten nicht geladen werden.')
     }
-  }, [me])
+  }
 
   // Live updates (Version 6.3): reload when the server reports a change – no more 5-second polling.
-  const live = useTeamEvents(() => void load())
+  const live = useTeamEvents(() => {
+    void load()
+    hotelClock.refresh()
+  })
   // switching the staff member changes what `load` fetches
+  const loadNow = useEffectEvent(() => void load())
   useEffect(() => {
-    const t = window.setTimeout(() => void load(), 0)
+    const t = window.setTimeout(loadNow, 0)
     return () => window.clearTimeout(t)
-  }, [load])
+  }, [meId, meDept])
 
   const detailRef = useRef<HTMLElement>(null)
   const refreshSelected = useCallback(async (id: number) => {
@@ -166,6 +179,12 @@ export function TeamView() {
     if (!accept) setSelected(null)
   }
 
+  const takeOver = async (play: boolean) => {
+    if (!me) return
+    const updated = await teamApi.setStaffAutopilot(me.id, !play).catch(() => null)
+    if (updated) setStaff((all) => all.map((s) => (s.id === updated.id ? updated : s)))
+  }
+
   const changePresence = async (p: Presence) => {
     if (!me) return
     const updated = await teamApi.setPresence(me.id, p).catch(() => null)
@@ -183,6 +202,7 @@ export function TeamView() {
   const openCount = requests.filter((r) => r.status !== 'done').length
 
   return (
+    <HotelClockContext.Provider value={hotelClock}>
     <div className="mx-auto flex min-h-full max-w-7xl flex-col px-4 pb-8 sm:px-6">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-3 pt-5 pb-3">
         <h1 className="font-serif text-2xl">Team</h1>
@@ -204,7 +224,18 @@ export function TeamView() {
             </button>
           ))}
         </nav>
-        <span className="ml-auto flex items-center gap-1">
+        <span className="ml-auto flex items-center gap-1.5">
+          {clock && (
+            <span
+              className="chip bg-card py-1 text-ink shadow-sm"
+              title={clock.autopilot ? 'Hoteluhr · Mitarbeiter werden simuliert' : 'Hoteluhr'}
+            >
+              <Clock3 className={`size-3.5 ${clock.speed > 1 ? 'text-brass' : 'text-muted'}`} aria-hidden />
+              <span className="font-mono text-xs font-semibold">{formatHotelTime(hotelClock.now)}</span>
+              <span className="text-muted">{SPEED_LABEL[clock.speed] ?? `${clock.speed}×`}</span>
+              {clock.autopilot && <span className="rounded-full bg-brass-soft px-1.5 text-[10px] font-semibold text-brass">Simulation</span>}
+            </span>
+          )}
           <span
             className={`chip ${live ? 'bg-ok-soft text-ok' : 'bg-paper text-muted'}`}
             title={live ? 'Änderungen erscheinen sofort (Server-Push)' : 'Keine Live-Verbindung – Aktualisierung alle 30 s'}
@@ -242,8 +273,18 @@ export function TeamView() {
                 </optgroup>
               ))}
             </select>
+            {me?.shift && <span className="block text-[11px] text-muted">Schicht {me.shift}</span>}
           </label>
         </div>
+        {me && clock?.autopilot && (
+          <label
+            className={`flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1 text-sm ${me.autopilot ? 'bg-brass-soft text-brass' : 'bg-river-soft text-river'}`}
+            title="Läuft die Mitarbeiter-Simulation, handeln alle anderen automatisch. Wer hier angehakt ist, wird nicht simuliert."
+          >
+            <input type="checkbox" className="accent-river" checked={!me.autopilot} onChange={(e) => void takeOver(e.target.checked)} />
+            {me.autopilot ? `${me.first_name} wird simuliert – selbst spielen` : `Du spielst ${me.first_name}`}
+          </label>
+        )}
         {me && (
           <div className="flex rounded-lg border border-line bg-paper/60 p-0.5 text-xs" role="group" aria-label="Mein Status">
             {(
@@ -331,6 +372,7 @@ export function TeamView() {
         </div>
       )}
     </div>
+    </HotelClockContext.Provider>
   )
 }
 
@@ -413,6 +455,7 @@ function Column({
   highlight?: boolean
 }) {
   const tone = COLUMN_TONE[title] ?? COLUMN_TONE.Offen
+  const { now } = useHotelNow()
   return (
     <section aria-label={title} className={`rounded-2xl p-2 ${highlight ? 'bg-brass-soft' : 'bg-[#ebe6dd]/60'}`}>
       <h2 className="mb-2 flex items-center gap-2 px-1.5 pt-1 text-xs font-semibold">
@@ -442,7 +485,7 @@ function Column({
                   {r.escalated && r.status !== 'done' && <span className="chip bg-alert text-white">Eskaliert</span>}
                   {r.open_question && <MessageCircleQuestion className="size-3.5 text-brass" aria-label="Rückfrage offen" />}
                   {r.alerts.some((a) => a.status === 'pending') && <Bell className="size-3.5 text-alert" aria-label="Alarm läuft" />}
-                  <span className="ml-auto text-muted">{ago(r.created_at)}</span>
+                  <span className="ml-auto text-muted">{ago(r.created_at, now)}</span>
                 </span>
                 <span className="mt-1.5 line-clamp-3 block leading-snug">{r.description}</span>
                 <span className="mt-2 flex items-center gap-1 text-[11px] text-muted">
@@ -700,6 +743,7 @@ function KitchenBoard({
 }) {
   const next: Record<string, string> = { placed: 'In Zubereitung', preparing: 'Geliefert' }
   const label: Record<string, string> = { placed: 'Bestellt', preparing: 'In Zubereitung', delivered: 'Geliefert', cancelled: 'Storniert' }
+  const { now } = useHotelNow()
   const advance = async (id: number) => {
     onError(null)
     try {
@@ -720,7 +764,7 @@ function KitchenBoard({
           <li key={o.id} className="rounded-xl border border-line bg-card p-3 text-sm">
             <p className="flex items-center gap-2 text-xs">
               <span className="font-mono font-semibold">Zi. {o.room_number}</span>
-              <span className="text-muted">#{o.id} · {ago(o.created_at)}</span>
+              <span className="text-muted">#{o.id} · {ago(o.created_at, now)}</span>
               <span className="ml-auto rounded bg-paper px-1.5 py-0.5">{label[o.status]}</span>
             </p>
             <p className="mt-1">{o.items.map((i) => `${i.quantity}× ${i.name_de}`).join(', ')}</p>

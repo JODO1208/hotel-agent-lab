@@ -1,5 +1,5 @@
 import { type CSSProperties, type ReactNode, useMemo, useState } from 'react'
-import { BedDouble, CalendarDays, FastForward, MousePointerClick, Sparkles, UserPlus, Wrench } from 'lucide-react'
+import { BedDouble, Bot, CalendarDays, FastForward, MousePointerClick, Pause, Play, RotateCcw, SkipForward, Sparkles, UserPlus, Wrench } from 'lucide-react'
 import {
   type HotelPlan as Plan,
   type LobbyGuest,
@@ -10,6 +10,7 @@ import {
   teamApi,
 } from '../lib/api'
 import { figureState } from './figureState'
+import { formatHotelTime, SPEED_LABEL, useHotelNow } from '../lib/hotelClock'
 import { useTeamEvents } from '../lib/teamEvents'
 import { LobbyPanel } from './LobbyPanel'
 import { StaffAvatar } from './StaffFigure'
@@ -171,6 +172,8 @@ export function HotelPlan({ onOpenRequest, me }: { onOpenRequest: (id: number) =
   const [sim, setSim] = useState<SimulationState | null>(null)
   const [log, setLog] = useState<string[]>([])
   const [busy, setBusy] = useState(false)
+  const [confirmReset, setConfirmReset] = useState(false)
+  const { clock, now, refresh: refreshClock } = useHotelNow()
 
   const refresh = async () => {
     setPlan(await teamApi.plan().catch(() => null))
@@ -189,7 +192,28 @@ export function HotelPlan({ onOpenRequest, me }: { onOpenRequest: (id: number) =
         ...l.slice(0, 3),
       ])
       await refresh()
+      refreshClock()
     } finally {
+      setBusy(false)
+    }
+  }
+
+  /** Clock / autopilot controls: apply, then re-sync the clock shown everywhere in the team view. */
+  const control = async (fn: () => Promise<unknown>) => {
+    await fn().catch(() => undefined)
+    refreshClock()
+  }
+
+  const reset = async () => {
+    setBusy(true)
+    try {
+      const { backup } = await teamApi.resetSimulation()
+      setLog([`Neues Testhotel gestartet${backup ? ` – Sicherung: ${backup}` : ''}`])
+      setSelected(null)
+      await refresh()
+      refreshClock()
+    } finally {
+      setConfirmReset(false)
       setBusy(false)
     }
   }
@@ -220,16 +244,17 @@ export function HotelPlan({ onOpenRequest, me }: { onOpenRequest: (id: number) =
   const roomsGrid = { '--plan-cols': `repeat(${columns}, minmax(0, 1fr))` } as CSSProperties
 
   return (
-    <div className="grid gap-5 py-4 xl:grid-cols-[minmax(0,1fr)_330px]">
+    <div className="grid grid-cols-1 gap-5 py-4 xl:grid-cols-[minmax(0,1fr)_330px]">
       {sim && (
-        <section className="card px-5 py-4 xl:col-span-2" aria-label="Simulation">
-          <div className="flex flex-wrap items-center gap-x-8 gap-y-4">
+        <section className="card xl:col-span-2" aria-label="Simulation">
+          <div className="flex flex-wrap items-center gap-x-8 gap-y-4 px-5 py-4">
             <div>
               <p className="section-title flex items-center gap-1.5">
-                <CalendarDays className="size-3.5 text-brass" aria-hidden /> Hoteltag
+                <CalendarDays className="size-3.5 text-brass" aria-hidden /> Hotelzeit
               </p>
-              <p className="mt-1 font-serif text-xl">
-                {new Date(`${sim.date}T12:00:00`).toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' })}
+              <p className="mt-1 flex items-baseline gap-2.5 font-serif text-xl">
+                {new Date(now).toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' })}
+                <span className="font-mono text-lg font-semibold text-river tabular-nums">{formatHotelTime(now)}</span>
               </p>
             </div>
             <div className="flex flex-wrap gap-x-6 gap-y-3">
@@ -239,17 +264,75 @@ export function HotelPlan({ onOpenRequest, me }: { onOpenRequest: (id: number) =
               <Stat value={sim.dirty_rooms} label="zu reinigen" tone={sim.dirty_rooms ? 'text-amber' : undefined} />
               <Stat value={sim.upcoming} label="künftige Buchungen" />
             </div>
-            <div className="ml-auto flex gap-2">
+          </div>
+
+          {/* Version 7.1: hotel clock and staff simulation */}
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2.5 rounded-b-2xl border-t border-line bg-paper/50 px-5 py-2.5">
+            {clock && (
+              <div className="flex max-w-full flex-wrap rounded-lg border border-line bg-card p-0.5 text-xs" role="group" aria-label="Tempo der Hoteluhr">
+                {clock.speeds.map((v) => (
+                  <button
+                    key={v}
+                    type="button"
+                    aria-pressed={clock.speed === v}
+                    onClick={() => void control(() => teamApi.setSpeed(v))}
+                    title={v === 0 ? 'Hoteluhr anhalten' : v === 1 ? 'Hoteluhr läuft wie eine echte Uhr' : `Zeitraffer: ${SPEED_LABEL[v]} Hotelzeit pro Sekunde`}
+                    className={`inline-flex items-center gap-1 rounded-md px-2 py-1 transition-colors ${
+                      clock.speed === v ? 'bg-ink text-white' : 'text-muted hover:text-ink'
+                    }`}
+                  >
+                    {v === 0 ? <Pause className="size-3" aria-hidden /> : v > 1 ? <FastForward className="size-3" aria-hidden /> : <Play className="size-3" aria-hidden />}
+                    {SPEED_LABEL[v] ?? `${v}×`}
+                  </button>
+                ))}
+              </div>
+            )}
+            {clock && (
+              <button
+                type="button"
+                role="switch"
+                aria-checked={clock.autopilot}
+                onClick={() => void control(() => teamApi.setAutopilot(!clock.autopilot))}
+                className="flex items-center gap-2 text-sm"
+                title="Simulierte Mitarbeiter arbeiten nach Schichtplan: Alarme annehmen, Aufgaben erledigen, Pausen, Feierabend, Gäste einchecken"
+              >
+                <span className={`relative h-5 w-9 rounded-full transition-colors ${clock.autopilot ? 'bg-river' : 'bg-line'}`}>
+                  <span className={`absolute top-0.5 size-4 rounded-full bg-white shadow transition-all ${clock.autopilot ? 'left-4.5' : 'left-0.5'}`} />
+                </span>
+                <Bot className="size-4 text-muted" aria-hidden /> Mitarbeiter simulieren
+              </button>
+            )}
+            <span className="ml-auto flex flex-wrap gap-2">
               <button type="button" className="btn" disabled={busy} onClick={() => void walkIn()}>
                 <UserPlus className="size-4" aria-hidden /> Walk-in-Gast
               </button>
-              <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void nextDay()}>
-                <FastForward className="size-4" aria-hidden /> Nächster Tag
+              <button type="button" className="btn" disabled={busy} onClick={() => void nextDay()} title="Sofort zum nächsten Morgen: Abreisen und Ankünfte des Tages laufen gleich mit">
+                <SkipForward className="size-4" aria-hidden /> Nächster Tag
               </button>
-            </div>
+              {confirmReset ? (
+                <span className="flex items-center gap-1.5">
+                  <button type="button" className="btn border-alert text-alert hover:border-alert hover:text-alert" disabled={busy} onClick={() => void reset()}>
+                    Ja, neu starten
+                  </button>
+                  <button type="button" className="btn" onClick={() => setConfirmReset(false)}>
+                    Abbrechen
+                  </button>
+                </span>
+              ) : (
+                <button type="button" className="btn" disabled={busy} onClick={() => setConfirmReset(true)} title="Sicherung anlegen und ein frisches Testhotel starten">
+                  <RotateCcw className="size-4" aria-hidden /> Zurücksetzen
+                </button>
+              )}
+            </span>
           </div>
+          {confirmReset && (
+            <p className="border-t border-line px-5 py-2 text-xs text-muted">
+              Das Testhotel startet neu (heute, 08:00 Uhr, alle Aufgaben und Gäste wie beim ersten Start). Die jetzige Datenbank wird
+              vorher gesichert (data/runtime/backups, die letzten fünf).
+            </p>
+          )}
           {log.length > 0 && (
-            <ul className="mt-3 space-y-0.5 border-t border-line pt-2 text-xs text-muted" aria-live="polite">
+            <ul className="space-y-0.5 border-t border-line px-5 py-2 text-xs text-muted" aria-live="polite">
               {log.map((l, i) => (
                 <li key={i} className={i === 0 ? 'text-ink' : ''}>
                   {l}
@@ -316,6 +399,21 @@ export function HotelPlan({ onOpenRequest, me }: { onOpenRequest: (id: number) =
       </section>
 
       <aside className="space-y-4">
+        {clock && clock.log.length > 0 && (
+          <section className="card p-4" aria-label="Gerade im Hotel">
+            <h3 className="section-title mb-2 flex items-center gap-1.5">
+              <Bot className="size-3.5" aria-hidden /> Gerade im Hotel
+            </h3>
+            <ol className="max-h-56 space-y-1 overflow-y-auto text-xs" aria-live="polite">
+              {clock.log.slice(0, 12).map((e, i) => (
+                <li key={`${e.time}-${i}`} className={`flex gap-2 ${i === 0 ? 'text-ink' : 'text-muted'}`}>
+                  <span className="font-mono tabular-nums">{e.time}</span>
+                  <span>{e.text}</span>
+                </li>
+              ))}
+            </ol>
+          </section>
+        )}
         {room ? (
           <section className="card animate-in p-4" aria-label={`Zimmer ${room.number}`}>
             <div className="flex items-start justify-between gap-2">
@@ -390,6 +488,12 @@ export function HotelPlan({ onOpenRequest, me }: { onOpenRequest: (id: number) =
                       {ROLE[l.staff.department]}
                       {l.staff.role === 'lead' ? ' · Leitung' : ''} · {l.place}
                     </span>
+                    {l.staff.shift && (
+                      <span className="block text-[11px] text-muted/80">
+                        Schicht {l.staff.shift}
+                        {clock?.autopilot && !l.staff.autopilot && <strong className="ml-1 text-river">· von dir gespielt</strong>}
+                      </span>
+                    )}
                   </span>
                   {l.request_id ? (
                     <button type="button" onClick={() => onOpenRequest(l.request_id!)} className="chip bg-blue-soft text-blue hover:underline">
