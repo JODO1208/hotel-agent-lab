@@ -189,6 +189,13 @@ def search_menu(
     tags = (["vegan"] if vegan else [])
     with _db(runtime) as conn:
         items = repo.search_menu(conn, query, category, room_service_only, exclude_allergens, tags or None)
+        if not items and query:
+            # Nothing matches the wish – show what IS available instead of an empty list (honest alternatives)
+            alternatives = repo.search_menu(conn, None, category, room_service_only, exclude_allergens, tags or None)
+            return _json({"results": [], "note": f"No dish matches '{query}'. Do not invent it – offer these "
+                          "available dishes as alternatives.", "available": [
+                              {"id": i.id, "name_de": i.name_de, "name_en": i.name_en, "price": i.price,
+                               "allergens": i.allergens} for i in alternatives[:12]]})
     if vegetarian and not vegan:
         items = [i for i in items if {"vegetarian", "vegan"} & set(i.tags)]
     return _json([
@@ -271,7 +278,21 @@ def recommend_local_places(
         cuisine: For restaurants, e.g. "italian", "german", "indian", "japanese", "vegan".
     """
     with _db(runtime) as conn:
-        return _json(repo.list_local_places(conn, category, cuisine.lower() if cuisine else None))
+        return _json(repo.list_local_places(conn, category, _cuisine(cuisine)))
+
+
+def _cuisine(value: str | None) -> str | None:
+    """The model passes the guest's word ("italienisch", "italiano", "japonais"); the data uses English.
+    The benchmark found "no Italian restaurants nearby" – the filter had received "italienisch"."""
+    if not value:
+        return None
+    v = value.strip().lower()
+    for prefix, code in (("ital", "italian"), ("deut", "german"), ("germ", "german"), ("alem", "german"),
+                         ("tedes", "german"), ("ind", "indian"), ("jap", "japanese"), ("giap", "japanese"),
+                         ("vegan", "vegan")):
+        if v.startswith(prefix):
+            return code
+    return v
 
 
 @tool(parse_docstring=True)

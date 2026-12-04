@@ -10,7 +10,6 @@ import argparse
 import asyncio
 import json
 import uuid
-from datetime import date
 
 from langgraph.checkpoint.memory import InMemorySaver
 
@@ -33,7 +32,9 @@ async def main(room: str | None) -> None:
     runner = services.runner
     if services.knowledge_error:
         print(f"{GREY}{services.knowledge_error}{RESET}")
-    today = date.fromisoformat(settings.hotel_today) if settings.hotel_today else date.today()
+    from app.api.chat import hotel_today
+
+    today = hotel_today(settings)
     context = GuestContext(db_path=str(settings.database_path), today=today, room_number=room,
                            knowledge=services.knowledge, rag_top_k=settings.rag_top_k,
                            rag_min_score=settings.rag_min_score, integrations=build_integrations(settings))

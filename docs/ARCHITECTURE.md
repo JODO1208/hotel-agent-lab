@@ -208,6 +208,24 @@ Completing a maintenance request can create a linked housekeeping follow-up ("cl
 keyword rule for messy work. `GET /api/team/plan` returns floors, rooms with open/in-progress counts and
 staff locations.
 
+## Guest simulation (`app/hotel/simulation.py`)
+
+The hotel date is stored in the database (`simulation`), not taken from the system clock; `HOTEL_TODAY` still
+overrides it for tests. "Next day" runs the daily operations deterministically (randomness seeded with the
+date): departures → room `dirty` + departure-cleaning request (high priority if a new guest is already waiting),
+open requests of departed guests are cancelled; arrivals → guests wait in the lobby (`bookings.arrived_at`);
+1–3 new reservations without overlaps; the next daily special. Walk-ins get a clean free room and wait too.
+The front desk checks guests in (`team.check_in_guest`) only if the room is clean; completing a cleaning
+request marks the room clean.
+
+## Benchmark (`app/evals/benchmark_cases.json`, `app/evals/benchmark.py`)
+
+25 realistic requests (de/en/fr/es/it) as an evaluation suite (`suite="benchmark"`). Checks focus on honesty
+(no claimed table/massage bookings, compensation or bill corrections; no dialog ordering items that are not
+on the menu or unsafe for an allergy), the right tickets, the answer language, and that actions use the
+logged-in room even when the guest names a different or non-existent one. `cli benchmark` runs several
+architectures and writes a Markdown report incl. consistency of three repeated requests.
+
 ## Tracing
 
 `AgentRunner` consumes `astream_events` and builds both the SSE stream and the trace: workflow nodes, model

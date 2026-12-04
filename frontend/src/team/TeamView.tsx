@@ -16,6 +16,7 @@ import { type FormEvent, useCallback, useEffect, useState } from 'react'
 import {
   type AlertInfo,
   type KitchenOrder,
+  type LobbyGuest,
   type Presence,
   type RequestEvent,
   type StaffMember,
@@ -24,6 +25,7 @@ import {
   teamApi,
 } from '../lib/api'
 import { HotelPlan } from './HotelPlan'
+import { LobbyPanel } from './LobbyPanel'
 import { StaffFigure } from './StaffFigure'
 
 /**
@@ -79,6 +81,7 @@ export function TeamView() {
   const [notice, setNotice] = useState<string | null>(null)
   const [tab, setTab] = useState<'tasks' | 'plan'>('tasks')
   const [myAlerts, setMyAlerts] = useState<{ alert: AlertInfo; request: TeamRequest }[]>([])
+  const [lobby, setLobby] = useState<LobbyGuest[]>([])
 
   const me = staff.find((s) => s.id === meId) ?? null
 
@@ -101,6 +104,7 @@ export function TeamView() {
       } else {
         setRequests(await teamApi.requests(me.department))
         setQuestions(me.department === 'front_desk' ? await teamApi.questions() : [])
+        setLobby(me.department === 'front_desk' ? await teamApi.lobby() : [])
       }
     } catch {
       setError('Aufgaben konnten nicht geladen werden.')
@@ -287,6 +291,7 @@ export function TeamView() {
 
       {tab === 'plan' ? (
         <HotelPlan
+          me={me}
           onOpenRequest={(id) => {
             setTab('tasks')
             void refreshSelected(id)
@@ -297,6 +302,11 @@ export function TeamView() {
       ) : (
         <div className="grid min-h-0 flex-1 gap-4 py-4 lg:grid-cols-[minmax(0,1fr)_380px]">
           <div className="min-h-0 overflow-y-auto">
+            {me?.department === 'front_desk' && lobby.length > 0 && (
+              <div className="mb-4">
+                <LobbyPanel guests={lobby} me={me} onChanged={() => void load()} />
+              </div>
+            )}
             <p className="mb-3 text-xs text-muted">
               {me ? `${DEPT[me.department]} · ${requests.filter((r) => r.status !== 'done').length} offene Aufgaben` : ''}
             </p>

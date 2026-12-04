@@ -26,7 +26,7 @@ export function StaffFigure({
   size = 40,
   title,
 }: {
-  department: TeamDepartment
+  department: TeamDepartment | 'guest'
   seed?: number
   state?: FigureState
   size?: number
@@ -39,6 +39,7 @@ export function StaffFigure({
     maintenance: { body: '#2f5378', legs: '#2f5378' },
     front_desk: { body: '#1d2a34', legs: '#1d2a34' },
     room_service: { body: '#fbfaf7', legs: '#33404a' },
+    guest: { body: ['#c0533b', '#3f7d6a', '#d99a2b', '#5a6fb0'][seed % 4], legs: '#3b4a5a' },
   }[department]
 
   return (
@@ -141,6 +142,19 @@ export function StaffFigure({
           <rect x="29.5" y="30.4" width="10" height="1.2" rx="0.6" fill="#8d969e" />
           <path d="M30.6 30.4a3.9 3.9 0 0 1 7.8 0z" fill="#cfd6db" stroke="#8d969e" strokeWidth="0.5" />
           <circle cx="34.5" cy="26.2" r="0.6" fill="#8d969e" />
+        </g>
+      )}
+
+      {department === 'guest' && (
+        <g>
+          {/* hair + travel cap */}
+          <path d="M13.3 12a6.8 6.8 0 0 1 13.4-1.2c-2.6-.4-5.6-2-7.2-3.4-1.2 2-3.8 3.6-6.2 4.6z" fill={hair} />
+          {/* rolling suitcase */}
+          <rect x="31" y="34" width="8" height="11" rx="1.6" fill="#7b5a3c" stroke="#5a3f28" strokeWidth="0.6" />
+          <path d="M33 34v-5h4v5" fill="none" stroke="#5a3f28" strokeWidth="0.9" />
+          <path d="M31 39h8" stroke="#5a3f28" strokeWidth="0.6" />
+          <circle cx="32.6" cy="45.6" r="0.9" fill="#222" />
+          <circle cx="37.4" cy="45.6" r="0.9" fill="#222" />
         </g>
       )}
 

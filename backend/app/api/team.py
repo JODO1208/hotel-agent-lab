@@ -153,3 +153,44 @@ def alerts(conn: Db, staff_id: Annotated[int, Query(ge=1)]):
 @router.post("/alerts/{alert_id}/respond", response_model=team.TeamRequest)
 def respond(conn: Db, alert_id: RequestId, body: AlertAnswer):
     return _run(team.respond_alert, conn, alert_id, body.staff_id, body.accept)
+
+
+# --- Guest simulation (Version 6.4) ------------------------------------------------------------------
+
+@router.get("/simulation")
+def simulation_state(conn: Db):
+    from app.hotel import simulation
+
+    return simulation.summary(conn)
+
+
+@router.post("/simulation/advance")
+def simulation_advance(conn: Db):
+    """Next hotel day: departures (+ departure cleaning), arrivals, new reservations."""
+    from app.hotel import simulation
+
+    return {"events": simulation.advance_day(conn), "state": simulation.summary(conn)}
+
+
+@router.post("/simulation/walk-in")
+def simulation_walk_in(conn: Db):
+    from app.hotel import simulation
+
+    try:
+        booking = simulation.walk_in(conn)
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from None
+    return {"booking": booking, "state": simulation.summary(conn)}
+
+
+@router.get("/lobby")
+def lobby(conn: Db):
+    """Guests waiting at the front desk, with whether their room is clean yet."""
+    from app.hotel import simulation
+
+    return simulation.lobby(conn)
+
+
+@router.post("/lobby/{booking_id}/check-in")
+def check_in(conn: Db, booking_id: RequestId, body: Actor):
+    return _run(team.check_in_guest, conn, booking_id, body.staff_id)

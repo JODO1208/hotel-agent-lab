@@ -55,6 +55,8 @@ from app.agent.workflow import (
     is_clarifying_question,
     simulated_claim_problem,
     room_service_requested,
+    unbacked_claim_problem,
+    wrong_language_problem,
     unsupported_time_problem,
     ROOM_SERVICE_BLOCKED,
 )
@@ -140,7 +142,7 @@ def build_multi_agent(model: BaseChatModel, settings: Settings, checkpointer: Ba
                 raise RuntimeError("model has no structured output support")
             plan: Plan = await planner.ainvoke([SystemMessage(supervisor_prompt()), *recent])
             tasks = _merge_tasks([t.model_dump() for t in plan.tasks[:3]])
-            language = normalise(plan.language, classify_by_rules(text).language)
+            language = _message_language(text, plan.language)
             summary, smalltalk, source = plan.summary, plan.smalltalk, "llm"
         except Exception as exc:  # noqa: BLE001 – planning must never break the run
             log.warning("Supervisor failed, using keyword rules: %s", exc)
@@ -195,6 +197,8 @@ def build_multi_agent(model: BaseChatModel, settings: Settings, checkpointer: Ba
             problem = "You answered without using a tool. Call the matching tool first or ask a clarifying question."
         else:
             problem = (simulated_claim_problem(tool_msgs, answer)
+                       or wrong_language_problem(answer, state.get("language"))
+                       or unbacked_claim_problem(answer)
                        or unsupported_time_problem(answer, tool_msgs, state.get("messages", [])))
 
         log_line = f"{task['agent']}: "
@@ -305,6 +309,19 @@ def build_multi_agent(model: BaseChatModel, settings: Settings, checkpointer: Ba
     graph.add_edge("synthesize", END)
     graph.add_edge("escalate", END)
     return graph.compile(checkpointer=checkpointer, name="hotel_multi_agent")
+
+
+def _message_language(text: str, llm_language: str | None) -> str:
+    """Rules first when they are clear: the supervisor once labelled a French message as German, and every
+    specialist then answered in German (Version 6.4 evaluation). The LLM decides only ambiguous cases."""
+    from app.agent.languages import language_scores
+
+    scores = language_scores(text)
+    best = max(scores, key=lambda k: scores[k])
+    second = sorted(scores.values())[-2]
+    if scores[best] >= 2 and scores[best] > second:
+        return best
+    return normalise(llm_language, classify_by_rules(text).language)
 
 
 def _unverified_text(language: str | None, title_de: str, title_en: str) -> str:

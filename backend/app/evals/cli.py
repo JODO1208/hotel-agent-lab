@@ -32,6 +32,10 @@ def main() -> None:
     a.add_argument("--prompt", choices=["default", "minimal"], default="default")
     a.add_argument("--no-rag", action="store_true")
     a.add_argument("--cases", nargs="*")
+    b = sub.add_parser("benchmark", help="25 realistic guest requests against several architectures")
+    b.add_argument("--modes", default="workflow,hybrid,multi")
+    b.add_argument("--model")
+    b.add_argument("--cases", nargs="*")
     r = sub.add_parser("retrieval")
     r.add_argument("--label", default="")
     r.add_argument("--chunk-size", type=int, default=700)
@@ -43,6 +47,32 @@ def main() -> None:
     settings = get_settings()
     store = EvalStore(settings.eval_dir)
     now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+    if args.kind == "benchmark":
+        from app.evals.benchmark import write_report
+
+        knowledge = build_knowledge_base(settings)
+        knowledge.ensure_index()
+        runs = []
+        for mode in [m.strip() for m in args.modes.split(",") if m.strip()]:
+            config = AgentEvalConfig(label=f"Benchmark {mode}", llm_model=args.model, agent_mode=mode,
+                                     case_ids=args.cases, suite="benchmark")
+            run = AgentEvalRun(id=new_run_id(), config=config, model=args.model or settings.llm_model,
+                               started_at=datetime.now(timezone.utc).isoformat(timespec="seconds"))
+            print(f"\n=== {mode} ===")
+
+            def progress(r: AgentEvalRun) -> None:
+                last = r.results[-1]
+                print(f"[{r.progress:>2}/{r.total}] {'PASS' if last.passed else 'FAIL'}  {last.case_id:<34} "
+                      f"{last.latency_ms / 1000:5.1f}s  " + "; ".join(c.name for c in last.checks if not c.passed)[:120])
+
+            asyncio.run(run_agent_eval(run, settings, knowledge, on_progress=progress))
+            store.save(run)
+            runs.append(run)
+        report = write_report(runs, settings.eval_dir)
+        print("\n" + "\n".join(line for line in report.read_text(encoding="utf-8").splitlines()[:12]))
+        print(f"\nReport: {report}")
+        return
 
     if args.kind == "agent":
         config = AgentEvalConfig(label=args.label, llm_model=args.model, agent_mode=args.mode,

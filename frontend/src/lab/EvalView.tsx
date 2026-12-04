@@ -251,11 +251,12 @@ function AgentForm({ models, disabled, onStart }: { models: string[]; disabled: 
   const [model, setModel] = useState('')
   const [mode, setMode] = useState<AgentMode>('workflow')
   const [prompt, setPrompt] = useState<'default' | 'minimal'>('default')
+  const [suite, setSuite] = useState<'core' | 'benchmark'>('core')
   const [rag, setRag] = useState(true)
 
   const submit = (e: FormEvent) => {
     e.preventDefault()
-    onStart({ label, llm_model: model || null, agent_mode: mode, prompt_variant: prompt, rag_enabled: rag })
+    onStart({ label, llm_model: model || null, agent_mode: mode, prompt_variant: prompt, rag_enabled: rag, suite })
   }
 
   return (
@@ -285,6 +286,13 @@ function AgentForm({ models, disabled, onStart }: { models: string[]; disabled: 
             <option value="multi">Multi-Agent (V5)</option>
             <option value="hybrid">Hybrid (Workflow + Multi)</option>
             <option value="simple">Einfache Schleife (MVP)</option>
+          </select>
+        </label>
+        <label className="flex flex-col gap-1">
+          <span className="text-xs text-muted">Testfälle</span>
+          <select value={suite} onChange={(e) => setSuite(e.target.value as 'core' | 'benchmark')} className={inputCls}>
+            <option value="core">Kern-Fälle (51)</option>
+            <option value="benchmark">Benchmark: 25 Gästeanfragen</option>
           </select>
         </label>
         <label className="flex flex-col gap-1">

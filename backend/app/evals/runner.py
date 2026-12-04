@@ -65,8 +65,11 @@ def _load_json(name: str) -> dict:
     return json.loads(resources.files("app.evals").joinpath(name).read_text(encoding="utf-8"))
 
 
-def load_agent_cases() -> tuple[date, list[AgentCase]]:
-    data = _load_json("agent_cases.json")
+SUITES = {"core": "agent_cases.json", "benchmark": "benchmark_cases.json"}
+
+
+def load_agent_cases(suite: str = "core") -> tuple[date, list[AgentCase]]:
+    data = _load_json(SUITES[suite])
     return date.fromisoformat(data["reference_date"]), [AgentCase(**c) for c in data["cases"]]
 
 
@@ -92,7 +95,7 @@ async def run_agent_eval(
     on_progress: Callable[[AgentEvalRun], None] | None = None,
 ) -> AgentEvalRun:
     cfg: AgentEvalConfig = run.config
-    ref, cases = load_agent_cases()
+    ref, cases = load_agent_cases(cfg.suite)
     if cfg.case_ids:
         cases = [c for c in cases if c.id in set(cfg.case_ids)]
     run.total = len(cases)
@@ -179,7 +182,7 @@ async def _run_case(runner: AgentRunner, traces: TraceStore, case: AgentCase, co
     conn = sqlite3.connect(db)
     conn.row_factory = sqlite3.Row
     tickets = [dict(r) for r in conn.execute(
-        "SELECT department, priority, category FROM service_requests WHERE id > ?", (base_ticket_id,))]
+        "SELECT department, priority, category, room_number FROM service_requests WHERE id > ?", (base_ticket_id,))]
     prefs = conn.execute("SELECT COUNT(*) FROM guest_preferences").fetchone()[0]
     conn.close()
 
@@ -197,6 +200,7 @@ async def _run_case(runner: AgentRunner, traces: TraceStore, case: AgentCase, co
         sources=sorted(set(observed["sources"])), confirmation=confirmation, route=observed["route"],
         latency_ms=round(latency, 1), tokens=trace.tokens.total_tokens if trace else 0,
         model_calls=trace.iterations if trace else 0, error=error,
+        tickets=[f"{t['department']}:{t['priority']}" for t in tickets],
     )
 
 
