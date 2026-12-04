@@ -72,6 +72,21 @@ def test_walk_in_waits_in_the_lobby(conn):
     assert waiting["room_ready"]  # walk-ins only get clean rooms
 
 
+def test_walk_in_never_gets_a_room_that_is_being_cleaned(conn):
+    # regression: walk_in used to exclude only 'dirty' rooms, so 'in_progress' ones failed check-in at random
+    conn.execute("UPDATE rooms SET cleaning_status = 'in_progress' WHERE cleaning_status != 'dirty'")
+    conn.execute("UPDATE rooms SET cleaning_status = 'clean' WHERE number = (SELECT MIN(number) FROM rooms "
+                 "WHERE status = 'in_service' AND number NOT IN (SELECT room_number FROM bookings "
+                 "WHERE status IN ('confirmed', 'checked_in')))")
+    for _ in range(3):
+        try:
+            booking = simulation.walk_in(conn)
+        except ValueError:
+            break  # no clean room left – correct, too
+        status = conn.execute("SELECT cleaning_status FROM rooms WHERE number = ?", (booking["room"],)).fetchone()[0]
+        assert status in ("clean", "inspected")
+
+
 def test_check_in_needs_front_desk_and_a_clean_room(conn):
     lea = next(s for s in team.list_staff(conn) if s.department == "front_desk")
     tom = next(s for s in team.list_staff(conn) if s.department == "maintenance")
