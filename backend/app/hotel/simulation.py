@@ -138,7 +138,8 @@ def walk_in(conn: sqlite3.Connection) -> dict:
     rng = random.Random(datetime.now().timestamp())
     nights = rng.randint(1, 4)
     free = [r for r in _free_rooms(conn, today, today + timedelta(days=nights))
-            if conn.execute("SELECT cleaning_status FROM rooms WHERE number = ?", (r,)).fetchone()[0] != "dirty"]
+            if conn.execute("SELECT cleaning_status FROM rooms WHERE number = ?", (r,)).fetchone()[0]
+            in ("clean", "inspected")]  # same rule as check-in: a room being cleaned is not ready either
     if not free:
         raise ValueError("No clean room is free for a walk-in guest.")
     booking = _book(conn, rng, rng.choice(free), today, nights, "confirmed")
