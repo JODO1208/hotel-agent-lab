@@ -247,5 +247,30 @@ CREATE TABLE IF NOT EXISTS simulation (
     clock_speed         REAL NOT NULL DEFAULT 1,
     autopilot           INTEGER NOT NULL DEFAULT 0,  -- simulated staff work through the day
     departures_done_on  TEXT,               -- check-out (11:00) of this day has run
-    arrivals_done_on    TEXT                -- check-in (15:00) of this day has run
+    arrivals_done_on    TEXT,               -- check-in (15:00) of this day has run
+    guests              INTEGER NOT NULL DEFAULT 0,  -- Version 7.2: simulated guests write to the agent
+    guests_until        TEXT                -- hotel time up to which guest messages were generated
+);
+
+-- Simulated guest messages (Version 7.2) – with the scenario's ground truth and the graded outcome
+CREATE TABLE IF NOT EXISTS guest_messages (
+    id                  INTEGER PRIMARY KEY,
+    created_at          TEXT NOT NULL,      -- hotel time the guest wrote
+    room_number         TEXT NOT NULL,
+    booking_id          INTEGER,
+    guest_name          TEXT,
+    language            TEXT NOT NULL,
+    scenario            TEXT NOT NULL,
+    expected            TEXT NOT NULL,      -- housekeeping | maintenance | front_desk | none (question only)
+    message             TEXT NOT NULL,
+    status              TEXT NOT NULL CHECK (status IN ('queued', 'running', 'done', 'error', 'skipped')),
+    base_request_id     INTEGER,            -- tickets with a higher id were created during the run
+    answered_at         TEXT,
+    answer              TEXT,
+    departments         TEXT,               -- JSON: departments the agent created tickets for
+    request_ids         TEXT,               -- JSON: those tickets
+    outcome             TEXT,               -- correct | wrong_department | missing_ticket | unexpected_ticket | confirmation | error
+    trace_id            TEXT,
+    latency_ms          REAL,
+    error               TEXT
 );

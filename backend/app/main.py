@@ -76,6 +76,54 @@ async def _hotel_loop(settings: Settings) -> None:
         await asyncio.sleep(delay)
 
 
+async def _guest_loop(app: FastAPI, settings: Settings) -> None:
+    """Simulated guests (Version 7.2): generate the messages due on the hotel clock and run them – one at a
+    time – through the real agent, then grade the result against the scenario's ground truth."""
+    from app.api.chat import build_context
+    from app.hotel import clock, guest_sim
+
+    def prepare() -> dict | None:
+        conn = connect(settings.database_path)
+        try:
+            if clock.speed(conn) == 0 or not guest_sim.enabled(conn):
+                return None
+            guest_sim.generate_due(conn)
+            return guest_sim.take_next(conn)
+        finally:
+            conn.close()
+
+    def store(message: dict, result: tuple) -> None:
+        answer, status, trace_id, error, latency = result
+        conn = connect(settings.database_path)
+        try:
+            guest_sim.finish(conn, message, answer, status, trace_id, latency, error)
+        finally:
+            conn.close()
+
+    def recover() -> None:
+        conn = connect(settings.database_path)
+        try:
+            guest_sim.recover(conn)
+        finally:
+            conn.close()
+
+    await asyncio.to_thread(recover)
+    while True:
+        await asyncio.sleep(2)
+        try:
+            message = await asyncio.to_thread(prepare)
+            if message is None:
+                continue
+            session = f"sim-guest-{message['id']}"
+            context = build_context(app.state, settings, message["room_number"], "text", message["message"])
+            result = await guest_sim.ask_agent(app.state.runner, message["message"], session, context)
+            await asyncio.to_thread(store, message, result)
+            await app.state.checkpointer.adelete_thread(session)  # single-turn: free the memory
+        except Exception as exc:  # noqa: BLE001 – the loop must survive a single failure
+            log.warning("Guest simulation failed: %s", exc)
+            await asyncio.sleep(5)
+
+
 def _build_transcriber(settings: Settings) -> Transcriber | None:
     """Whisper is optional: without the `voice` extra the microphone is simply not offered."""
     if not settings.voice_enabled or not WhisperTranscriber.available():
@@ -116,16 +164,18 @@ def create_app(
         app.state.agent_mode = settings.agent_mode
         app.state.knowledge = services.knowledge
         app.state.knowledge_error = services.knowledge_error
+        guest_loop = asyncio.create_task(_guest_loop(app, settings)) if settings.team_enabled else None
         try:
             yield
         finally:
-            if hotel_loop:
-                hotel_loop.cancel()
+            for task in (hotel_loop, guest_loop):
+                if task:
+                    task.cancel()
 
     production = settings.app_env == "production"
     app = FastAPI(
         title=settings.app_name,
-        version="0.16.0",
+        version="0.17.0",
         lifespan=lifespan,
         # Interactive docs reveal the whole API surface – development only.
         docs_url=None if production else "/docs",

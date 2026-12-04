@@ -75,14 +75,20 @@ def _bind_session(request: Request, session_id: str, room_number: str | None) ->
     rooms[session_id] = room_number
 
 
-def _context(request: Request, settings: Settings, room_number: str | None, channel: str = "text",
-             message: str | None = None) -> GuestContext:
+def build_context(state, settings: Settings, room_number: str | None, channel: str = "text",
+                  message: str | None = None) -> GuestContext:
+    """The agent's view of one guest turn. `state` is the app state (also used by the guest simulation, 7.2)."""
     return GuestContext(
         db_path=str(settings.database_path), today=hotel_today(settings), room_number=room_number,
-        knowledge=request.app.state.knowledge if settings.rag_enabled else None,
+        knowledge=state.knowledge if settings.rag_enabled else None,
         rag_top_k=settings.rag_top_k, rag_min_score=settings.rag_min_score, channel=channel,
-        integrations=request.app.state.integrations, guest_message=message,
+        integrations=state.integrations, guest_message=message,
     )
+
+
+def _context(request: Request, settings: Settings, room_number: str | None, channel: str = "text",
+             message: str | None = None) -> GuestContext:
+    return build_context(request.app.state, settings, room_number, channel, message)
 
 
 def _sse(stream) -> StreamingResponse:

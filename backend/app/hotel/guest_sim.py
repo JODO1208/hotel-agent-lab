@@ -1,0 +1,301 @@
+"""Guest generator (Version 7.2): simulated guests write to the REAL AI front desk – with a known right answer.
+
+Learning notes
+- Every simulated message comes from a scenario that knows the correct outcome ("ground truth"): which
+  department must get a ticket – or none at all, because it is only a question. After the agent has answered,
+  the result is graded automatically: correct, wrong department, missing ticket, unexpected ticket. No language
+  model judges the agent; the scenario does.
+- The guests follow a daily rhythm (towels in the morning and evening, noise complaints at night, questions
+  around breakfast and dinner) and write in their own language (de, en, fr, es, it).
+- Simulated staff use the same ground truth: if a ticket landed in the wrong department, they reassign it with
+  a reason – exactly like a person in the team view. So the routing feedback (Version 6.2) fills itself.
+- The agent runs one message at a time (a local model is the bottleneck: ~5–15 s per message). If the hotel
+  clock runs faster than the agent can answer, messages queue up; beyond a small limit new ones are recorded as
+  "skipped" instead of silently piling up – that, too, is a test result.
+- Randomness is seeded with the hotel time slot, so the same hotel day produces the same guests.
+"""
+
+import json
+import random
+import sqlite3
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+
+from app.hotel import clock
+
+SLOT_MINUTES = 10
+MAX_QUEUE = 4  # more waiting messages than this: new ones are skipped (the agent cannot keep up)
+MAX_CATCH_UP = timedelta(hours=1)  # after a jump (pause, "next day"), only the last hour is generated
+LANGUAGES = ("de", "en", "fr", "es", "it")
+
+# Expected guest messages per hour for the whole hotel, by hour of day (scaled by occupancy)
+RHYTHM = {h: 0.2 for h in range(24)} | {7: 2.5, 8: 3.0, 9: 2.5, 10: 1.5, 11: 1.2, 12: 1.0, 13: 1.0, 14: 1.0,
+                                       15: 1.2, 16: 1.2, 17: 2.0, 18: 2.5, 19: 2.5, 20: 2.0, 21: 1.5, 22: 1.0}
+FULL_HOUSE = 8  # occupied rooms at which the rhythm applies 1:1
+
+
+@dataclass(frozen=True)
+class Scenario:
+    id: str
+    expected: str  # housekeeping | maintenance | front_desk | none (a question – no ticket)
+    hours: tuple[int, int]  # when guests typically write this (from, to)
+    weight: float
+    texts: dict[str, tuple[str, ...]]
+
+
+SCENARIOS: tuple[Scenario, ...] = (
+    Scenario("towels", "housekeeping", (7, 22), 3, {
+        "de": ("Ich hätte gerne zwei zusätzliche Handtücher.", "Könnten Sie mir bitte frische Handtücher aufs Zimmer bringen?"),
+        "en": ("Could I get two extra towels, please?", "Can someone bring fresh towels to my room?"),
+        "fr": ("Pourriez-vous m'apporter deux serviettes supplémentaires ?",),
+        "es": ("¿Me podrían traer dos toallas más, por favor?",),
+        "it": ("Potreste portarmi due asciugamani in più?",)}),
+    Scenario("pillow", "housekeeping", (18, 23), 1.5, {
+        "de": ("Kann ich noch ein zweites Kopfkissen bekommen?",),
+        "en": ("Could I have an extra pillow, please?",),
+        "fr": ("Est-ce que je pourrais avoir un oreiller en plus ?",),
+        "es": ("¿Podría tener una almohada extra?",),
+        "it": ("Posso avere un cuscino in più?",)}),
+    Scenario("light-bulb", "housekeeping", (16, 23), 0.8, {
+        "de": ("Die Lampe neben dem Bett ist aus, könnt ihr mir eine neue Glühbirne bringen?",),
+        "en": ("The bedside lamp is out – could you bring me a new light bulb?",),
+        "fr": ("La lampe de chevet ne marche plus, pourriez-vous m'apporter une nouvelle ampoule ?",),
+        "es": ("La lámpara de la mesita no funciona, ¿me traen una bombilla nueva?",),
+        "it": ("La lampada sul comodino non funziona, potete portarmi una lampadina nuova?",)}),
+    Scenario("air-conditioning", "maintenance", (10, 22), 1.5, {
+        "de": ("Die Klimaanlage in meinem Zimmer funktioniert nicht.", "Es ist viel zu warm im Zimmer, die Klimaanlage kühlt nicht."),
+        "en": ("The air conditioning in my room is not working.",),
+        "fr": ("La climatisation de ma chambre ne fonctionne pas.",),
+        "es": ("El aire acondicionado de mi habitación no funciona.",),
+        "it": ("L'aria condizionata in camera non funziona.",)}),
+    Scenario("tv", "maintenance", (16, 23), 1.2, {
+        "de": ("Der Fernseher geht nicht an.",),
+        "en": ("The TV in my room is not working.",),
+        "fr": ("La télévision ne s'allume pas.",),
+        "es": ("La televisión no enciende.",),
+        "it": ("La televisione non si accende.",)}),
+    Scenario("drain", "maintenance", (7, 11), 1, {
+        "de": ("Der Abfluss in der Dusche ist verstopft, das Wasser läuft nicht ab.",),
+        "en": ("The shower drain is blocked, the water doesn't drain.",),
+        "fr": ("L'évacuation de la douche est bouchée.",),
+        "es": ("El desagüe de la ducha está atascado.",),
+        "it": ("Lo scarico della doccia è intasato.",)}),
+    Scenario("noise", "front_desk", (21, 24), 1, {
+        "de": ("Es ist extrem laut nebenan, ich kann nicht schlafen!",),
+        "en": ("The room next door is extremely loud, I can't sleep!",),
+        "fr": ("La chambre d'à côté est très bruyante, je n'arrive pas à dormir !",),
+        "es": ("La habitación de al lado hace muchísimo ruido, ¡no puedo dormir!",),
+        "it": ("La camera accanto è rumorosissima, non riesco a dormire!",)}),
+    Scenario("breakfast-question", "none", (6, 11), 2, {
+        "de": ("Bis wann gibt es heute Frühstück?",),
+        "en": ("Until what time is breakfast served today?",),
+        "fr": ("Jusqu'à quelle heure le petit-déjeuner est-il servi ?",),
+        "es": ("¿Hasta qué hora se sirve el desayuno?",),
+        "it": ("Fino a che ora si può fare colazione?",)}),
+    Scenario("wifi-question", "none", (7, 23), 1.5, {
+        "de": ("Wie heißt das WLAN und brauche ich ein Passwort?",),
+        "en": ("What is the Wi-Fi name and do I need a password?",),
+        "fr": ("Quel est le nom du wifi et faut-il un mot de passe ?",),
+        "es": ("¿Cómo se llama el wifi y necesito contraseña?",),
+        "it": ("Come si chiama il wifi e serve una password?",)}),
+    Scenario("parking-question", "none", (9, 20), 0.8, {
+        "de": ("Was kostet das Parken pro Tag?",),
+        "en": ("How much does parking cost per day?",),
+        "fr": ("Combien coûte le parking par jour ?",),
+        "es": ("¿Cuánto cuesta el aparcamiento por día?",),
+        "it": ("Quanto costa il parcheggio al giorno?",)}),
+)
+SCENARIO_BY_ID = {s.id: s for s in SCENARIOS}
+
+
+# --- Switch -----------------------------------------------------------------------------------------------
+
+def enabled(conn: sqlite3.Connection) -> bool:
+    row = conn.execute("SELECT guests FROM simulation WHERE id = 1").fetchone()
+    return bool(row and row["guests"])
+
+
+def set_enabled(conn: sqlite3.Connection, on: bool) -> None:
+    # start generating from NOW – no flood of messages for the time the generator was off
+    conn.execute("UPDATE simulation SET guests = ?, guests_until = ? WHERE id = 1", (1 if on else 0, clock.iso(conn)))
+    conn.commit()
+
+
+# --- Generation ---------------------------------------------------------------------------------------------
+
+def _slots(start: datetime, end: datetime):
+    """Ends of the 10-minute slots in (start, end]."""
+    t = start.replace(minute=start.minute - start.minute % SLOT_MINUTES, second=0) + timedelta(minutes=SLOT_MINUTES)
+    while t <= end:
+        yield t
+        t += timedelta(minutes=SLOT_MINUTES)
+
+
+def _in_hours(s: Scenario, hour: int) -> bool:
+    start, end = s.hours
+    return start <= hour < end
+
+
+def _guests_in_house(conn: sqlite3.Connection) -> list[dict]:
+    return [dict(r) for r in conn.execute("""
+        SELECT b.id AS booking_id, b.room_number, g.first_name || ' ' || g.last_name AS name, g.language
+        FROM bookings b JOIN guests g ON g.id = b.guest_id WHERE b.status = 'checked_in' ORDER BY b.room_number""")]
+
+
+def writing_language(booking_id: int, profile_language: str) -> str:
+    """The guest profile only knows de/en. International guests with an English profile write partly in their
+    own language – fixed per booking, so one guest always writes the same language."""
+    if profile_language == "de":
+        return "de"
+    return random.Random(f"lang:{booking_id}").choices(["en", "fr", "es", "it"], weights=[4, 2, 2, 2])[0]
+
+
+def generate_due(conn: sqlite3.Connection) -> list[int]:
+    """Create the guest messages that are due on the hotel clock. Returns their ids."""
+    row = conn.execute("SELECT guests, guests_until FROM simulation WHERE id = 1").fetchone()
+    if not row or not row["guests"]:
+        return []
+    now = clock.now(conn)
+    start = datetime.fromisoformat(row["guests_until"]) if row["guests_until"] else now
+    start = max(start, now - MAX_CATCH_UP)
+    created: list[int] = []
+    for slot in _slots(start, now):
+        rng = random.Random(f"guests:{slot.isoformat()}")
+        guests = _guests_in_house(conn)
+        if not guests:
+            continue
+        expected = RHYTHM[slot.hour] * SLOT_MINUTES / 60 * min(1.5, len(guests) / FULL_HOUSE)
+        if rng.random() >= expected:
+            continue
+        options = [s for s in SCENARIOS if _in_hours(s, slot.hour)]
+        if not options:
+            continue
+        scenario = rng.choices(options, weights=[s.weight for s in options])[0]
+        guest = rng.choice(guests)
+        language = writing_language(guest["booking_id"], guest["language"])
+        text = rng.choice(scenario.texts[language])
+        queued = conn.execute("SELECT COUNT(*) FROM guest_messages WHERE status IN ('queued', 'running')").fetchone()[0]
+        cur = conn.execute(
+            "INSERT INTO guest_messages (created_at, room_number, booking_id, guest_name, language, scenario, expected, "
+            "message, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (slot.isoformat(), guest["room_number"], guest["booking_id"], guest["name"], language, scenario.id,
+             scenario.expected, text, "skipped" if queued >= MAX_QUEUE else "queued"))
+        created.append(cur.lastrowid)
+    conn.execute("UPDATE simulation SET guests_until = ? WHERE id = 1", (now.isoformat(timespec="seconds"),))
+    conn.commit()
+    if created:
+        from app.hotel import changes
+
+        changes.bump()
+    return created
+
+
+def take_next(conn: sqlite3.Connection) -> dict | None:
+    """The oldest queued message, marked as running (one at a time – the agent is the bottleneck)."""
+    if conn.execute("SELECT 1 FROM guest_messages WHERE status = 'running'").fetchone():
+        return None
+    row = conn.execute("SELECT * FROM guest_messages WHERE status = 'queued' ORDER BY id LIMIT 1").fetchone()
+    if row is None:
+        return None
+    base = conn.execute("SELECT COALESCE(MAX(id), 0) FROM service_requests").fetchone()[0]
+    conn.execute("UPDATE guest_messages SET status = 'running', base_request_id = ? WHERE id = ?", (base, row["id"]))
+    conn.commit()
+    return {**dict(row), "base_request_id": base}
+
+
+# --- Grading against the scenario's ground truth ---------------------------------------------------------------
+
+def grade(expected: str, departments: list[str], status: str) -> str:
+    if status == "error":
+        return "error"
+    if status == "waiting":
+        return "confirmation"  # the agent asked the guest to confirm something – not expected in these scenarios
+    if expected == "none":
+        return "correct" if not departments else "unexpected_ticket"
+    if not departments:
+        return "missing_ticket"
+    return "correct" if expected in departments else "wrong_department"
+
+
+def finish(conn: sqlite3.Connection, message: dict, answer: str, status: str, trace_id: str | None,
+           latency_ms: float, error: str | None = None) -> dict:
+    """Store the agent's answer and grade it. The tickets are the ones the agent created for this room
+    during the run."""
+    tickets = conn.execute(
+        "SELECT id, department FROM service_requests WHERE id > ? AND room_number = ? AND created_by = 'agent' ORDER BY id",
+        (message["base_request_id"], message["room_number"])).fetchall()
+    departments = [t["department"] for t in tickets]
+    outcome = grade(message["expected"], departments, status)
+    conn.execute(
+        "UPDATE guest_messages SET status = ?, answered_at = ?, answer = ?, departments = ?, request_ids = ?, "
+        "outcome = ?, trace_id = ?, latency_ms = ?, error = ? WHERE id = ?",
+        ("error" if status == "error" else "done", clock.iso(conn), (answer or "")[:2000], json.dumps(departments),
+         json.dumps([t["id"] for t in tickets]), outcome, trace_id, round(latency_ms, 1), error, message["id"]))
+    conn.commit()
+    from app.hotel import changes
+
+    changes.bump()
+    return {"outcome": outcome, "departments": departments}
+
+
+async def ask_agent(runner, text: str, session_id: str, context) -> tuple[str, str, str | None, str | None, float]:
+    """One message through the real agent (whatever architecture is active). Returns
+    (answer, status, trace_id, error, latency_ms) – status: ok | waiting | error."""
+    import time
+
+    answer, status, trace_id, error = "", "error", None, None
+    t0 = time.perf_counter()
+    try:
+        async for ev in runner.stream(text, session_id, context):
+            if ev["type"] == "run_started":
+                trace_id = ev["trace_id"]
+            elif ev["type"] == "final":
+                answer, status = ev["answer"], "ok"
+            elif ev["type"] == "confirmation_required":
+                status = "waiting"
+            elif ev["type"] == "error":
+                error = ev["message"]
+    except Exception as exc:  # noqa: BLE001 – a failed run is a result, not a crash
+        error = f"{type(exc).__name__}: {exc}"
+    if error and status == "ok":
+        status = "error"
+    return answer, status, trace_id, error, (time.perf_counter() - t0) * 1000
+
+
+def recover(conn: sqlite3.Connection) -> None:
+    """After a restart a message may be stuck in 'running' – put it back in the queue."""
+    conn.execute("UPDATE guest_messages SET status = 'queued' WHERE status = 'running'")
+    conn.commit()
+
+
+def expected_department(conn: sqlite3.Connection, request_id: int) -> str | None:
+    """Ground truth for a ticket the agent created from a simulated guest message (None for real guests)."""
+    row = conn.execute("SELECT g.expected FROM guest_messages g, json_each(g.request_ids) j WHERE j.value = ? LIMIT 1",
+                       (request_id,)).fetchone()
+    return row["expected"] if row else None
+
+
+# --- Overview for the team view ------------------------------------------------------------------------------
+
+OUTCOME_LABEL = {"correct": "richtig", "wrong_department": "falsche Abteilung", "missing_ticket": "kein Ticket",
+                 "unexpected_ticket": "unnötiges Ticket", "confirmation": "Rückfrage", "error": "Fehler"}
+
+
+def overview(conn: sqlite3.Connection, limit: int = 20) -> dict:
+    counts = {r["outcome"]: r["n"] for r in conn.execute(
+        "SELECT outcome, COUNT(*) AS n FROM guest_messages WHERE outcome IS NOT NULL GROUP BY outcome")}
+    graded = sum(counts.values())
+    status = {r["status"]: r["n"] for r in conn.execute("SELECT status, COUNT(*) AS n FROM guest_messages GROUP BY status")}
+    rows = conn.execute("SELECT id, created_at, answered_at, room_number, guest_name, language, scenario, expected, "
+                        "message, status, answer, departments, outcome, latency_ms FROM guest_messages "
+                        "ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
+    items = []
+    for r in rows:
+        d = dict(r)
+        d["departments"] = json.loads(d["departments"]) if d["departments"] else []
+        d["answer"] = (d["answer"] or "")[:300]
+        items.append(d)
+    return {"enabled": enabled(conn), "graded": graded, "correct": counts.get("correct", 0),
+            "accuracy": round(counts.get("correct", 0) / graded, 3) if graded else None, "outcomes": counts,
+            "queued": status.get("queued", 0) + status.get("running", 0), "skipped": status.get("skipped", 0),
+            "items": items}
