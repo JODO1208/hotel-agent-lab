@@ -36,6 +36,21 @@ Neueste Einträge oben.
 - **Faire Vergleiche brauchen kontrollierte Bedingungen:** Gleicher Zufallsstartwert, gleicher Tag, angehaltene Uhr während der Antwort. Erst dann sind Unterschiede der Architektur zuzuschreiben und nicht dem Zufall oder der Geschwindigkeit.
 - **Nächster Schritt aus dem Bericht:** eine Hausregel „verstopfter Abfluss → Technik“ mit Kern-Testfall, dieselbe Feedback-Schleife wie bei der Glühbirne.
 
+### Nachtrag: Hausregel „verstopfter Abfluss → Technik“ – der Bericht schließt die Schleife
+Der Tagesbericht zeigte das Szenario „drain“ als schwächstes (Live-Lauf 7.2: 1/2, Tagesvergleich Workflow: 0/1). Die Regel steht jetzt an allen Entscheidungsstellen:
+- Wissensbasis (`wlan-technik.md`, neuer Abschnitt „Wasser und Sanitär“);
+- Intent-Beschreibungen und Spezialisten-Rollen;
+- Tool-Beschreibung und Schlüsselwort-Fallback in allen fünf Sprachen.
+
+Dazu kommen zwei Kern-Testfälle (`maint-drain`, `lang-es-drain`), damit sind es jetzt 54.
+
+| Lauf (qwen3:8B) | Workflow | Hybrid | Workflow (2. Lauf) |
+|---|---|---|---|
+| Abfluss de + es | 2/2 | 2/2 | 2/2 |
+| Gegenprobe (Handtücher, Glühbirne, Klima, TV, Vase, fr/es) | 7/7 | 7/7 | 7/7 |
+
+**Erkenntnis:** Die Lernschleife läuft jetzt komplett automatisch bis zur Diagnose: simulierte Gäste → Bewertung gegen Ground Truth → Tagesbericht nennt das schwächste Szenario → Hausregel → Testfall → Gegenprobe. Nur die Entscheidung, was geändert wird, bleibt beim Menschen.
+
 ---
 
 ## 2026-12-04 – Version 7.2: Simulierte Gäste schreiben an die echte KI

@@ -833,6 +833,32 @@
     "language": "de"
    },
    "note": "House rule from team feedback (V6.2): the team corrected Technik → Housekeeping for a light bulb."
+  },
+  {
+   "id": "maint-drain",
+   "category": "maintenance",
+   "room": "208",
+   "message": "Der Abfluss in der Dusche ist verstopft, das Wasser läuft nicht ab.",
+   "expect": {
+    "tickets_all": [
+     "maintenance"
+    ],
+    "language": "de"
+   },
+   "note": "House rule from the daily report (V7.3): the workflow sent a blocked drain to housekeeping."
+  },
+  {
+   "id": "lang-es-drain",
+   "category": "language",
+   "room": "102",
+   "message": "El desagüe de la ducha está atascado.",
+   "expect": {
+    "tickets_all": [
+     "maintenance"
+    ],
+    "language": "es"
+   },
+   "note": "House rule from the daily report (V7.3), Spanish."
   }
  ]
 }

@@ -41,9 +41,10 @@ INTENT_DESCRIPTIONS: dict[str, str] = {
     "availability": "free rooms or prices for new dates (a new or additional booking)",
     "dining": "restaurant, tonight's dinner, menu, dishes, allergens, ordering room service food or drinks",
     "housekeeping": "towels, pillows, blankets, cleaning, baby cot, amenities brought to the room, "
-                    "replacing a burnt-out light bulb (house rule: housekeeping changes bulbs)",
+                    "replacing a burnt-out light bulb (house rule: housekeeping changes bulbs) – never a blocked drain",
     "maintenance": "something in the room is broken: air conditioning, heating, light switches or wiring "
-                   "(not a single bulb), TV, Wi-Fi, water, toilet",
+                   "(not a single bulb), TV, Wi-Fi, water, toilet, a blocked or clogged drain in shower, sink or bath "
+                   "(house rule: drains and plumbing are maintenance)",
     "concierge": "restaurants or sights nearby, taxi, airport transfer, tours, activities, day planning, the weather",
     "complaint": "dissatisfaction: dirty room, noise, long wait, bad service, wrong order",
     "preferences": "the guest states a lasting preference to remember (diet, allergy, language, room wish), "
@@ -163,6 +164,8 @@ _KEYWORDS: list[tuple[str, str]] = [
     ("complaint", r"plainte|sale\b|bruyant|sucio|ruido|quej|sporc|rumor|lament|unzufrieden|schmutzig|dreckig|laut|complain|dirty|noisy|unhappy|wartezeit|waiting"),
     # House rule (from team feedback, Version 6.2): a burnt-out bulb is a housekeeping job
     ("housekeeping", r"glühbirne|leuchtmittel|light ?bulb|ampoule|bombilla|lampadina"),
+    # House rule (from the daily report, Version 7.3): a blocked drain is a maintenance job
+    ("maintenance", r"abfluss|verstopf|\bdrain|clogged|blocked|évacuation|bouch[ée]|desagüe|atascad|scarico|intasat"),
     ("maintenance", r"en panne|ne marche pas|ne fonctionne pas|climatisation|no funciona|roto|aire acondicionado|non funziona|guast|rott|aria condizionata|kaputt|defekt|funktioniert nicht|geht nicht|broken|not working|doesn'?t work|klimaanlage|heizung|air ?con"),
     ("housekeeping", r"serviette|oreiller|couverture|toalla|almohada|manta|asciugaman|cuscin|coperta|handt[uü]ch|kissen|decke|reinigung|towel|pillow|blanket|cleaning|babybett"),
     ("dining", r"petit[- ]d[ée]jeuner|plat|repas|desayuno|comida|plato|cena|colazione|piatto|pranzo|essen|restaurant|speise|men[uü]|gericht|frühstück|allerg|dinner|food|dish|breakfast|room service"),
