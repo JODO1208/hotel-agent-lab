@@ -129,3 +129,10 @@ def test_italian_answer_is_recognised():
 def test_light_bulb_house_rule_in_keyword_fallback():
     assert classify_by_rules("Die Lampe ist aus, bitte eine neue Glühbirne").intent == "housekeeping"
     assert classify_by_rules("Das Licht funktioniert nicht mehr").intent == "maintenance"
+
+
+def test_drain_house_rule_in_keyword_fallback():
+    for text in ("Der Abfluss in der Dusche ist verstopft", "The shower drain is blocked",
+                 "L'évacuation de la douche est bouchée.", "El desagüe de la ducha está atascado.",
+                 "Lo scarico della doccia è intasato."):
+        assert classify_by_rules(text).intent == "maintenance", text

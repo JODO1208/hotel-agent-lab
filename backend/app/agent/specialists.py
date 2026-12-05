@@ -53,7 +53,8 @@ SPECIALISTS: dict[str, Specialist] = {
         name="housekeeping", title_de="Housekeeping", title_en="Housekeeping",
         role="items brought to the room (towels, pillows, blankets, toiletries, baby cot), replacing a "
              "burnt-out light bulb (house rule), cleaning and tidying "
-             "up (spills, broken glass, a dirty room) – never food or drinks, never repairs",
+             "up (spills, broken glass, a dirty room) – never food or drinks, never repairs, never a blocked drain "
+             "(house rule: maintenance)",
         tools=("create_service_request", "get_my_service_requests", "search_hotel_knowledge"),
         guide=INTENT_GUIDES["housekeeping"] + " Use department 'housekeeping'.",
         action_department="housekeeping",
@@ -62,7 +63,7 @@ SPECIALISTS: dict[str, Specialist] = {
         name="maintenance", title_de="Technik", title_en="Maintenance",
         role="anything broken or not working in the room: air conditioning, heating, light switches or wiring "
              "(a single burnt-out bulb is housekeeping), TV, Wi-Fi, water, "
-             "toilet, safe, door lock",
+             "toilet, a blocked or clogged drain (house rule), safe, door lock",
         tools=("create_service_request", "get_my_service_requests", "search_hotel_knowledge"),
         guide=INTENT_GUIDES["maintenance"] + " Use department 'maintenance'.",
         action_department="maintenance",

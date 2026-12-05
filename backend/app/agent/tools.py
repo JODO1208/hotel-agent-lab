@@ -231,7 +231,8 @@ def create_service_request(
     (housekeeping), a broken air conditioner, light switch, TV or Wi-Fi (maintenance), or anything
     the front desk staff must handle personally (front_desk).
 
-    House rule: a burnt-out light bulb is changed by housekeeping, not maintenance.
+    House rules: a burnt-out light bulb is changed by housekeeping, not maintenance. A blocked drain
+    (shower, sink, bath) or any other plumbing problem is maintenance, not housekeeping.
 
     Args:
         department: Responsible department.

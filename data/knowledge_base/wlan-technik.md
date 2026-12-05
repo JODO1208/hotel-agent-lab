@@ -22,6 +22,10 @@ Der Strom im Zimmer wird über den Kartenhalter neben der Tür aktiviert – ste
 
 Ist nur eine Glühbirne durchgebrannt (eine einzelne Lampe bleibt dunkel), tauscht sie bei uns das Housekeeping – sagen Sie einfach Bescheid. Funktionieren Lichtschalter, Steckdosen oder die gesamte Beleuchtung nicht, kommt die Haustechnik.
 
+## Wasser und Sanitär
+
+Ist der Abfluss von Dusche, Waschbecken oder Badewanne verstopft, läuft das Wasser nicht ab, tropft ein Wasserhahn oder spült die Toilette nicht, ist das bei uns ein Fall für die Haustechnik – nicht für das Housekeeping. Bitte versuchen Sie nichts selbst; wir kommen mit dem passenden Werkzeug. Nach der Reparatur reinigt das Housekeeping das Bad bei Bedarf nach.
+
 ## Technischer Service
 
 Unsere Haustechnik ist täglich von 07:00 bis 22:00 Uhr im Haus und nachts in Rufbereitschaft. Dringende Probleme (Wasser, Strom, Heizung, Klimaanlage) bearbeiten wir in der Regel innerhalb von 30 Minuten.
