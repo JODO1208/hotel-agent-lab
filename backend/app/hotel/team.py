@@ -592,7 +592,8 @@ def check_in_guest(conn: sqlite3.Connection, booking_id: int, staff_id: int) -> 
         raise TeamError("This guest is not waiting in the lobby.")
     if row["cleaning_status"] not in ("clean", "inspected"):
         raise TeamError(f"Room {row['room_number']} is still being cleaned – please wait for housekeeping.")
-    conn.execute("UPDATE bookings SET status = 'checked_in', checked_in_by = ? WHERE id = ?", (staff.id, booking_id))
+    conn.execute("UPDATE bookings SET status = 'checked_in', checked_in_by = ?, checked_in_at = ? WHERE id = ?",
+                 (staff.id, _now(conn), booking_id))
     conn.commit()
     changes.bump()
     return {"booking_id": booking_id, "room": row["room_number"], "checked_in_by": f"{staff.first_name}"}

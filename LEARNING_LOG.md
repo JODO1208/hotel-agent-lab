@@ -5,6 +5,39 @@ Neueste Einträge oben.
 
 ---
 
+## 2026-12-05 – Version 7.3: Tagesbericht und Architektur-Vergleich über einen ganzen Tag
+
+### Was gebaut wurde
+- **Tagesbericht** (`app/hotel/day_report.py`, Team → „Tagesbericht“, Markdown-Download):
+  - Reaktions- und Erledigungszeiten als Median und p90 pro Abteilung;
+  - Anfragen pro Stunde, längste Wartezeiten, vom Team umgeleitete Tickets, Eskalationen und abgelehnte Alarme;
+  - Wartezeit in der Lobby (neu: `checked_in_at`), Erledigtes pro Person;
+  - KI-Trefferquote pro Szenario und Sprache mit allen Fehlern;
+  - **Auffälligkeiten** nach festen Regeln: Anfragen außerhalb der Schichtzeiten, p90 über 30 min, Eskalationen, das schwächste Szenario als Kandidat für Hausregel und Testfall, übersprungene Nachrichten.
+  - Für den laufenden Tag rechnet der Bericht bis „jetzt“ (Stand-Uhrzeit).
+- **Tag-Simulation für die Kommandozeile:** `python -m app.evals.cli day --modes workflow,hybrid` simuliert für jede Architektur denselben Tag in einem frischen Demo-Hotel und schreibt Einzelberichte plus einen Vergleich. Während der Agent antwortet, steht die Hoteluhr still. So bekommt jede Architektur exakt dieselben Gäste, auch wenn sie langsamer ist.
+
+### Erster Vergleich (qwen3:8B, 06:00–23:30, je 30 Gästenachrichten)
+| Kennzahl | Workflow | Hybrid |
+|---|---|---|
+| KI-Zuordnung richtig | **97 %** (29/30) | 93 % (28/30) |
+| falsche Abteilung | 1 (Abfluss → Housekeeping) | 0 |
+| Fehler im Lauf | 0 | 2 |
+| Antwortzeit Median / p90 | 10 s / 14 s | 12 s / **108 s** |
+| Team-Reaktion Median / p90 | 5 / 12 min | 5 / 10 min |
+| am Tagesende offen | 5 | 4 |
+
+### Erkenntnisse
+- **Ein Tag sagt mehr als ein Einzeltest:**
+  - Der Workflow ordnet fast alles richtig zu, scheitert aber wiederholt am „verstopften Abfluss“ (auch schon im Live-Lauf 7.2).
+  - Der Hybrid verwechselt keine Abteilung, hat dafür zwei abgebrochene Läufe und lange Ausreißer bei der Antwortzeit (p90 108 s).
+  - Mehr Spezialisten bedeuten mehr Modellaufrufe – und mehr Gelegenheiten, ins Zeitlimit zu laufen. Die Fehlermeldung steht jetzt mit im Bericht.
+- **Nicht jeder Engpass ist ein KI-Problem:** Fünf offene Anfragen am Tagesende liegen am Schichtplan. Nach 19 Uhr ist kein Housekeeping da, nach 20:30 keine Technik. Der Bericht zeigt das als eigene Auffälligkeit.
+- **Faire Vergleiche brauchen kontrollierte Bedingungen:** Gleicher Zufallsstartwert, gleicher Tag, angehaltene Uhr während der Antwort. Erst dann sind Unterschiede der Architektur zuzuschreiben und nicht dem Zufall oder der Geschwindigkeit.
+- **Nächster Schritt aus dem Bericht:** eine Hausregel „verstopfter Abfluss → Technik“ mit Kern-Testfall, dieselbe Feedback-Schleife wie bei der Glühbirne.
+
+---
+
 ## 2026-12-04 – Version 7.2: Simulierte Gäste schreiben an die echte KI
 
 ### Was gebaut wurde

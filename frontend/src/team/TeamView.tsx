@@ -27,6 +27,7 @@ import {
 } from '../lib/api'
 import { formatHotelTime, HotelClockContext, SPEED_LABEL, useHotelClockSource, useHotelNow } from '../lib/hotelClock'
 import { useTeamEvents } from '../lib/teamEvents'
+import { DayReportView } from './DayReportView'
 import { HotelPlan } from './HotelPlan'
 import { LobbyPanel } from './LobbyPanel'
 import { figureState } from './figureState'
@@ -84,7 +85,7 @@ export function TeamView() {
   const [selected, setSelected] = useState<TeamRequest | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
-  const [tab, setTab] = useState<'tasks' | 'plan'>('tasks')
+  const [tab, setTab] = useState<'tasks' | 'plan' | 'report'>('tasks')
   const [myAlerts, setMyAlerts] = useState<{ alert: AlertInfo; request: TeamRequest }[]>([])
   const [lobby, setLobby] = useState<LobbyGuest[]>([])
 
@@ -211,6 +212,7 @@ export function TeamView() {
             [
               ['tasks', 'Aufgaben'],
               ['plan', 'Hotelplan'],
+              ['report', 'Tagesbericht'],
             ] as const
           ).map(([k, label]) => (
             <button
@@ -333,7 +335,9 @@ export function TeamView() {
 
       {myAlerts.length > 0 && <AlertInbox alerts={myAlerts} onRespond={respond} onOpen={refreshSelected} />}
 
-      {tab === 'plan' ? (
+      {tab === 'report' ? (
+        <DayReportView today={clock?.date ?? null} />
+      ) : tab === 'plan' ? (
         <HotelPlan
           me={me}
           onOpenRequest={(id) => {
