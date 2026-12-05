@@ -257,6 +257,40 @@ def guests_overview(conn: Db, limit: Annotated[int, Query(ge=1, le=100)] = 20):
     return guest_sim.overview(conn, limit)
 
 
+# --- Daily report (Version 7.3) ---------------------------------------------------------------------------
+
+def _report_day(conn, day: str | None):
+    from datetime import date
+
+    from app.hotel import simulation
+
+    if day is None:
+        return simulation.current_date(conn)
+    try:
+        return date.fromisoformat(day)
+    except ValueError:
+        raise HTTPException(status_code=422, detail="day must be YYYY-MM-DD") from None
+
+
+@router.get("/report")
+def day_report(conn: Db, day: Annotated[str | None, Query(max_length=10)] = None):
+    """How the hotel day went: reaction and completion times, misrouting, escalations, lobby, AI accuracy."""
+    from app.hotel import day_report as report
+
+    return report.build(conn, _report_day(conn, day))
+
+
+@router.get("/report.md")
+def day_report_markdown(conn: Db, day: Annotated[str | None, Query(max_length=10)] = None):
+    from fastapi.responses import PlainTextResponse
+
+    from app.hotel import day_report as report
+
+    d = _report_day(conn, day)
+    return PlainTextResponse(report.to_markdown(report.build(conn, d)), media_type="text/markdown; charset=utf-8",
+                             headers={"Content-Disposition": f'attachment; filename="tagesbericht-{d.isoformat()}.md"'})
+
+
 @router.put("/staff/{staff_id}/autopilot", response_model=team.Staff)
 def staff_autopilot(conn: Db, staff_id: RequestId, body: ToggleBody):
     """`enabled = false`: a person plays this staff member – the autopilot leaves them alone."""

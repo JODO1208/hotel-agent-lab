@@ -4,6 +4,7 @@
     python -m app.evals.cli agent --mode simple --label "MVP loop"
     python -m app.evals.cli agent --prompt minimal --no-rag --cases stay-late-1h info-pool-en
     python -m app.evals.cli retrieval --chunk-size 400 --no-instruction
+    python -m app.evals.cli day --modes workflow,hybrid           # simulate a hotel day per architecture (7.3)
 """
 
 import argparse
@@ -37,6 +38,12 @@ def main() -> None:
     b.add_argument("--modes", default="workflow,hybrid,multi")
     b.add_argument("--model")
     b.add_argument("--cases", nargs="*")
+    d = sub.add_parser("day", help="simulate a whole hotel day (staff + guests) per architecture, with daily report")
+    d.add_argument("--modes", default="workflow,hybrid")
+    d.add_argument("--model")
+    d.add_argument("--date", type=lambda v: datetime.strptime(v, "%Y-%m-%d").date(), help="hotel day (default: today)")
+    d.add_argument("--from", dest="start", default="06:00")
+    d.add_argument("--to", dest="end", default="23:30")
     r = sub.add_parser("retrieval")
     r.add_argument("--label", default="")
     r.add_argument("--chunk-size", type=int, default=700)
@@ -73,6 +80,10 @@ def main() -> None:
         report = write_report(runs, settings.eval_dir)
         print("\n" + "\n".join(line for line in report.read_text(encoding="utf-8").splitlines()[:12]))
         print(f"\nReport: {report}")
+        return
+
+    if args.kind == "day":
+        asyncio.run(_simulate_days(args, settings))
         return
 
     if args.kind == "agent":
@@ -117,6 +128,71 @@ def main() -> None:
                       f"Ø top score {m['avg_top_score']:.2f}")
         else:
             print("failed:", run.error)
+
+
+async def _simulate_days(args, settings) -> None:
+    """One fresh demo hotel per architecture, the same seeded day, then a comparison report (Markdown)."""
+    import shutil
+    import tempfile
+    from datetime import date, time
+    from pathlib import Path
+
+    from langgraph.checkpoint.memory import InMemorySaver
+
+    from app.agent.context import GuestContext
+    from app.agent.trace import TraceStore
+    from app.db.connection import connect
+    from app.db.seed import build_database
+    from app.hotel import day_report, guest_sim
+    from app.hotel.day_run import run_day
+    from app.integrations.services import build_integrations
+    from app.llm.providers import get_chat_model
+    from app.services import build_runner
+
+    day = args.date or date.today()
+    knowledge = build_knowledge_base(settings)
+    knowledge.ensure_index()
+    integrations = build_integrations(settings.model_copy(update={"weather_mode": "simulated", "currency_mode": "simulated"}))
+    tmp = Path(tempfile.mkdtemp(prefix="hal-day-"))
+    reports: dict[str, dict] = {}
+    stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+    try:
+        for mode in [m.strip() for m in args.modes.split(",") if m.strip()]:
+            variant = settings.model_copy(update={"agent_mode": mode, "llm_model": args.model or settings.llm_model,
+                                                  "hotel_today": day.isoformat()})
+            runner = build_runner(variant, InMemorySaver(), TraceStore(max_traces=500), get_chat_model(variant))
+            db = tmp / f"{mode}.db"
+            build_database(db, day)
+            conn = connect(db)
+            print(f"\n=== {mode} · {day:%d.%m.%Y} {args.start}–{args.end} ===")
+
+            async def ask(message: dict):
+                context = GuestContext(db_path=str(db), today=day, room_number=message["room_number"],
+                                       knowledge=knowledge if variant.rag_enabled else None, rag_top_k=variant.rag_top_k,
+                                       rag_min_score=variant.rag_min_score, integrations=integrations,
+                                       guest_message=message["message"])
+                return await guest_sim.ask_agent(runner, message["message"], f"day-{mode}-{message['id']}", context)
+
+            def progress(message: dict, graded: dict) -> None:
+                print(f"{message['created_at'][11:16]} {message['room_number']} {message['language']} "
+                      f"{message['scenario']:<20} {graded['outcome']:<18} {', '.join(graded['departments']) or '–'}")
+
+            await run_day(conn, ask, day, time.fromisoformat(args.start), time.fromisoformat(args.end),
+                          escalation_minutes=settings.alert_escalation_minutes, on_message=progress)
+            report = day_report.build(conn, day)
+            conn.close()
+            reports[mode] = report
+            path = settings.eval_dir / f"day-{stamp}-{mode}.md"
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(day_report.to_markdown(report, f"Tagesbericht {mode}"), encoding="utf-8")
+            print(f"Bericht: {path}")
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+    if len(reports) > 1:
+        path = settings.eval_dir / f"day-{stamp}-vergleich.md"
+        path.write_text(day_report.comparison_markdown(reports, day), encoding="utf-8")
+        print("\n" + path.read_text(encoding="utf-8"))
+        print(f"Vergleich: {path}")
 
 
 if __name__ == "__main__":

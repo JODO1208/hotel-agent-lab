@@ -111,10 +111,10 @@ hotel-agent-lab/
   - [x] 6.4 Benchmark and guest simulation: 25 realistic guest requests in five languages (`python -m app.evals.cli benchmark`) run against workflow, hybrid and multi-agent, with a Markdown comparison report (honesty, actions, language, consistency of repeated requests); the hotel has its own date – "next day" runs departures (room becomes dirty, departure cleaning is alerted), arrivals (guests wait in the lobby), new reservations; walk-in guests; the front desk checks guests in only once housekeeping has cleaned the room
   - [x] 6.3 Escalation and live updates: alerts nobody accepts escalate to the department lead, then to the shift lead (priority raised, logged); the team view and the hotel plan update instantly via Server-Sent Events instead of polling
   - [x] 6.5 UI clean-up: the hotel plan is now a flat 2D cross-section (roof, four guest floors, ground floor with reception & lobby, basement) – room tiles coloured by their requests, cleaning state, guest, round staff avatars by job; wraps to five rooms per row on phones; compact alarm inbox (three visible, rest on demand), one profile bar for login/presence/filter, browser back/forward between areas, empty state for agent runs
-- [ ] **Version 7 – Test operation (simulated hotel days)**
+- [x] **Version 7 – Test operation (simulated hotel days)**
   - [x] 7.1 Hotel clock and staff simulation: the hotel has its own clock (pause, real time, 1 / 5 / 15 hotel minutes per second) that every timestamp and every waiting rule uses; the day follows it (new day at midnight, check-out 11:00, check-in 15:00). Rule-based, seeded staff autopilot – early/late shifts, a 30-minute break, reaction time to alerts (busy people decline), work time per task type, front desk checks guests in and answers questions, kitchen prepares orders – using the same team functions as people do; you can play one staff member yourself; live feed "Gerade im Hotel"; reset with automatic backup
   - [x] 7.2 Guest generator: ten scenarios with ground truth (which department must get a ticket – or none, for plain questions), daily rhythm scaled by occupancy, five languages; messages run one at a time through the real agent (whatever architecture is active) and are graded against the scenario (correct, wrong department, missing ticket, unexpected ticket); simulated staff reassign misrouted tickets, which fills the routing feedback; queue limit records "skipped" when the clock outruns the model
-  - [ ] 7.3 Daily report: reaction and completion times, misrouting, escalations, lobby waiting time; `simulate a day` from the command line to compare architectures
+  - [x] 7.3 Daily report (team view → Tagesbericht, Markdown download): reaction and completion times as median / p90 per department, requests per hour, longest waits, misrouting corrected by the team, escalations, lobby waiting time, AI accuracy per scenario and language, rule-based findings (e.g. requests outside shift hours); `python -m app.evals.cli day --modes workflow,hybrid` simulates the same seeded day for each architecture (clock paused while the agent answers, so the comparison is fair) and writes a comparison report
 
 ## Principles
 
@@ -191,6 +191,7 @@ Evaluations (real model, results appear in AI Lab → Evaluation; `benchmark` wr
 .venv/bin/python -m app.evals.cli agent --mode simple --label mvp # compare with the MVP loop
 .venv/bin/python -m app.evals.cli retrieval --chunk-size 400      # retrieval only, seconds
 .venv/bin/python -m app.evals.cli benchmark --modes workflow,hybrid,multi   # 25 guest requests, ~20 min
+.venv/bin/python -m app.evals.cli day --modes workflow,hybrid             # a simulated hotel day per architecture (7.3)
 ```
 
 Voice: with the `voice` extra installed, the guest chat shows a microphone button. The first recording

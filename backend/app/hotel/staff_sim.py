@@ -262,6 +262,15 @@ def hotel_tick(conn: sqlite3.Connection, escalation_minutes: float) -> float:
     speed = clock.speed(conn)
     if speed == 0:
         return 1.0  # paused: time stands still, nothing is due
+    autopilot = advance(conn, escalation_minutes)
+    if speed >= 300:
+        return 0.5
+    return 1.0 if speed > 1 or autopilot else 15.0
+
+
+def advance(conn: sqlite3.Connection, escalation_minutes: float, staff: bool | None = None) -> bool:
+    """Everything due at the current hotel time: day events, simulated staff (if on), escalation.
+    Also used step by step by the day simulation (Version 7.3). Returns whether the staff autopilot ran."""
     done = simulation.run_due(conn)
     for day in done["days"]:
         _say(conn, f"Neuer Hoteltag: {date.fromisoformat(day):%d.%m.%Y}")
@@ -270,11 +279,9 @@ def hotel_tick(conn: sqlite3.Connection, escalation_minutes: float) -> float:
                    f"{', '.join(d['room'] for d in done['departures'])} müssen gereinigt werden")
     if done["arrivals"]:
         _say(conn, f"Check-in-Zeit: {len(done['arrivals'])} Gast/Gäste warten in der Lobby")
-    autopilot = enabled(conn)
+    autopilot = enabled(conn) if staff is None else staff
     if autopilot:
         tick(conn)  # staff first: whoever answers in time prevents the escalation
     for rid in team.escalate_overdue(conn, escalation_minutes):
         _say(conn, f"Eskalation: Aufgabe #{rid} – niemand hat rechtzeitig angenommen")
-    if speed >= 300:
-        return 0.5
-    return 1.0 if speed > 1 or autopilot else 15.0
+    return autopilot

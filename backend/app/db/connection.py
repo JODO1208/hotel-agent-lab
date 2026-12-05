@@ -55,6 +55,7 @@ _ADDED_COLUMNS = {
     "bookings": [
         ("arrived_at", "TEXT"),
         ("checked_in_by", "INTEGER REFERENCES staff(id)"),
+        ("checked_in_at", "TEXT"),
     ],
 }
 

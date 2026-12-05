@@ -218,6 +218,49 @@ export interface HotelClock {
   log: { time: string; text: string }[]
 }
 
+/** Daily report (Version 7.3) */
+export interface Stats {
+  n: number
+  avg: number | null
+  median: number | null
+  p90: number | null
+  max: number | null
+}
+export interface DayReport {
+  date: string
+  as_of: string | null // hotel time if the day is still running
+  totals: {
+    requests: number
+    cancelled: number
+    open_at_end: number
+    by_source: Record<string, number>
+    escalations: number
+    declined_alerts: number
+    reassigned: number
+  }
+  reaction: Stats
+  completion: Stats
+  departments: { department: string; label: string; requests: number; done: number; open_at_end: number; reaction: Stats; completion: Stats }[]
+  hourly: number[]
+  longest_waits: { id: number; room: string; department: string; created_at: string; minutes: number; claimed: boolean; description: string }[]
+  reassigned: { request_id: number; from_department: string; to_department: string; text: string | null; created_by: string; description: string }[]
+  ai: {
+    messages: number
+    graded: number
+    correct: number
+    accuracy: number | null
+    outcomes: Record<string, number>
+    skipped: number
+    latency_s: Stats
+    by_scenario: { scenario: string; expected: string | null; total: number; correct: number; accuracy: number }[]
+    by_language: { language: string; total: number; correct: number; accuracy: number }[]
+    mistakes: { time: string; room: string; language: string; message: string; expected: string; got: string[]; outcome: string }[]
+  }
+  lobby: { arrivals: number; checked_in: number; wait: Stats; still_waiting: number }
+  staff: { name: string; department: string; completed: number }[]
+  findings: string[]
+}
+
 /** Simulated guest messages with ground truth and graded outcome (Version 7.2) */
 export type GuestOutcome = 'correct' | 'wrong_department' | 'missing_ticket' | 'unexpected_ticket' | 'confirmation' | 'error'
 export interface GuestMessage {
@@ -446,6 +489,7 @@ export const teamApi = {
     postJson<StaffMember>(`/team/staff/${staffId}/autopilot`, { enabled }, 'PUT'),
   setGuests: (enabled: boolean) => postJson<HotelClock>('/team/simulation/guests', { enabled }, 'PUT'),
   guests: () => getJson<GuestSimOverview>('/team/simulation/guests'),
+  report: (day?: string) => getJson<DayReport>(`/team/report${day ? `?day=${day}` : ''}`),
   resetSimulation: () => postJson<{ backup: string | null }>('/team/simulation/reset', {}),
 }
 

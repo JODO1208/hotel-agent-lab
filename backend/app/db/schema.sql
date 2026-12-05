@@ -71,6 +71,7 @@ CREATE TABLE IF NOT EXISTS bookings (
     notes               TEXT,
     arrived_at          TEXT,            -- Version 6.4: guest is waiting in the lobby (status still 'confirmed')
     checked_in_by       INTEGER REFERENCES staff(id),
+    checked_in_at       TEXT,            -- Version 7.3: lobby waiting time = checked_in_at − arrived_at
     CHECK (check_out > check_in)
 );
 CREATE INDEX IF NOT EXISTS idx_bookings_room_dates ON bookings(room_number, check_in, check_out);
