@@ -142,6 +142,16 @@ async def _guest_loop(app: FastAPI, settings: Settings) -> None:
             await asyncio.sleep(5)
 
 
+def _build_speaker(settings: Settings):
+    """Piper is optional (GPL, separate program): without it – or without voices – the browser reads aloud."""
+    from app.voice.speaker import Speaker, piper_installed
+
+    if not settings.tts_enabled:
+        return None
+    speaker = Speaker(settings.voice_model_dir / "piper")
+    return speaker if speaker.languages() and piper_installed() else None
+
+
 def _build_transcriber(settings: Settings) -> Transcriber | None:
     """Whisper is optional: without the `voice` extra the microphone is simply not offered."""
     if not settings.voice_enabled or not WhisperTranscriber.available():
@@ -155,6 +165,7 @@ def create_app(
     embeddings: Embeddings | None = None,
     transcriber: Transcriber | None = None,
     integrations: Integrations | None = None,
+    speaker=None,
 ) -> FastAPI:
     """`chat_model`, `embeddings` and `transcriber` can be injected (tests use fakes instead of Ollama/Whisper)."""
     settings = settings or get_settings()
@@ -172,6 +183,8 @@ def create_app(
         app.state.eval_task = None
         app.state.transcriber = transcriber or _build_transcriber(settings)
         app.state.voice_pending = 0
+        app.state.speak_pending = 0
+        app.state.speaker = speaker if speaker is not None else await asyncio.to_thread(_build_speaker, settings)
         app.state.integrations = integrations or build_integrations(settings)
         hotel_loop = asyncio.create_task(_hotel_loop(settings)) if settings.team_enabled else None
         # Building the RAG index calls the embedding model – run it off the event loop.
@@ -194,7 +207,7 @@ def create_app(
     production = settings.app_env == "production"
     app = FastAPI(
         title=settings.app_name,
-        version="0.20.1",
+        version="0.21.0",
         lifespan=lifespan,
         # Interactive docs reveal the whole API surface – development only.
         docs_url=None if production else "/docs",

@@ -34,7 +34,7 @@ def settings(db_path):
     # The hashing fake has no query instruction and lower absolute scores, hence the lower threshold.
     return Settings(database_path=db_path, hotel_today=REF.isoformat(), vector_store_dir=db_path.parent / "vs",
                     eval_dir=db_path.parent / "evals", embedding_query_instruction="", rag_min_score=0.1,
-                    real_time_clock=False, simulation_always_on=False,
+                    real_time_clock=False, simulation_always_on=False, tts_enabled=False,
                     _env_file=None)
 
 

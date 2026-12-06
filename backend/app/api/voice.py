@@ -1,7 +1,8 @@
 """Voice endpoints (Version 5.2).
 
-GET  /api/voice/status      – can the guest UI offer the microphone?
+GET  /api/voice/status      – can the guest UI offer the microphone? Which languages can be read aloud?
 POST /api/voice/transcribe  – raw audio body (the browser's MediaRecorder output) -> text
+POST /api/voice/speak       – text -> WAV, local neural voice (Version 7.7)
 
 The transcript is NOT sent to the agent here. The browser shows it first and then sends it to
 /api/chat like typed text (with channel="voice"). Keeping the two steps apart lets the guest
@@ -19,7 +20,10 @@ import time
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
+from pydantic import Field
+
 from app.config import Settings
+from app.voice.speaker import MAX_CHARS, Speaker, SpeechError
 from app.voice.transcriber import AudioError, Transcriber, decode_audio
 
 router = APIRouter(tags=["voice"])
@@ -34,6 +38,12 @@ class VoiceStatus(BaseModel):
     model: str | None = None
     loaded: bool = False
     max_seconds: float
+    speech_languages: list[str] = []  # Version 7.7: languages with a local neural voice
+
+
+class SpeakIn(BaseModel):
+    text: str = Field(min_length=1, max_length=4000)  # trimmed to MAX_CHARS for the voice
+    language: str = Field(pattern=r"^(de|en|fr|es|it)$")
 
 
 class TranscriptionOut(BaseModel):
@@ -59,7 +69,33 @@ def voice_status(request: Request):
     t = _transcriber(request)
     return VoiceStatus(enabled=settings.voice_enabled, available=t is not None,
                        model=t.model_name if t else None, loaded=bool(t and t.loaded),
-                       max_seconds=settings.voice_max_seconds)
+                       max_seconds=settings.voice_max_seconds,
+                       speech_languages=_speaker(request).languages() if _speaker(request) else [])
+
+
+def _speaker(request: Request) -> Speaker | None:
+    return getattr(request.app.state, "speaker", None)
+
+
+@router.post("/voice/speak")
+async def speak(request: Request, body: SpeakIn):
+    """Read an answer aloud with a local neural voice (Piper). Nothing is stored; at most two at a time."""
+    from fastapi.responses import Response
+
+    speaker = _speaker(request)
+    if speaker is None or body.language not in speaker.languages():
+        raise HTTPException(status_code=503, detail="No voice for this language on this server.")
+    state = request.app.state
+    if state.speak_pending > MAX_WAITING:
+        raise HTTPException(status_code=429, detail="Speech output is busy.")
+    state.speak_pending += 1
+    try:
+        audio = await asyncio.to_thread(speaker.synthesize, body.text[:MAX_CHARS], body.language)
+    except SpeechError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from None
+    finally:
+        state.speak_pending -= 1
+    return Response(audio, media_type="audio/wav", headers={"Cache-Control": "no-store"})
 
 
 async def _read_limited(request: Request, limit: int) -> bytes:
