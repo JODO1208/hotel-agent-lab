@@ -5,6 +5,30 @@ Neueste Einträge oben.
 
 ---
 
+## 2026-12-06 – Version 7.7: Eine natürliche Stimme für die Rezeption
+
+### Anlass
+Die vorgelesenen Antworten klangen „wirklich schrecklich“. Ursache: Die App nutzte die Stimmen des Browsers bzw. von macOS. Auf dem Mac waren nur die einfachen Kompaktstimmen installiert. Schlimmer noch: Der Code nahm einfach die erste passende Stimme, und macOS liefert für Deutsch auch Spaßstimmen wie „Grandpa“, „Rocko“ oder „Bubbles“ mit.
+
+### Was gebaut wurde
+- **Lokale neuronale Stimmen mit Piper** (`app/voice/speaker.py`, `POST /api/voice/speak`): je Sprache eine freundliche Frauenstimme:
+  - Deutsch: Kerstin
+  - Englisch: Cori
+  - Französisch: Siwis
+  - Spanisch: Daniela
+  - Italienisch: Serena
+
+  Ein Satz braucht etwa 0,4 s, alles läuft auf dem eigenen Rechner (wie Whisper), ohne Cloud und ohne API-Key.
+- **Download mit Prüfung:** `python -m app.voice.speaker download` lädt die Stimmen von einem festen Stand des Piper-Katalogs (fester Commit statt „latest“) und prüft jede Datei per Prüfsumme. Die Modelle (~460 MB) liegen in `data/models/piper`, nicht im Repo.
+- **Rückfall im Browser:** Ohne Piper liest weiterhin der Browser vor – jetzt mit der besten installierten Stimme (Premium/Enhanced bevorzugt), nie mit Spaßstimmen und nie mit Cloud-Stimmen.
+
+### Erkenntnisse
+- **Lizenzen gehören zur Architektur:** piper-tts steht unter GPL-3.0, das Projekt unter MIT. Darum ist Piper ein *optionales* Extra und läuft als eigenes Programm (`python -m piper`, Text über stdin, WAV über stdout). Es wird nie importiert, der MIT-Code bleibt getrennt. Auch die Stimmen haben eigene Lizenzen (CC0, gemeinfrei, CC-BY, CC-BY-SA); die MODEL_CARD liegt jeweils daneben.
+- **„Funktioniert“ heißt nicht „ist gut“:** Die alte Sprachausgabe war technisch korrekt und trotzdem unbrauchbar. Qualität der Stimme ist Teil der User Experience und braucht einen eigenen Test – hier eine Hörprobe je Sprache.
+- **Lieferkette absichern:** Modelle aus dem Internet werden auf einen festen Stand gepinnt und per Prüfsumme verifiziert, Texte gehen ohne Shell und mit Längenlimit an das Programm.
+
+---
+
 ## 2026-12-06 – Version 7.6: Keine Aufgabe bleibt liegen
 
 ### Anlass

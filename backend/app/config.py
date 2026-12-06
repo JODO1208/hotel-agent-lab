@@ -69,6 +69,9 @@ class Settings(BaseSettings):
     # small + vocabulary hint 1.5 % WER at ~2 s, base + hint 5.5 % at ~0.6 s ("Norden" instead of "morgen").
     voice_model: str = "small"
     voice_model_dir: Path = REPO_ROOT / "data" / "models"
+    # Speech output (Version 7.7): local neural voices with Piper (optional extra: pip install -e ".[tts]",
+    # then `python -m app.voice.speaker download`). Without them the browser's own voices are used.
+    tts_enabled: bool = True
     voice_max_seconds: float = 30.0
     voice_max_bytes: int = 2_000_000
     # Below this confidence the transcript is not sent automatically – the guest checks it first.

@@ -1,6 +1,6 @@
 [project]
 name = "hotel-agent-lab-backend"
-version = "0.20.1"
+version = "0.21.0"
 description = "Backend of Hotel Agent Lab: FastAPI, simulated hotel data, LangGraph workflow and RAG."
 requires-python = ">=3.11"
 license = "MIT"
@@ -22,6 +22,11 @@ dependencies = [
 voice = [
     "faster-whisper>=1.2.1",
     "av>=16",
+]
+# Speech output (Version 7.7): local neural voices. piper-tts is GPL-3.0 – it is only started as a separate
+# program (python -m piper), never imported. Voices: python -m app.voice.speaker download (~460 MB).
+tts = [
+    "piper-tts==1.9.0",
 ]
 dev = [
     "pytest>=9.2",
