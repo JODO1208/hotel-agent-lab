@@ -208,10 +208,7 @@ export interface StaffMember {
 
 /** Hotel clock and staff simulation (Version 7.1) */
 export interface HotelClock {
-  now: string // hotel time, local ISO without zone
-  speed: number // 0 pause · 1 real time · 60 / 300 / 900 hotel seconds per real second
-  speeds: number[]
-  running: boolean
+  now: string // hotel time = real local time (7.3.1), ISO without zone
   date: string
   autopilot: boolean
   guests: boolean // Version 7.2: simulated guests write to the agent
@@ -465,7 +462,6 @@ export const teamApi = {
   lobby: () => getJson<LobbyGuest[]>('/team/lobby'),
   checkIn: (bookingId: number, staff_id: number) =>
     postJson<{ booking_id: number; room: string }>(`/team/lobby/${bookingId}/check-in`, { staff_id }),
-  advanceDay: () => postJson<{ events: SimulationEvents; state: SimulationState }>('/team/simulation/advance', {}),
   walkIn: () =>
     postJson<{ booking: { guest: string; room: string; nights: number }; state: SimulationState }>('/team/simulation/walk-in', {}),
   alerts: (staffId: number) => getJson<{ alert: AlertInfo; request: TeamRequest }[]>(`/team/alerts?staff_id=${staffId}`),
@@ -483,7 +479,6 @@ export const teamApi = {
   advanceOrder: (id: number, staff_id: number) => postJson<KitchenOrder>(`/team/orders/${id}/advance`, { staff_id }),
   // Version 7.1: hotel clock and staff simulation
   clock: () => getJson<HotelClock>('/team/clock'),
-  setSpeed: (speed: number) => postJson<HotelClock>('/team/clock', { speed }, 'PUT'),
   setAutopilot: (enabled: boolean) => postJson<HotelClock>('/team/simulation/autopilot', { enabled }, 'PUT'),
   setStaffAutopilot: (staffId: number, enabled: boolean) =>
     postJson<StaffMember>(`/team/staff/${staffId}/autopilot`, { enabled }, 'PUT'),

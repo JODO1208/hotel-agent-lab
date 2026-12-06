@@ -5,6 +5,19 @@ Neueste Einträge oben.
 
 ---
 
+## 2026-12-05 – Version 7.3.1: Die App läuft nur noch in Echtzeit
+
+### Was sich geändert hat
+- Die Hoteluhr in der App ist jetzt **immer die echte Uhrzeit des Rechners** – bei 14:21 Uhr steht in der App 14:21 Uhr. Beim Start und nach „Zurücksetzen“ wird sie auf die echte Zeit gestellt.
+- **Entfernt:** Pause, Zeitraffer und „Nächster Tag“ aus der App (Bedienung und API). Neue Gäste kommen um 15 Uhr oder als Walk-in, Anfragen kann man jederzeit selbst stellen.
+- **Geblieben:** Die verstellbare Uhr im Hintergrund. Sie wird nur noch für die Tag-Simulation auf der Kommandozeile (`cli day`) und die Tests genutzt. Dort ist sie nötig, um denselben Tag reproduzierbar für mehrere Architektur-Varianten durchzuspielen.
+- Das Testhotel lag durch frühere Zeitraffer-Läufe schon beim 9. Dezember. Eine Uhr kann nicht zurücklaufen, deshalb wurde es einmal zurückgesetzt; die alte Datenbank ist in `data/runtime/backups/` gesichert.
+
+### Erkenntnis
+- **Eine Abstraktion lohnt sich, auch wenn die Funktion wegfällt.** Weil alle Zeitstempel über `clock.py` laufen, war die Umstellung auf Echtzeit eine Zeile beim Start. Tests und Tag-Simulation behalten trotzdem ihre kontrollierte Uhr. Für Nutzer ist „die Zeit in der App = meine Uhrzeit“ verständlicher als ein Zeitraffer.
+
+---
+
 ## 2026-12-05 – Version 7.3: Tagesbericht und Architektur-Vergleich über einen ganzen Tag
 
 ### Was gebaut wurde

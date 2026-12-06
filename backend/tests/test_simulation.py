@@ -2,6 +2,7 @@
 
 from datetime import date, timedelta
 
+from app.db.connection import connect
 from app.hotel import simulation, team
 from tests.conftest import REF
 
@@ -121,7 +122,11 @@ def test_check_in_needs_front_desk_and_a_clean_room(conn):
 def test_simulation_api_and_chat_uses_hotel_date(make_client, settings):
     client = make_client()
     before = client.get("/api/team/simulation").json()
-    after = client.post("/api/team/simulation/advance").json()
+    assert client.post("/api/team/simulation/advance").status_code == 404  # 7.3.1: the day follows the real clock
+    conn = connect(settings.database_path)
+    simulation.advance_day(conn)  # still used by tests and the step-by-step day simulation
+    conn.close()
+    after = {"state": client.get("/api/team/simulation").json()}
     assert date.fromisoformat(after["state"]["date"]) == date.fromisoformat(before["date"]) + timedelta(days=1)
     assert client.post("/api/team/simulation/walk-in").status_code in (200, 409)
     # Without HOTEL_TODAY the chat context follows the simulated date

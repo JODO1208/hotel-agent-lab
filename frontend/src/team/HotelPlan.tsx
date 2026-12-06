@@ -1,5 +1,5 @@
 import { type CSSProperties, type ReactNode, useMemo, useState } from 'react'
-import { BedDouble, Bot, MessagesSquare, CalendarDays, FastForward, MousePointerClick, Pause, Play, RotateCcw, SkipForward, Sparkles, UserPlus, Wrench } from 'lucide-react'
+import { BedDouble, Bot, MessagesSquare, CalendarDays, MousePointerClick, RotateCcw, Sparkles, UserPlus, Wrench } from 'lucide-react'
 import {
   type GuestSimOverview,
   type HotelPlan as Plan,
@@ -11,7 +11,7 @@ import {
   teamApi,
 } from '../lib/api'
 import { figureState } from './figureState'
-import { formatHotelTime, SPEED_LABEL, useHotelNow } from '../lib/hotelClock'
+import { formatHotelTime, useHotelNow } from '../lib/hotelClock'
 import { useTeamEvents } from '../lib/teamEvents'
 import { GuestFeed } from './GuestFeed'
 import { LobbyPanel } from './LobbyPanel'
@@ -195,24 +195,6 @@ export function HotelPlan({ onOpenRequest, me }: { onOpenRequest: (id: number) =
     setGuests(await teamApi.guests().catch(() => null))
   }
 
-  const nextDay = async () => {
-    setBusy(true)
-    try {
-      const { events: e } = await teamApi.advanceDay()
-      const day = new Date(`${e.date}T12:00:00`).toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'short' })
-      setLog((l) => [
-        `${day}: ${e.departures.length} Abreise(n), ${e.arrivals.length} Ankunft/Ankünfte, ${e.new_bookings.length} neue Buchung(en)` +
-          (e.departures.length ? ` · abgereist: ${e.departures.map((d) => `${d.room} ${d.guest}`).join(', ')}` : '') +
-          (e.arrivals.length ? ` · in der Lobby: ${e.arrivals.map((d) => `${d.guest} (${d.room})`).join(', ')}` : ''),
-        ...l.slice(0, 3),
-      ])
-      await refresh()
-      refreshClock()
-    } finally {
-      setBusy(false)
-    }
-  }
-
   /** Clock / autopilot controls: apply, then re-sync the clock shown everywhere in the team view. */
   const control = async (fn: () => Promise<unknown>) => {
     await fn().catch(() => undefined)
@@ -281,27 +263,8 @@ export function HotelPlan({ onOpenRequest, me }: { onOpenRequest: (id: number) =
             </div>
           </div>
 
-          {/* Version 7.1: hotel clock and staff simulation */}
+          {/* Version 7.1/7.2: staff and guest simulation – the hotel clock is the real local time (7.3.1) */}
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2.5 rounded-b-2xl border-t border-line bg-paper/50 px-5 py-2.5">
-            {clock && (
-              <div className="flex max-w-full flex-wrap rounded-lg border border-line bg-card p-0.5 text-xs" role="group" aria-label="Tempo der Hoteluhr">
-                {clock.speeds.map((v) => (
-                  <button
-                    key={v}
-                    type="button"
-                    aria-pressed={clock.speed === v}
-                    onClick={() => void control(() => teamApi.setSpeed(v))}
-                    title={v === 0 ? 'Hoteluhr anhalten' : v === 1 ? 'Hoteluhr läuft wie eine echte Uhr' : `Zeitraffer: ${SPEED_LABEL[v]} Hotelzeit pro Sekunde`}
-                    className={`inline-flex items-center gap-1 rounded-md px-2 py-1 transition-colors ${
-                      clock.speed === v ? 'bg-ink text-white' : 'text-muted hover:text-ink'
-                    }`}
-                  >
-                    {v === 0 ? <Pause className="size-3" aria-hidden /> : v > 1 ? <FastForward className="size-3" aria-hidden /> : <Play className="size-3" aria-hidden />}
-                    {SPEED_LABEL[v] ?? `${v}×`}
-                  </button>
-                ))}
-              </div>
-            )}
             {clock && (
               <Switch
                 on={clock.autopilot}
@@ -324,9 +287,6 @@ export function HotelPlan({ onOpenRequest, me }: { onOpenRequest: (id: number) =
               <button type="button" className="btn" disabled={busy} onClick={() => void walkIn()}>
                 <UserPlus className="size-4" aria-hidden /> Walk-in-Gast
               </button>
-              <button type="button" className="btn" disabled={busy} onClick={() => void nextDay()} title="Sofort zum nächsten Morgen: Abreisen und Ankünfte des Tages laufen gleich mit">
-                <SkipForward className="size-4" aria-hidden /> Nächster Tag
-              </button>
               {confirmReset ? (
                 <span className="flex items-center gap-1.5">
                   <button type="button" className="btn border-alert text-alert hover:border-alert hover:text-alert" disabled={busy} onClick={() => void reset()}>
@@ -345,7 +305,7 @@ export function HotelPlan({ onOpenRequest, me }: { onOpenRequest: (id: number) =
           </div>
           {confirmReset && (
             <p className="border-t border-line px-5 py-2 text-xs text-muted">
-              Das Testhotel startet neu (heute, 08:00 Uhr, alle Aufgaben und Gäste wie beim ersten Start). Die jetzige Datenbank wird
+              Das Testhotel startet neu (heute, zur echten Uhrzeit, alle Aufgaben und Gäste wie beim ersten Start). Die jetzige Datenbank wird
               vorher gesichert (data/runtime/backups, die letzten fünf).
             </p>
           )}

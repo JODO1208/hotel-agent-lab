@@ -25,7 +25,7 @@ import {
   type TicketDepartment,
   teamApi,
 } from '../lib/api'
-import { formatHotelTime, HotelClockContext, SPEED_LABEL, useHotelClockSource, useHotelNow } from '../lib/hotelClock'
+import { formatHotelTime, HotelClockContext, useHotelClockSource, useHotelNow } from '../lib/hotelClock'
 import { useTeamEvents } from '../lib/teamEvents'
 import { DayReportView } from './DayReportView'
 import { HotelPlan } from './HotelPlan'
@@ -232,9 +232,8 @@ export function TeamView() {
               className="chip bg-card py-1 text-ink shadow-sm"
               title={clock.autopilot ? 'Hoteluhr · Mitarbeiter werden simuliert' : 'Hoteluhr'}
             >
-              <Clock3 className={`size-3.5 ${clock.speed > 1 ? 'text-brass' : 'text-muted'}`} aria-hidden />
+              <Clock3 className="size-3.5 text-muted" aria-hidden />
               <span className="font-mono text-xs font-semibold">{formatHotelTime(hotelClock.now)}</span>
-              <span className="text-muted">{SPEED_LABEL[clock.speed] ?? `${clock.speed}×`}</span>
               {clock.autopilot && <span className="rounded-full bg-brass-soft px-1.5 text-[10px] font-semibold text-brass">Simulation</span>}
             </span>
           )}

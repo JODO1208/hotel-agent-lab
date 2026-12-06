@@ -209,12 +209,23 @@ def test_a_whole_day_is_worked_through_and_reproducible(conn, frozen, tmp_path):
 
 def test_clock_and_autopilot_api(client, settings):
     state = client.get("/api/team/clock").json()
-    assert state["speed"] == 1 and state["autopilot"] is False and state["date"] == REF.isoformat()
-    assert client.put("/api/team/clock", json={"speed": 300}).json()["speed"] == 300
-    assert client.put("/api/team/clock", json={"speed": 7}).status_code == 422
+    assert state["autopilot"] is False and state["date"] == REF.isoformat()
+    assert client.put("/api/team/clock", json={"speed": 300}).status_code == 405  # no time-lapse in the app
     assert client.put("/api/team/simulation/autopilot", json={"enabled": True}).json()["autopilot"] is True
     ali = next(s for s in client.get("/api/team/staff").json() if s["first_name"] == "Ali")
     assert client.put(f"/api/team/staff/{ali['id']}/autopilot", json={"enabled": False}).json()["autopilot"] is False
     reset = client.post("/api/team/simulation/reset").json()
     assert reset["backup"] and (settings.database_path.parent / "backups" / reset["backup"]).exists()
     assert client.get("/api/team/clock").json()["autopilot"] is False  # fresh hotel
+
+
+def test_live_app_runs_on_the_real_clock(make_client, settings, monkeypatch):
+    from app.db.connection import connect
+    from app.main import sync_clock
+
+    sync_clock(settings.model_copy(update={"real_time_clock": True}))
+    conn = connect(settings.database_path)
+    try:
+        assert abs((clock.now(conn) - datetime.now()).total_seconds()) < 5 and clock.speed(conn) == 1
+    finally:
+        conn.close()

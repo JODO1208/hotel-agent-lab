@@ -58,10 +58,6 @@ class TextBody(Actor):
     text: str = Field(min_length=1, max_length=500)
 
 
-class SpeedBody(BaseModel):
-    speed: float
-
-
 class ToggleBody(BaseModel):
     enabled: bool
 
@@ -173,14 +169,6 @@ def simulation_state(conn: Db):
     return simulation.summary(conn)
 
 
-@router.post("/simulation/advance")
-def simulation_advance(conn: Db):
-    """Next hotel day: departures (+ departure cleaning), arrivals, new reservations."""
-    from app.hotel import simulation
-
-    return {"events": simulation.advance_day(conn), "state": simulation.summary(conn)}
-
-
 @router.post("/simulation/walk-in")
 def simulation_walk_in(conn: Db):
     from app.hotel import simulation
@@ -194,11 +182,14 @@ def simulation_walk_in(conn: Db):
 
 @router.post("/simulation/reset")
 def simulation_reset(settings: Settings = Depends(get_settings)):
-    """Test operation: back up the database and start a fresh demo hotel (today, 08:00, real time)."""
+    """Test operation: back up the database and start a fresh demo hotel (today, on the real clock)."""
     from app.db.seed import reset_with_backup
     from app.hotel import changes
 
     backup = reset_with_backup(settings.database_path)
+    from app.main import sync_clock
+
+    sync_clock(settings)  # the fresh hotel starts now, on the real clock
     staff_sim.recent.clear()
     changes.bump()
     return {"backup": backup.name if backup else None}
@@ -216,18 +207,7 @@ def _clock_state(conn) -> dict:
 
 @router.get("/clock")
 def clock_state(conn: Db):
-    """Hotel time, speed, whether the staff autopilot runs, and what the simulated staff did recently."""
-    return _clock_state(conn)
-
-
-@router.put("/clock")
-def clock_speed(conn: Db, body: SpeedBody):
-    if body.speed not in clock.SPEEDS:
-        raise HTTPException(status_code=422, detail=f"Speed must be one of {list(clock.SPEEDS)}")
-    clock.set_speed(conn, body.speed)
-    from app.hotel import changes
-
-    changes.bump()
+    """Hotel time (= real local time), whether staff and guests are simulated, and what happened recently."""
     return _clock_state(conn)
 
 
