@@ -57,13 +57,17 @@ def ensure_database(settings: Settings) -> None:
 def sync_clock(settings: Settings) -> None:
     """The hotel clock shows the real local time (7.3.1). The hotel date catches up by itself (hotel loop);
     a hotel that a time-lapse moved into the future stays there until it is reset."""
-    if not settings.real_time_clock:
-        return
-    from app.hotel import clock
-
     conn = connect(settings.database_path)
     try:
-        clock.sync_real_time(conn)
+        if settings.real_time_clock:
+            from app.hotel import clock
+
+            clock.sync_real_time(conn)
+        if settings.simulation_always_on:  # test operation: staff and guests are always simulated (7.5)
+            from app.hotel import guest_sim, staff_sim
+
+            staff_sim.set_enabled(conn, True)
+            guest_sim.set_enabled(conn, True)
     finally:
         conn.close()
 
@@ -190,7 +194,7 @@ def create_app(
     production = settings.app_env == "production"
     app = FastAPI(
         title=settings.app_name,
-        version="0.19.0",
+        version="0.20.0",
         lifespan=lifespan,
         # Interactive docs reveal the whole API surface – development only.
         docs_url=None if production else "/docs",
