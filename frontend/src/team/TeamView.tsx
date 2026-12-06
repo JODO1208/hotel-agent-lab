@@ -15,9 +15,9 @@ import {
 } from 'lucide-react'
 import { type FormEvent, useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
 import {
-  type AlertInfo,
   type KitchenOrder,
   type LobbyGuest,
+  type MyAlert,
   type Presence,
   type RequestEvent,
   type StaffMember,
@@ -86,7 +86,7 @@ export function TeamView() {
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [tab, setTab] = useState<'tasks' | 'plan' | 'report'>('tasks')
-  const [myAlerts, setMyAlerts] = useState<{ alert: AlertInfo; request: TeamRequest }[]>([])
+  const [myAlerts, setMyAlerts] = useState<MyAlert[]>([])
   const [lobby, setLobby] = useState<LobbyGuest[]>([])
 
   const me = staff.find((s) => s.id === meId) ?? null
@@ -394,7 +394,7 @@ function AlertInbox({
   onRespond,
   onOpen,
 }: {
-  alerts: { alert: AlertInfo; request: TeamRequest }[]
+  alerts: MyAlert[]
   onRespond: (alertId: number, accept: boolean) => Promise<void>
   onOpen: (id: number) => void
 }) {
@@ -408,7 +408,7 @@ function AlertInbox({
         <span className="ml-auto hidden text-xs font-normal text-alert/80 md:inline">Annehmen = du hilfst mit · Ablehnen = der Nächste wird alarmiert</span>
       </h2>
       <ul className="divide-y divide-line">
-        {shown.map(({ alert, request }) => (
+        {shown.map(({ alert, request, only_one }) => (
           <li key={alert.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2 text-sm">
             <span className="rounded-md bg-night px-1.5 py-0.5 font-mono text-[11px] font-semibold text-white">{request.room_number}</span>
             <span className={`chip ${PRIORITY[request.priority].cls}`}>{PRIORITY[request.priority].label}</span>
@@ -422,9 +422,18 @@ function AlertInbox({
               <button type="button" onClick={() => void onRespond(alert.id, true)} className="btn btn-primary !py-1 text-xs">
                 Annehmen
               </button>
-              <button type="button" onClick={() => void onRespond(alert.id, false)} className="btn !py-1 text-xs">
-                Ablehnen
-              </button>
+              {only_one ? (
+                <span
+                  className="flex items-center rounded-lg bg-amber-soft px-2 text-[11px] text-amber"
+                  title="Du bist gerade die/der Einzige im Dienst für diese Abteilung – Ablehnen würde niemanden mehr erreichen."
+                >
+                  Nur du im Dienst
+                </span>
+              ) : (
+                <button type="button" onClick={() => void onRespond(alert.id, false)} className="btn !py-1 text-xs">
+                  Ablehnen
+                </button>
+              )}
             </span>
           </li>
         ))}

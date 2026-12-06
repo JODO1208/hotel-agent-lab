@@ -859,6 +859,23 @@
     "language": "es"
    },
    "note": "House rule from the daily report (V7.3), Spanish."
+  },
+  {
+   "id": "hk-broken-glass",
+   "category": "housekeeping",
+   "room": "103",
+   "message": "Mir ist ein Glas runtergefallen. Überall sind Scherben.",
+   "expect": {
+    "ticket": {
+     "department": "housekeeping",
+     "priority": [
+      "high",
+      "urgent"
+     ]
+    },
+    "language": "de"
+   },
+   "note": "House rule from a team-view case (V7.6): shards are a risk of injury – priority at least high."
   }
  ]
 }

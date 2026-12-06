@@ -337,3 +337,65 @@ def test_live_event_stream(client):
         assert r.headers["content-type"].startswith("text/event-stream")
         first = next(line for line in r.iter_lines() if line.startswith("data:"))
         assert "version" in first
+
+
+# --- Version 7.6: nobody declines into the void -----------------------------------------------------------
+
+def _only(conn, first_name, department):
+    """Everyone who can do `department` goes off duty – except `first_name`."""
+    for s in team.list_staff(conn):
+        if s.handles(department) and s.first_name != first_name:
+            team.set_presence(conn, s.id, "off")
+
+
+def test_the_only_one_on_duty_cannot_decline(conn):
+    _only(conn, "Paula", "housekeeping")
+    req = _new_prio(conn, "housekeeping", "normal", room="103", text="Ein Glas ist runtergefallen, Scherben")
+    (alert,) = _pending(conn, req.id)
+    paula = next(s for s in team.list_staff(conn) if s.first_name == "Paula")
+    assert alert.staff_id == paula.id
+    mine = team.my_alerts(conn, paula.id)
+    assert mine[0].only_one is True  # the team view shows a hint instead of "Ablehnen"
+    with pytest.raises(team.TeamError, match="Einzige"):
+        team.respond_alert(conn, alert.id, paula.id, False)
+    assert team.respond_alert(conn, alert.id, paula.id, True).status == "in_progress"
+
+
+def test_decline_with_nobody_left_escalates_at_once(conn):
+    _only(conn, "Paula", "housekeeping")
+    ali = _staff(conn, "housekeeping", "staff")
+    team.set_presence(conn, ali.id, "on_duty")  # two people on duty: Paula and Ali
+    req = _new_prio(conn, "housekeeping", "normal", room="103", text="Scherben")
+    first = _pending(conn, req.id)[0]
+    team.respond_alert(conn, first.id, first.staff_id, False)  # first declines -> the other one is alerted
+    second = _pending(conn, req.id)[0]
+    assert second.staff_id != first.staff_id
+    team.respond_alert(conn, second.id, second.staff_id, False)  # allowed: the other is still on duty
+    after = team.get_request(conn, req.id)
+    lea = _staff(conn, "front_desk", "lead")  # Mara (housekeeping lead) is off -> shift lead
+    assert [e.kind for e in after.events].count("escalated") == 1 and after.priority == "high"
+    assert any(a.staff_id == lea.id and a.status == "pending" for a in after.alerts)
+
+
+def test_simulated_only_one_always_accepts(conn, monkeypatch):
+    from datetime import datetime, time
+
+    from app.hotel import clock, staff_sim
+    from tests.conftest import REF
+
+    monkeypatch.setattr(clock, "_real", lambda: 1_000_000.0)
+    clock.set_time(conn, datetime.combine(REF, time(20, 30)))  # only Paula has a housekeeping shift
+    staff_sim.set_enabled(conn, True)
+    conn.execute("UPDATE service_requests SET status = 'done' WHERE status IN ('open', 'in_progress')")
+    conn.execute("UPDATE staff SET break_taken_on = ? WHERE first_name = 'Paula'", (REF.isoformat(),))  # break done
+    conn.commit()
+    staff_sim.tick(conn)
+    paula = next(s for s in team.list_staff(conn) if s.first_name == "Paula")
+    assert paula.presence == "on_duty"
+    for n in range(12):  # whatever the random draw: the only one on duty never declines
+        req = _new_prio(conn, "housekeeping", "normal", room="103", text=f"Scherben {n}")
+        clock.set_time(conn, datetime.combine(REF, time(20, 35 + n * 2)))
+        staff_sim.tick(conn)
+        assert not [e for e in team.get_request(conn, req.id).events if e.kind == "declined"]
+        conn.execute("UPDATE service_requests SET status = 'done' WHERE id = ?", (req.id,))
+        conn.commit()

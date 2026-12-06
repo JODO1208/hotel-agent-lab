@@ -164,7 +164,10 @@ def tick(conn: sqlite3.Connection) -> int:
         if _minutes_since(a["created_at"], now) < low + (high - low) * _rng("react", a["id"]).random():
             continue
         busy = s.id in team._current_work(conn)
-        accept = not s.handles(a["department"]) or (not busy and _rng("accept", a["id"]).random() < ACCEPT_IF_FREE)
+        # the only one on duty for this work always accepts (Version 7.6) – declining would reach nobody
+        alone = s.handles(a["department"]) and team.only_one_on_duty(conn, s.id, a["department"])
+        accept = not s.handles(a["department"]) or alone or (
+            not busy and _rng("accept", a["id"]).random() < ACCEPT_IF_FREE)
         if _safe(team.respond_alert, conn, a["id"], s.id, accept) is not None:
             _say(conn, f"{s.first_name} {'nimmt' if accept else 'lehnt'} den Alarm für Zimmer {a['room_number']} "
                        f"(#{a['rid']}) {'an' if accept else 'ab' + (' – beschäftigt' if busy else '')}")

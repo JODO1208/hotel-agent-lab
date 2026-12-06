@@ -15,6 +15,7 @@ Design rules
 """
 
 import json
+import re
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import date
@@ -218,6 +219,21 @@ def get_restaurant_specials(runtime: Runtime, day: str | None = None) -> str:
         return _json({"date": target.isoformat(), "specials": repo.get_daily_specials(conn, target)})
 
 
+# House rule (Version 7.6, from a case in the team view): broken glass is a risk of injury. The model chose
+# "normal" for "Mir ist ein Glas runtergefallen. Überall sind Scherben." – the code makes sure it is at least "high".
+_BROKEN_GLASS = re.compile(
+    r"scherbe|glas\w*\b.{0,40}(kaputt|zerbr|runter|gefallen|zersprung)|zerbrochen\w* glas|broken glass|shard|"
+    r"smashed glass|glass .{0,20}(broke|broken|shattered)|verre (cass|bris)|[ée]clats de verre|cristales rotos|"
+    r"vidrio roto|se (me )?(ha )?roto (un|el) vaso|vetro rott|vetri rotti|cocci|bicchiere rotto", re.I)
+
+
+def safety_priority(priority: str, *texts: str | None) -> str:
+    """Raise the priority to 'high' if the request mentions broken glass (deterministic, not left to the model)."""
+    if priority in ("low", "normal") and any(t and _BROKEN_GLASS.search(t) for t in texts):
+        return "high"
+    return priority
+
+
 @tool(parse_docstring=True)
 def create_service_request(
     department: Literal["housekeeping", "maintenance", "front_desk"],
@@ -232,7 +248,8 @@ def create_service_request(
     the front desk staff must handle personally (front_desk).
 
     House rules: a burnt-out light bulb is changed by housekeeping, not maintenance. A blocked drain
-    (shower, sink, bath) or any other plumbing problem is maintenance, not housekeeping.
+    (shower, sink, bath) or any other plumbing problem is maintenance, not housekeeping. Broken glass or
+    shards are a risk of injury: priority at least "high" (housekeeping cleans them up).
 
     Args:
         department: Responsible department.
@@ -248,6 +265,7 @@ def create_service_request(
             Urgent requests always alert at least 2.
     """
     room = _require_room(runtime)
+    priority = safety_priority(priority, description, runtime.context.guest_message)
     with _db(runtime) as conn:
         booking = repo.get_current_booking_for_room(conn, room)
         created = repo.create_service_request(conn, ServiceRequestCreate(

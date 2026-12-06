@@ -288,6 +288,13 @@ export interface GuestSimOverview {
   items: GuestMessage[]
 }
 
+/** Version 7.6: `only_one` – the person is the only one on duty for this work, declining is not possible */
+export interface MyAlert {
+  alert: AlertInfo
+  request: TeamRequest
+  only_one: boolean
+}
+
 export interface AlertInfo {
   id: number
   staff_id: number
@@ -465,7 +472,7 @@ export const teamApi = {
     postJson<{ booking_id: number; room: string }>(`/team/lobby/${bookingId}/check-in`, { staff_id }),
   walkIn: () =>
     postJson<{ booking: { guest: string; room: string; nights: number }; state: SimulationState }>('/team/simulation/walk-in', {}),
-  alerts: (staffId: number) => getJson<{ alert: AlertInfo; request: TeamRequest }[]>(`/team/alerts?staff_id=${staffId}`),
+  alerts: (staffId: number) => getJson<MyAlert[]>(`/team/alerts?staff_id=${staffId}`),
   respond: (alertId: number, staff_id: number, accept: boolean) =>
     postJson<TeamRequest>(`/team/alerts/${alertId}/respond`, { staff_id, accept }),
   setPresence: async (staffId: number, presence: Presence) => {
