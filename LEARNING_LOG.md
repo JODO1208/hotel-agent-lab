@@ -5,6 +5,34 @@ Neueste Einträge oben.
 
 ---
 
+## 2026-12-06 – Version 7.4: Spätschicht und Nachtportier
+
+### Was gebaut wurde
+- **Schichtplan pro Person** statt pro Abteilung und Rolle (Spalten `shift_start`, `shift_end`, `break_at`, `covers` in `staff`). Bestehende Datenbanken bekommen die Schichten und die neuen Personen per Migration.
+- **Paula Weber**, Housekeeping-Spätschicht 15:00–23:30, schließt die Lücke ab 19 Uhr. Sven (Technik) arbeitet jetzt bis 22:30.
+- **Kemal Arslan, Nachtportier** (Rezeption, 22:30–07:00), vertritt nachts **Housekeeping und Technik**:
+  - Er wird nach den eigenen Leuten der Abteilung alarmiert („vertritt im Nachtdienst“).
+  - Er darf deren Aufgaben übernehmen und erledigen; die Aufgabe bleibt in ihrer Abteilung.
+  - Sein Board zeigt auch diese Abteilungen.
+  - Die Vertretung gilt nur für ihn, nicht für jede Rezeptionskraft.
+- **Nachtschicht-Rechnung** (`app/hotel/shifts.py`): gerechnet wird in Minuten seit Schichtbeginn. Die Schicht um 02:00 hat am Abend davor begonnen, die Pause um 02:30 gehört zu dieser Schicht.
+- **Tagesbericht:** neue Auffälligkeit „Nachtdienst: … hat N Anfragen übernommen“. Lücken meldet er nur noch, wenn wirklich niemand Schicht hat, weder die Abteilung selbst noch eine Vertretung.
+- **Wissensbasis:** Nachts kümmert sich der Nachtportier um Handtücher und kleine technische Probleme, bei größeren Schäden ruft er die Rufbereitschaft.
+
+### Vorher / nachher (gleicher simulierter Tag, Platzhalter-Agent mit 100 % richtiger Zuordnung)
+| Kennzahl | vorher | nachher |
+|---|---|---|
+| am Tagesende offen | 6 | **0** |
+| längste Wartezeit | 295 min (Handtücher, 19:00) | **70 min** |
+| Auffälligkeit „niemand hatte Schicht“ | Housekeeping 19–20 Uhr, Technik 20–21 Uhr | – |
+
+### Erkenntnisse
+- **Der Bericht zeigt, wo das Problem liegt:** Gleiche KI, gleiche Gäste – nur der Schichtplan hat sich geändert, und alle Abendanfragen werden erledigt. Nicht jedes Qualitätsproblem eines KI-Systems ist ein KI-Problem.
+- **Zeiträume über Mitternacht** sind eine klassische Fehlerquelle: „02:00 ≥ 22:30“ ist falsch, obwohl der Nachtportier arbeitet. Gerechnet wird deshalb ab Schichtbeginn.
+- **Vertretung als Datenfeld** (`covers`) statt als Sonderfall im Code: Die Regel „nur die eigene Abteilung“ fragt jetzt `handles(abteilung)`. Dieselbe Regel gilt in Alarmen, Board, Simulation und Bericht.
+
+---
+
 ## 2026-12-05 – Version 7.3.1: Die App läuft nur noch in Echtzeit
 
 ### Was sich geändert hat

@@ -42,10 +42,10 @@ def _stats(values: list[float]) -> dict:
             "max": round(v[-1], 1)}
 
 
-def _on_shift(department: str, at: time) -> bool:
-    return any(start_end[0] <= at < start_end[1] for (dept, _), start_end in
-               ((k, (time.fromisoformat(v[0]), time.fromisoformat(v[1]))) for k, v in staff_sim.SHIFTS.items())
-               if dept == department)
+def _on_shift(staff: list, department: str, at: time) -> bool:
+    """Is anyone who handles this department (own staff or a stand-in like the night porter) on shift?"""
+    return any(s.handles(department) and (shift := staff_sim.shift_of(s)) is not None and shift.covers(at)
+               for s in staff)
 
 
 def build(conn: sqlite3.Connection, day: date) -> dict:
@@ -154,16 +154,30 @@ def build(conn: sqlite3.Connection, day: date) -> dict:
         "reaction": _stats(reaction), "completion": _stats(completion), "departments": by_dept, "hourly": hourly,
         "longest_waits": waits, "reassigned": reassigned, "ai": ai, "lobby": lobby, "staff": staff,
     }
-    report["findings"] = findings(report, requests)
+    from app.hotel import team
+
+    staff_list = team.list_staff(conn)
+    stand_ins = {s.id: s for s in staff_list if s.covers}
+    report["stand_in"] = [{"name": f"{r['first_name']} {r['last_name'][0]}.", "department": r["department"], "completed": r["n"]}
+                          for r in conn.execute(f"""
+        SELECT s.first_name, s.last_name, r.department, COUNT(*) AS n FROM request_events e
+        JOIN staff s ON s.id = e.staff_id JOIN service_requests r ON r.id = e.request_id
+        WHERE e.kind = 'completed' AND e.created_at >= ? AND e.created_at < ? AND r.department != s.department
+          AND s.id IN ({",".join("?" * len(stand_ins)) or "NULL"})
+        GROUP BY s.id, r.department""", (start, end, *stand_ins))]
+    report["findings"] = findings(report, requests, staff_list)
     return report
 
 
-def findings(report: dict, requests: list[dict]) -> list[str]:
+def findings(report: dict, requests: list[dict], staff: list) -> list[str]:
     """Fixed rules over the numbers – what deserves attention."""
     out = []
+    for s in report.get("stand_in", []):
+        out.append(f"Nachtdienst: {s['name']} hat {s['completed']} {DEPARTMENTS.get(s['department'], s['department'])}-"
+                   f"Anfrage(n) übernommen, während die Abteilung nicht im Haus war.")
     for dept, label in DEPARTMENTS.items():
         outside = [r for r in requests if r["department"] == dept
-                   and not _on_shift(dept, datetime.fromisoformat(r["created_at"]).time())]
+                   and not _on_shift(staff, dept, datetime.fromisoformat(r["created_at"]).time())]
         if outside:
             hours = sorted({datetime.fromisoformat(r["created_at"]).strftime("%H") + " Uhr" for r in outside})
             out.append(f"{len(outside)} {label}-Anfrage(n) kamen, als niemand von {label} Schicht hatte "

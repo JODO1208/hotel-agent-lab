@@ -41,6 +41,10 @@ _ADDED_COLUMNS = {
         ("autopilot", "INTEGER NOT NULL DEFAULT 1"),
         ("break_started_at", "TEXT"),
         ("break_taken_on", "TEXT"),
+        ("shift_start", "TEXT"),
+        ("shift_end", "TEXT"),
+        ("break_at", "TEXT"),
+        ("covers", "TEXT NOT NULL DEFAULT ''"),
     ],
     "simulation": [
         ("clock_anchor_sim", "TEXT"),
@@ -99,8 +103,15 @@ def migrate(conn: sqlite3.Connection) -> None:
         start = datetime.combine(date.fromisoformat(row["current_date_value"]), datetime.now().time())
         conn.execute("UPDATE simulation SET clock_anchor_sim = ?, clock_anchor_real = ?, clock_speed = 1 WHERE id = 1",
                      (start.replace(microsecond=0).isoformat(), _time.time()))
-    if conn.execute("SELECT COUNT(*) FROM staff").fetchone()[0] == 0:
-        conn.executemany("INSERT INTO staff (first_name, last_name, department, role) VALUES (?, ?, ?, ?)", STAFF)
+    # Staff and their shifts (Version 7.4): add people that are missing, keep everyone's shift up to date
+    for first, last, dept, role, start, end, brk, covers in STAFF:
+        row = conn.execute("SELECT id FROM staff WHERE first_name = ? AND last_name = ?", (first, last)).fetchone()
+        if row is None:
+            conn.execute("INSERT INTO staff (first_name, last_name, department, role, shift_start, shift_end, break_at, "
+                         "covers) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", (first, last, dept, role, start, end, brk, covers))
+        else:
+            conn.execute("UPDATE staff SET shift_start = ?, shift_end = ?, break_at = ?, covers = ? WHERE id = ?",
+                         (start, end, brk, covers, row["id"]))
     conn.commit()
 
 

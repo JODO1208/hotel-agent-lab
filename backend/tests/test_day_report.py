@@ -71,6 +71,9 @@ def test_same_day_same_report(conn, frozen, tmp_path):
 def test_requests_outside_shift_hours_are_a_finding(conn, frozen):
     from datetime import datetime
 
+    # a gap in the plan: the late housekeeping shift ends at 19:00, the night porter only starts at 22:30
+    conn.execute("UPDATE staff SET shift_end = '19:00' WHERE first_name = 'Paula'")
+    conn.commit()
     clock.set_time(conn, datetime.combine(REF, time(21, 0)))
     repo.create_service_request(conn, ServiceRequestCreate(room_number="401", department="housekeeping",
                                                            category="towels", description="Handtücher"))

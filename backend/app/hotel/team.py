@@ -44,7 +44,14 @@ class Staff(BaseModel):
     role: Literal["staff", "lead"]
     presence: Presence = "on_duty"
     autopilot: bool = True  # Version 7.1: simulated by the staff autopilot (when it runs) or played by a person
-    shift: str | None = None  # "07:00–15:30"
+    shift: str | None = None  # "07:00–15:30" (label)
+    shift_start: str | None = None  # Version 7.4: own shift per person, night shifts end the next morning
+    shift_end: str | None = None
+    break_at: str | None = None
+    covers: list[str] = Field(default_factory=list)  # departments this person stands in for (night porter)
+
+    def handles(self, department: str) -> bool:
+        return department == self.department or department in self.covers
 
 
 class AlertInfo(BaseModel):
@@ -102,11 +109,10 @@ def _now(conn: sqlite3.Connection) -> str:
 
 
 def _staff(row) -> Staff:
-    from app.hotel.staff_sim import SHIFTS  # local: staff_sim imports this module
-
     data = dict(row)
-    start, end, _ = SHIFTS.get((data["department"], data["role"]), (None, None, None))
-    return Staff(**data, shift=f"{start}–{end}" if start else None)
+    data["covers"] = [d for d in (data.get("covers") or "").split(",") if d]
+    start, end = data.get("shift_start"), data.get("shift_end")
+    return Staff(**data, shift=f"{start}–{end}" if start and end else None)
 
 
 def list_staff(conn: sqlite3.Connection) -> list[Staff]:
@@ -221,7 +227,7 @@ _DIRTY = re.compile(r"wasser|leck|rohr|toilette|abfluss|dusche|decke|wand|bohr|s
 
 
 def _own_department(staff: Staff, req: TeamRequest) -> None:
-    if staff.department != req.department:
+    if not staff.handles(req.department):  # own department, or one the person stands in for (night porter)
         raise TeamError(f"This request belongs to {req.department}, not to {staff.department}.")
 
 
@@ -494,16 +500,18 @@ def _candidates(conn: sqlite3.Connection, request_id: int, department: str, room
     asked = {r[0] for r in conn.execute("SELECT staff_id FROM alerts WHERE request_id = ?", (request_id,))}
     ranked = []
     for s in list_staff(conn):
-        if s.department != department or s.presence != "on_duty" or s.id in asked:
+        if not s.handles(department) or s.presence != "on_duty" or s.id in asked:
             continue
+        stand_in = s.department != department  # Version 7.4: the night porter comes after the department's own staff
         busy = s.id in work
         floor = work[s.id][2] if busy else HOME_BASE[s.department][1]
         distance = abs(floor - room_floor)
         where = f"Zimmer {work[s.id][1]}" if busy else HOME_BASE[s.department][0]
-        reason = f"{'beschäftigt' if busy else 'frei'} · {where} · {distance} Etage(n) entfernt"
-        ranked.append((busy, distance, s.role == "lead", s.id, s, reason))
-    ranked.sort(key=lambda t: t[:4])
-    return [(t[4], t[5]) for t in ranked]
+        reason = (f"{'beschäftigt' if busy else 'frei'} · {where} · {distance} Etage(n) entfernt"
+                  + (" · vertritt im Nachtdienst" if stand_in else ""))
+        ranked.append((stand_in, busy, distance, s.role == "lead", s.id, s, reason))
+    ranked.sort(key=lambda t: t[:5])
+    return [(t[5], t[6]) for t in ranked]
 
 
 def dispatch(conn: sqlite3.Connection, request_id: int, count: int | None = None) -> list[AlertInfo]:
@@ -550,7 +558,7 @@ def respond_alert(conn: sqlite3.Connection, alert_id: int, staff_id: int, accept
         raise TeamError(f"Alert already {row['status']}.")
     rid, now = row["request_id"], _now(conn)
     req = get_request(conn, rid)
-    if accept and get_staff(conn, staff_id).department != req.department:
+    if accept and not get_staff(conn, staff_id).handles(req.department):
         # Escalated to the shift lead (other department): they coordinate, but cannot do the job themselves –
         # the request stays open for its department.
         conn.execute("UPDATE alerts SET status = 'accepted', answered_at = ? WHERE id = ?", (now, alert_id))
