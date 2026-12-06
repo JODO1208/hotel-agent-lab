@@ -90,3 +90,14 @@ def test_late_checkout_blocked_by_next_arrival(conn):
     booking = repo.get_current_booking_for_room(conn, "101")
     quote = repo.quote_late_checkout(conn, booking, "12:00")
     assert quote.possible is False and quote.latest_possible == "11:00"
+
+
+def test_broken_glass_gets_at_least_high_priority():
+    from app.agent.tools import safety_priority
+
+    for text in ("Mir ist ein Glas runtergefallen. Überall sind Scherben.", "I dropped a glass, there are shards everywhere",
+                 "Un verre cassé dans la salle de bain", "Se me ha roto un vaso", "Ho rotto un bicchiere, ci sono cocci"):
+        assert safety_priority("normal", text) == "high", text
+    assert safety_priority("urgent", "Scherben") == "urgent"  # never lowered
+    assert safety_priority("normal", "Zwei Gläser Wasser bitte") == "normal"  # just glasses, nothing broken
+    assert safety_priority("normal", "Bitte zwei Handtücher") == "normal"

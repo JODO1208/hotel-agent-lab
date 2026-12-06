@@ -291,7 +291,7 @@ function AgentForm({ models, disabled, onStart }: { models: string[]; disabled: 
         <label className="flex flex-col gap-1">
           <span className="text-xs text-muted">Testfälle</span>
           <select value={suite} onChange={(e) => setSuite(e.target.value as 'core' | 'benchmark' | 'feedback')} className={inputCls}>
-            <option value="core">Kern-Fälle (54)</option>
+            <option value="core">Kern-Fälle (55)</option>
             <option value="benchmark">Benchmark: 25 Gästeanfragen</option>
             <option value="feedback">Team-Feedback (Korrekturen)</option>
           </select>

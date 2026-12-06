@@ -27,6 +27,8 @@ from app.hotel.repository import NotFoundError, get_room
 
 StaffDepartment = Literal["housekeeping", "maintenance", "front_desk", "room_service"]
 TICKET_DEPARTMENTS = ("housekeeping", "maintenance", "front_desk")  # departments that work on service requests
+DEPARTMENT_LABEL = {"housekeeping": "Housekeeping", "maintenance": "Technik", "front_desk": "Rezeption",
+                    "room_service": "Küche"}
 
 
 class TeamError(ValueError):
@@ -538,6 +540,7 @@ def dispatch(conn: sqlite3.Connection, request_id: int, count: int | None = None
 class MyAlert(BaseModel):
     alert: AlertInfo
     request: TeamRequest
+    only_one: bool = False  # Version 7.6: the person is the only one on duty for this work – declining is not possible
 
 
 def my_alerts(conn: sqlite3.Connection, staff_id: int) -> list[MyAlert]:
@@ -546,8 +549,15 @@ def my_alerts(conn: sqlite3.Connection, staff_id: int) -> list[MyAlert]:
     out = []
     for r in rows:
         req = get_request(conn, r["request_id"])
-        out.append(MyAlert(alert=next(a for a in req.alerts if a.id == r["id"]), request=req))
+        staff = get_staff(conn, staff_id)
+        out.append(MyAlert(alert=next(a for a in req.alerts if a.id == r["id"]), request=req,
+                           only_one=staff.handles(req.department) and only_one_on_duty(conn, staff_id, req.department)))
     return out
+
+
+def only_one_on_duty(conn: sqlite3.Connection, staff_id: int, department: str) -> bool:
+    """Is this person the only one on duty who can do this department's work (own staff or stand-in)?"""
+    return not any(s.id != staff_id and s.presence == "on_duty" and s.handles(department) for s in list_staff(conn))
 
 
 def respond_alert(conn: sqlite3.Connection, alert_id: int, staff_id: int, accept: bool) -> TeamRequest:
@@ -558,7 +568,12 @@ def respond_alert(conn: sqlite3.Connection, alert_id: int, staff_id: int, accept
         raise TeamError(f"Alert already {row['status']}.")
     rid, now = row["request_id"], _now(conn)
     req = get_request(conn, rid)
-    if accept and not get_staff(conn, staff_id).handles(req.department):
+    staff = get_staff(conn, staff_id)
+    if not accept and staff.handles(req.department) and only_one_on_duty(conn, staff_id, req.department):
+        # Version 7.6: declining would reach nobody – the task would just lie on the board
+        raise TeamError(f"Du bist gerade die/der Einzige im Dienst für {DEPARTMENT_LABEL.get(req.department, req.department)}"
+                        " – Ablehnen würde niemanden mehr erreichen. Bitte annehmen (oder die Leitung anrufen).")
+    if accept and not staff.handles(req.department):
         # Escalated to the shift lead (other department): they coordinate, but cannot do the job themselves –
         # the request stays open for its department.
         conn.execute("UPDATE alerts SET status = 'accepted', answered_at = ? WHERE id = ?", (now, alert_id))
@@ -582,7 +597,9 @@ def respond_alert(conn: sqlite3.Connection, alert_id: int, staff_id: int, accept
         conn.execute("UPDATE alerts SET status = 'declined', answered_at = ? WHERE id = ?", (now, alert_id))
         log_event(conn, rid, "declined", staff_id)
         conn.commit()
-        dispatch(conn, rid, 1)  # ask the next best person
+        alerts = dispatch(conn, rid, 1)  # ask the next best person
+        if not any(a.status in ("pending", "accepted") for a in alerts):
+            escalate_now(conn, rid, "Abgelehnt, niemand sonst verfügbar")  # Version 7.6: never silently stuck
     return get_request(conn, rid)
 
 
@@ -615,6 +632,27 @@ def check_in_guest(conn: sqlite3.Connection, booking_id: int, staff_id: int) -> 
 def _lead(conn: sqlite3.Connection, department: str) -> Staff | None:
     return next((s for s in list_staff(conn) if s.department == department and s.role == "lead"
                  and s.presence != "off"), None)
+
+
+def escalate_now(conn: sqlite3.Connection, request_id: int, reason: str) -> None:
+    """Version 7.6: nobody else can be alerted (everyone declined or off duty) – alert the department lead at
+    once, or the shift lead if the lead was already asked or is not here. Priority goes up; logged like any
+    escalation, so the task never lies silently on the board."""
+    req = get_request(conn, request_id)
+    asked = {a.staff_id for a in req.alerts}
+    target, who = _lead(conn, req.department), "Abteilungsleitung"
+    if target is None or target.id in asked:
+        target, who = _lead(conn, "front_desk"), "Schichtleitung"
+    if target is not None and target.id in asked:
+        target = None
+    text = f"{reason} – {who} informiert" if target else f"{reason} (niemand erreichbar)"
+    if target:
+        conn.execute("INSERT INTO alerts (request_id, staff_id, status, reason, created_at) VALUES (?, ?, 'pending', ?, ?)",
+                     (request_id, target.id, f"Eskalation: {text}", _now(conn)))
+    conn.execute("UPDATE service_requests SET priority = CASE priority WHEN 'low' THEN 'normal' WHEN 'normal' THEN 'high' "
+                 "ELSE priority END, updated_at = ? WHERE id = ?", (_now(conn), request_id))
+    log_event(conn, request_id, "escalated", target.id if target else None, text)
+    conn.commit()
 
 
 def escalate_overdue(conn: sqlite3.Connection, minutes: float, now: datetime | None = None) -> list[int]:

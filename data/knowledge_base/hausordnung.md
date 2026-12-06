@@ -20,6 +20,10 @@ Besucher sind in der Lobby, im Restaurant und in der Bar willkommen. Übernachtu
 - Fluchtwegpläne hängen an der Innenseite jeder Zimmertür. Benutzen Sie im Brandfall nicht den Aufzug.
 - Jedes Zimmer hat einen Safe; für Wertsachen außerhalb des Safes übernehmen wir keine Haftung.
 
+## Glasbruch
+
+Ist ein Glas, eine Flasche oder etwas anderes aus Glas zerbrochen, sammeln Sie die Scherben bitte nicht selbst auf – Verletzungsgefahr. Melden Sie es einfach; unser Housekeeping kommt mit Vorrang und räumt alles sicher weg.
+
 ## Fundsachen
 
 Gefundene Gegenstände bewahren wir **3 Monate** auf. Auf Wunsch senden wir sie gegen Erstattung der Portokosten zu.

@@ -5,6 +5,29 @@ Neueste Einträge oben.
 
 ---
 
+## 2026-12-06 – Version 7.6: Keine Aufgabe bleibt liegen
+
+### Anlass
+In der Team-Ansicht fiel ein Fall auf: Gast in Zimmer 103, „Mir ist ein Glas runtergefallen. Überall sind Scherben.“ Die KI ordnete die Aufgabe richtig dem Housekeeping zu, aber nur mit Priorität „normal“. Paula, um 20:48 die einzige Housekeeping-Kraft im Dienst, lehnte den Alarm ab (die 10-%-Regel der Simulation). Danach konnte niemand mehr alarmiert werden. Die Aufgabe lag drei Minuten auf dem Board, bis Paula sie selbst übernahm. Ablehnen bedeutet „ich kann gerade nicht – fragt jemand anderen“ und bricht keine Aufgabe ab. Bleibt aber niemand übrig, läuft die Ablehnung ins Leere.
+
+### Was gebaut wurde
+- **Die Einzige im Dienst kann nicht ablehnen:** Ist niemand sonst da, der die Arbeit erledigen kann (eigene Abteilung oder Vertretung), lehnt das System die Ablehnung mit einer Erklärung ab. Die Team-Ansicht zeigt dann „Nur du im Dienst“ statt „Ablehnen“, die Simulation nimmt immer an.
+- **Sofort-Eskalation:** Findet sich nach einer Ablehnung niemand mehr, wird sofort die Abteilungsleitung alarmiert, sonst die Schichtleitung. Die Priorität steigt, und alles steht im Verlauf.
+- **Hausregel „Scherben → mindestens hoch“:** Die KI soll das nicht nur „wissen“ – der Code setzt es durch (`safety_priority` im Tool, Muster in fünf Sprachen). Dazu kommen ein Hinweis in Tool-Beschreibung und Hausordnung („Scherben bitte nicht selbst aufsammeln“) und der Kern-Testfall `hk-broken-glass` (55 Fälle).
+
+### Prüfung (qwen3:8B)
+| | Workflow | Hybrid |
+|---|---|---|
+| Scherben (Housekeeping, Priorität hoch) | ✓ | ✓ |
+| Gegenprobe: Handtücher, Klimaanlage, Rauch, TV+Vase, Glühbirne, Abfluss | 6/6 | 6/6 |
+
+### Erkenntnisse
+- **Sicherheitsregeln gehören in den Code, nicht nur in den Prompt.** Für eine Verletzungsgefahr reicht es nicht, wenn das Modell meistens richtig liegt. Eine deterministische Regel hebt die Priorität immer an – sie senkt sie nie.
+- **Ein Ablauf braucht einen Plan für „niemand da“.** Alarm, Ablehnung und Eskalation funktionierten einzeln. Die Lücke lag zwischen ihnen: Eskaliert wurde nur bei *unbeantworteten* Alarmen, nicht wenn alle *abgelehnt* hatten.
+- **Wieder hat der Betrieb den Fehler gefunden, nicht ein Test.** Ein einzelner beobachteter Fall in der Team-Ansicht führte zu drei Regeln und drei Tests.
+
+---
+
 ## 2026-12-06 – Version 7.5: Dauerhafter Testbetrieb und „Betrieb & Benchmark“ im AI Lab
 
 ### Was gebaut wurde
