@@ -204,6 +204,7 @@ export interface StaffMember {
   presence: Presence
   autopilot: boolean // Version 7.1: simulated (when the staff simulation runs) or played by a person
   shift: string | null // "07:00–15:30"
+  covers: string[] // Version 7.4: departments this person stands in for (night porter: housekeeping, maintenance)
 }
 
 /** Hotel clock and staff simulation (Version 7.1) */

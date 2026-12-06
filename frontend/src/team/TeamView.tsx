@@ -104,6 +104,7 @@ export function TeamView() {
   }, [])
 
   const meDept = me?.department
+  const meCovers = (me?.covers ?? []).join(',')
   const load = async () => {
     if (!meId || !meDept) return
     try {
@@ -114,7 +115,10 @@ export function TeamView() {
       if (meDept === 'room_service') {
         setOrders(await teamApi.orders())
       } else {
-        setRequests(await teamApi.requests(meDept))
+        // the night porter also sees the departments he stands in for (Version 7.4)
+        const depts = [meDept, ...meCovers.split(',').filter(Boolean)] as TicketDepartment[]
+        const lists = await Promise.all(depts.map((d) => teamApi.requests(d)))
+        setRequests(lists.flat())
         setQuestions(meDept === 'front_desk' ? await teamApi.questions() : [])
         setLobby(meDept === 'front_desk' ? await teamApi.lobby() : [])
       }
@@ -133,7 +137,7 @@ export function TeamView() {
   useEffect(() => {
     const t = window.setTimeout(loadNow, 0)
     return () => window.clearTimeout(t)
-  }, [meId, meDept])
+  }, [meId, meDept, meCovers])
 
   const detailRef = useRef<HTMLElement>(null)
   const refreshSelected = useCallback(async (id: number) => {
@@ -274,7 +278,12 @@ export function TeamView() {
                 </optgroup>
               ))}
             </select>
-            {me?.shift && <span className="block text-[11px] text-muted">Schicht {me.shift}</span>}
+            {me?.shift && (
+              <span className="block text-[11px] text-muted">
+                Schicht {me.shift}
+                {me.covers.length > 0 && ` · vertritt nachts ${me.covers.map((d) => DEPT[d] ?? d).join(' und ')}`}
+              </span>
+            )}
           </label>
         </div>
         {me && clock?.autopilot && (
@@ -533,7 +542,7 @@ function Detail({
   const [text, setText] = useState('')
   const [dept, setDept] = useState<TicketDepartment>('housekeeping')
   const [cleanup, setCleanup] = useState(false)
-  const own = me.department === r.department
+  const own = me.department === r.department || me.covers.includes(r.department)
   const active = r.status === 'open' || r.status === 'in_progress'
 
   const open = (m: Mode, preset = '', d?: TicketDepartment) => {

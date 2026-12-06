@@ -128,7 +128,8 @@ def test_shifts_start_and_end(conn, frozen):
     at(conn, 5)
     staff_sim.tick(conn)  # whoever is still on a task finishes it first (seed: Sven in room 304) …
     staff_sim.tick(conn)  # … and then goes home
-    assert all(s.presence == "off" for s in team.list_staff(conn))  # nobody works at night
+    on_duty = [s.first_name for s in team.list_staff(conn) if s.presence != "off"]
+    assert on_duty == ["Kemal"]  # at night only the night porter (Version 7.4)
     at(conn, 7, 5)
     staff_sim.tick(conn)
     mara, ali = _staff(conn, "housekeeping", "lead"), _staff(conn, "housekeeping", "staff")
@@ -139,17 +140,17 @@ def test_shifts_start_and_end(conn, frozen):
 def test_break_after_four_hours_and_back_after_thirty_minutes(conn, frozen):
     _clear_open(conn, "maintenance")
     staff_sim.set_enabled(conn, True)
-    sven = _staff(conn, "maintenance", "staff")  # 12:00–20:30, break at 16:30
-    at(conn, 16, 31)
+    sven = _staff(conn, "maintenance", "staff")  # 13:30–22:30, break at 17:30
+    at(conn, 17, 31)
     staff_sim.tick(conn)
     assert team.get_staff(conn, sven.id).presence == "break"
-    at(conn, 16, 50)
+    at(conn, 17, 50)
     staff_sim.tick(conn)
     assert team.get_staff(conn, sven.id).presence == "break"
-    at(conn, 17, 2)
+    at(conn, 18, 2)
     staff_sim.tick(conn)
     assert team.get_staff(conn, sven.id).presence == "on_duty"
-    at(conn, 18)
+    at(conn, 19)
     staff_sim.tick(conn)
     assert team.get_staff(conn, sven.id).presence == "on_duty"  # one break per shift
 
@@ -229,3 +230,59 @@ def test_live_app_runs_on_the_real_clock(make_client, settings, monkeypatch):
         assert abs((clock.now(conn) - datetime.now()).total_seconds()) < 5 and clock.speed(conn) == 1
     finally:
         conn.close()
+
+
+# --- Night shift and stand-in (Version 7.4) -----------------------------------------------------------------
+
+def test_night_shift_arithmetic():
+    from app.hotel.shifts import of
+
+    night = of("22:30", "07:00", "02:30")
+    assert night.length == 510 and night.break_after == 240 and night.label == "22:30–07:00"
+    assert night.minutes_in(datetime.combine(REF, time(23, 0))) == 30
+    assert night.minutes_in(datetime.combine(REF, time(2, 0))) == 210  # still the shift of the evening before
+    assert night.day(datetime.combine(REF, time(2, 0))) == REF - timedelta(days=1)
+    assert night.minutes_in(datetime.combine(REF, time(12, 0))) is None
+    assert night.covers(time(3, 0)) and not night.covers(time(8, 0))
+
+
+def test_night_porter_takes_towels_at_two_in_the_morning(conn, frozen):
+    staff_sim.set_enabled(conn, True)
+    at(conn, 2, 0)
+    staff_sim.tick(conn)
+    kemal = next(s for s in team.list_staff(conn) if s.first_name == "Kemal")
+    assert kemal.presence == "on_duty" and kemal.covers == ["housekeeping", "maintenance"]
+    req = repo.create_service_request(conn, ServiceRequestCreate(room_number="401", department="housekeeping",
+                                                                 category="towels", description="Zwei Handtücher"))
+    alert = team.get_request(conn, req.id).alerts[0]
+    assert alert.staff_id == kemal.id and "Nachtdienst" in alert.reason
+    for minute in range(2, 40, 2):
+        at(conn, 2, minute)
+        staff_sim.tick(conn)
+    done = team.get_request(conn, req.id)
+    assert done.status == "done" and done.department == "housekeeping"  # stays a housekeeping task
+
+
+def test_night_porter_break_comes_after_midnight(conn, frozen):
+    staff_sim.set_enabled(conn, True)
+    kemal = next(s for s in team.list_staff(conn) if s.first_name == "Kemal")
+    at(conn, 23, 0)
+    staff_sim.tick(conn)
+    assert team.get_staff(conn, kemal.id).presence == "on_duty"  # no break at the start of the shift
+    at(conn, 2, 35, day=REF + timedelta(days=1))
+    staff_sim.tick(conn)  # first finishes what he took from the board at 23:00 (no new task: the break is due) …
+    staff_sim.tick(conn)  # … then the break
+    assert team.get_staff(conn, kemal.id).presence == "break"
+    at(conn, 3, 10, day=REF + timedelta(days=1))
+    staff_sim.tick(conn)
+    assert team.get_staff(conn, kemal.id).presence == "on_duty"
+    taken = conn.execute("SELECT break_taken_on FROM staff WHERE id = ?", (kemal.id,)).fetchone()[0]
+    assert taken == REF.isoformat()  # the shift started the evening before
+
+
+def test_stand_in_cannot_do_other_departments_by_day(conn):
+    nils = next(s for s in team.list_staff(conn) if s.first_name == "Nils")
+    req = repo.create_service_request(conn, ServiceRequestCreate(room_number="401", department="housekeeping",
+                                                                 category="towels", description="Handtücher"))
+    with pytest.raises(team.TeamError):
+        team.claim(conn, req.id, nils.id)  # only the night porter stands in, not every front-desk colleague

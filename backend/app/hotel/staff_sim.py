@@ -17,20 +17,11 @@ import sqlite3
 from collections import deque
 from datetime import date, datetime, time
 
-from app.hotel import clock, guest_sim, simulation, team
+from app.hotel import clock, guest_sim, shifts, simulation, team
 from app.hotel.repository import NotFoundError
 
-# (department, role) -> (shift start, shift end, break at). Early and late shift per department, nobody at night.
-SHIFTS: dict[tuple[str, str], tuple[str, str, str]] = {
-    ("front_desk", "lead"): ("06:30", "15:00", "11:00"),
-    ("front_desk", "staff"): ("14:30", "23:00", "18:30"),
-    ("housekeeping", "lead"): ("07:00", "15:30", "12:00"),
-    ("housekeeping", "staff"): ("10:30", "19:00", "14:30"),  # middle shift: departures at 11:00, evenings
-    ("maintenance", "lead"): ("07:00", "15:30", "11:30"),
-    ("maintenance", "staff"): ("12:00", "20:30", "16:30"),
-    ("room_service", "staff"): ("06:00", "14:30", "10:30"),
-    ("room_service", "lead"): ("14:00", "22:30", "18:00"),
-}
+# Shifts are stored per person since Version 7.4 (staff table, from app/db/staff_data.py) – including the night
+# porter who stands in for housekeeping and maintenance. See shifts.py for the night-shift arithmetic.
 BREAK_MINUTES = 30
 # Typical work time in hotel minutes (varies ±30 % per request)
 WORK_MINUTES = {"departure_cleaning": 35, "cleaning": 25, "towels": 8, "baby_cot": 12, "light": 10, "follow_up": 15}
@@ -48,18 +39,16 @@ DEPARTMENT_LABEL = {"housekeeping": "Housekeeping", "maintenance": "Technik", "f
 recent: deque[tuple[str, str]] = deque(maxlen=60)
 
 
-def _hm(value: str) -> time:
-    return time.fromisoformat(value)
+def shift_of(staff: team.Staff) -> shifts.Shift | None:
+    return shifts.of(staff.shift_start, staff.shift_end, staff.break_at)
 
 
-def shift_of(staff: team.Staff) -> tuple[time, time, time]:
-    start, end, brk = SHIFTS[(staff.department, staff.role)]
-    return _hm(start), _hm(end), _hm(brk)
-
-
-def shift_label(staff: team.Staff) -> str:
-    start, end, _ = SHIFTS[(staff.department, staff.role)]
-    return f"{start}–{end}"
+def _break_due(s: team.Staff, shift: shifts.Shift, now: datetime, taken_on: str | None) -> bool:
+    """Break once per shift, after the planned time – a night shift's break after midnight counts for the
+    evening the shift started."""
+    elapsed = shift.minutes_in(now)
+    return (elapsed is not None and shift.break_after is not None and elapsed >= shift.break_after
+            and taken_on != shift.day(now).isoformat())
 
 
 def _rng(kind: str, key: object) -> random.Random:
@@ -127,7 +116,6 @@ def _safe(action, *args):
 def tick(conn: sqlite3.Connection) -> int:
     """One step of the simulated staff at the current hotel time. Returns how many actions were taken."""
     now = clock.now(conn)
-    today = now.date().isoformat()
     actions = 0
     pilots = autopilot_ids(conn)
     staff = [s for s in team.list_staff(conn) if s.id in pilots]
@@ -136,8 +124,10 @@ def tick(conn: sqlite3.Connection) -> int:
 
     # 1) Shifts and breaks – nobody leaves in the middle of a task (they finish it first)
     for s in staff:
-        start, end, brk = shift_of(s)
-        on_shift = start <= now.time() < end
+        shift = shift_of(s)
+        if shift is None:
+            continue  # no shift plan: leave this person alone
+        on_shift = shift.minutes_in(now) is not None
         busy = s.id in work
         row = conn.execute("SELECT break_started_at, break_taken_on FROM staff WHERE id = ?", (s.id,)).fetchone()
         if not on_shift and s.presence != "off" and not busy:
@@ -147,13 +137,14 @@ def tick(conn: sqlite3.Connection) -> int:
             _say(conn, f"{s.first_name} hat Feierabend")
         elif on_shift and s.presence == "off":
             team.set_presence(conn, s.id, "on_duty")
-            _say(conn, f"{s.first_name} beginnt die Schicht ({shift_label(s)})")
-        elif on_shift and s.presence == "on_duty" and not busy and row["break_taken_on"] != today and now.time() >= brk:
+            _say(conn, f"{s.first_name} beginnt die Schicht ({shift.label})"
+                       + (" – vertritt nachts " + " und ".join(DEPARTMENT_LABEL[d] for d in s.covers) if s.covers else ""))
+        elif on_shift and s.presence == "on_duty" and not busy and _break_due(s, shift, now, row["break_taken_on"]):
             conn.execute("UPDATE staff SET break_started_at = ? WHERE id = ?", (clock.iso(conn), s.id))
             team.set_presence(conn, s.id, "break")
             _say(conn, f"{s.first_name} macht Pause")
         elif s.presence == "break" and _minutes_since(row["break_started_at"], now) >= BREAK_MINUTES:
-            conn.execute("UPDATE staff SET break_taken_on = ? WHERE id = ?", (today, s.id))
+            conn.execute("UPDATE staff SET break_taken_on = ? WHERE id = ?", (shift.day(now).isoformat(), s.id))
             team.set_presence(conn, s.id, "on_duty")
             _say(conn, f"{s.first_name} ist zurück aus der Pause")
         else:
@@ -173,7 +164,7 @@ def tick(conn: sqlite3.Connection) -> int:
         if _minutes_since(a["created_at"], now) < low + (high - low) * _rng("react", a["id"]).random():
             continue
         busy = s.id in team._current_work(conn)
-        accept = s.department != a["department"] or (not busy and _rng("accept", a["id"]).random() < ACCEPT_IF_FREE)
+        accept = not s.handles(a["department"]) or (not busy and _rng("accept", a["id"]).random() < ACCEPT_IF_FREE)
         if _safe(team.respond_alert, conn, a["id"], s.id, accept) is not None:
             _say(conn, f"{s.first_name} {'nimmt' if accept else 'lehnt'} den Alarm für Zimmer {a['room_number']} "
                        f"(#{a['rid']}) {'an' if accept else 'ab' + (' – beschäftigt' if busy else '')}")
@@ -210,15 +201,18 @@ def tick(conn: sqlite3.Connection) -> int:
     work = team._current_work(conn)
     on_duty = {s.id for s in team.list_staff(conn) if s.presence == "on_duty"}
     for s in staff:
-        if s.presence != "on_duty" or s.id in work or s.department not in team.TICKET_DEPARTMENTS:
+        departments = [d for d in (s.department, *s.covers) if d in team.TICKET_DEPARTMENTS]
+        if s.presence != "on_duty" or s.id in work or not departments:
             continue
         taken = conn.execute("SELECT break_taken_on FROM staff WHERE id = ?", (s.id,)).fetchone()[0]
-        if taken != today and now.time() >= shift_of(s)[2]:
+        shift = shift_of(s)
+        if shift and _break_due(s, shift, now, taken):
             continue
-        for r in conn.execute("""SELECT r.id, r.room_number, r.created_at FROM service_requests r
-                                 WHERE r.status = 'open' AND r.department = ?
-                                 ORDER BY CASE r.priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 ELSE 2 END, r.id""",
-                              (s.department,)).fetchall():
+        marks = ",".join("?" * len(departments))
+        for r in conn.execute(f"""SELECT r.id, r.room_number, r.created_at FROM service_requests r
+                                  WHERE r.status = 'open' AND r.department IN ({marks})
+                                  ORDER BY CASE r.priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 ELSE 2 END, r.id""",
+                              departments).fetchall():
             pending = {x[0] for x in conn.execute("SELECT staff_id FROM alerts WHERE request_id = ? AND status = 'pending'",
                                                   (r["id"],))}
             if pending & on_duty or _minutes_since(r["created_at"], now) < PICKUP_AFTER_MINUTES:

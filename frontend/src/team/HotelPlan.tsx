@@ -472,6 +472,7 @@ export function HotelPlan({ onOpenRequest, me }: { onOpenRequest: (id: number) =
                     {l.staff.shift && (
                       <span className="block text-[11px] text-muted/80">
                         Schicht {l.staff.shift}
+                        {l.staff.covers.length > 0 && ` · vertritt nachts ${l.staff.covers.map((d) => ROLE[d] ?? d).join(' und ')}`}
                         {clock?.autopilot && !l.staff.autopilot && <strong className="ml-1 text-river">· von dir gespielt</strong>}
                       </span>
                     )}

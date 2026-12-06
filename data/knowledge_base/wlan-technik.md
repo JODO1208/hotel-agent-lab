@@ -28,4 +28,4 @@ Ist der Abfluss von Dusche, Waschbecken oder Badewanne verstopft, läuft das Was
 
 ## Technischer Service
 
-Unsere Haustechnik ist täglich von 07:00 bis 22:00 Uhr im Haus und nachts in Rufbereitschaft. Dringende Probleme (Wasser, Strom, Heizung, Klimaanlage) bearbeiten wir in der Regel innerhalb von 30 Minuten.
+Unsere Haustechnik ist täglich von 07:00 bis 22:30 Uhr im Haus. Nachts (22:30 bis 07:00 Uhr) kümmert sich unser Nachtportier um kleinere Probleme und Wünsche – zum Beispiel Handtücher, ein Kopfkissen oder einen Fernseher, der nicht angeht; bei größeren Schäden ruft er die Haustechnik aus der Rufbereitschaft. Dringende Probleme (Wasser, Strom, Heizung, Klimaanlage) bearbeiten wir in der Regel innerhalb von 30 Minuten.

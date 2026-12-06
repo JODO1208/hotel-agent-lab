@@ -124,9 +124,12 @@ def test_migration_adds_columns_to_an_old_database(tmp_path):
     create_schema(conn)
     cols = {r["name"] for r in conn.execute("PRAGMA table_info(service_requests)")}
     assert {"assigned_staff_id", "parent_id", "created_by", "resolution_note", "completed_at"} <= cols
-    assert conn.execute("SELECT COUNT(*) FROM staff").fetchone()[0] == 8
+    from app.db.staff_data import STAFF
+
+    assert conn.execute("SELECT COUNT(*) FROM staff").fetchone()[0] == len(STAFF)
     create_schema(conn)  # idempotent
-    assert conn.execute("SELECT COUNT(*) FROM staff").fetchone()[0] == 8
+    assert conn.execute("SELECT COUNT(*) FROM staff").fetchone()[0] == len(STAFF)
+    assert conn.execute("SELECT shift_start, covers FROM staff WHERE first_name = 'Kemal'").fetchone()[:] == ("22:30", "housekeeping,maintenance")
 
 
 # --- API ------------------------------------------------------------------------------------------
@@ -207,6 +210,8 @@ def test_agent_can_ask_for_more_people(conn):
 
 def test_free_staff_before_busy_and_nobody_on_break(conn):
     ali, mara = _staff(conn, "housekeeping", "staff"), _staff(conn, "housekeeping", "lead")
+    paula = next(s for s in team.list_staff(conn) if s.first_name == "Paula")
+    team.set_presence(conn, paula.id, "off")  # late shift, not here in this test
     busy = _new_prio(conn, "housekeeping", "normal", room="101", text="Kissen")
     team.claim(conn, busy.id, ali.id)  # Ali is now busy in room 101
     req = _new_prio(conn, "housekeeping", "normal", room="401", text="Decke")

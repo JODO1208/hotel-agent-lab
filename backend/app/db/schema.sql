@@ -145,7 +145,11 @@ CREATE TABLE IF NOT EXISTS staff (
     presence            TEXT NOT NULL DEFAULT 'on_duty' CHECK (presence IN ('on_duty', 'break', 'off')),
     autopilot           INTEGER NOT NULL DEFAULT 1,  -- Version 7.1: simulated (1) or played by a person (0)
     break_started_at    TEXT,
-    break_taken_on      TEXT
+    break_taken_on      TEXT,
+    shift_start         TEXT,                -- Version 7.4: 'HH:MM'; a night shift ends the next morning
+    shift_end           TEXT,
+    break_at            TEXT,
+    covers              TEXT NOT NULL DEFAULT ''  -- other departments this person stands in for (night porter)
 );
 
 -- Targeted alerts: the system asks specific staff to take a request (Version 6.1b)
