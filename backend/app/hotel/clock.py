@@ -1,4 +1,8 @@
-"""Hotel clock (Version 7.1): the hotel's own time – real time, time-lapse or paused.
+"""Hotel clock (Version 7.1): the hotel's own time.
+
+In the running app the hotel clock is ALWAYS the real local time (since 7.3.1: `sync_real_time` at start-up
+and after a reset – no pause, no time-lapse). The adjustable clock below is still used by the command-line
+day simulation and the tests: they move the time step by step to compare architectures on the same day.
 
 Learning notes
 - Every timestamp the hotel writes (requests, alerts, events, orders, arrivals) and every rule that waits
@@ -20,7 +24,7 @@ import time
 from datetime import date, datetime, time as dtime, timedelta
 
 SPEEDS = (0, 1, 60, 300, 900)  # allowed speeds: pause, real time, 1 min/s, 5 min/s, 15 min/s
-DAY_START = dtime(8, 0)  # where the clock starts on a new hotel day set by hand ("Nächster Tag", reset)
+DAY_START = dtime(8, 0)  # where a hand-started day begins (tests, step-by-step day simulation)
 
 _real = time.time  # replaced in tests
 
@@ -67,7 +71,13 @@ def set_time(conn: sqlite3.Connection, at: datetime) -> None:
     _anchor(conn, at, speed(conn))
 
 
+def sync_real_time(conn: sqlite3.Connection) -> None:
+    """Hotel time = the real local time of this computer, running at normal speed (the live app)."""
+    conn.execute("UPDATE simulation SET clock_anchor_sim = ?, clock_anchor_real = ?, clock_speed = 1 WHERE id = 1",
+                 (datetime.now().replace(microsecond=0).isoformat(), _real()))
+    conn.commit()
+
+
 def state(conn: sqlite3.Connection) -> dict:
     current = now(conn)
-    return {"now": current.isoformat(timespec="seconds"), "speed": speed(conn), "speeds": list(SPEEDS),
-            "running": speed(conn) > 0}
+    return {"now": current.isoformat(timespec="seconds")}

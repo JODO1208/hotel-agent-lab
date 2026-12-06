@@ -2,9 +2,9 @@ import { createContext, useCallback, useContext, useEffect, useState } from 'rea
 import { type HotelClock, teamApi } from './api'
 
 /**
- * Hotel clock in the browser (Version 7.1). The server sends the hotel time and the speed once; between
- * updates the browser extrapolates (hotel time = sent time + elapsed real time · speed), so the clock runs
- * smoothly without polling every second. Relative times ("vor 5 min", "wartet 12 min") use it too.
+ * Hotel clock in the browser (Version 7.1, real time since 7.3.1). The server sends its time once; between
+ * updates the browser counts on (sent time + elapsed time), so the clock runs smoothly without polling every
+ * second. Relative times ("vor 5 min", "wartet 12 min") use it too.
  */
 export interface ClockValue {
   clock: HotelClock | null
@@ -18,8 +18,6 @@ export const HotelClockContext = createContext<ClockValue>({ clock: null, now: D
 export function useHotelNow(): ClockValue {
   return useContext(HotelClockContext)
 }
-
-export const SPEED_LABEL: Record<number, string> = { 0: 'Pause', 1: 'Echtzeit', 60: '1 Min/s', 300: '5 Min/s', 900: '15 Min/s' }
 
 export function useHotelClockSource(): ClockValue {
   const [state, setState] = useState<{ clock: HotelClock; at: number } | null>(null)
@@ -45,15 +43,13 @@ export function useHotelClockSource(): ClockValue {
     }
   }, [refresh])
 
-  // re-render so the displayed time moves – more often in time-lapse
-  const speed = state?.clock.speed ?? 1
+  // re-render every second so the displayed time moves
   useEffect(() => {
-    if (speed === 0) return
-    const id = window.setInterval(() => setRealNow(Date.now()), speed > 1 ? 250 : 1000)
+    const id = window.setInterval(() => setRealNow(Date.now()), 1000)
     return () => window.clearInterval(id)
-  }, [speed])
+  }, [])
 
-  const now = state ? Date.parse(state.clock.now) + Math.max(0, realNow - state.at) * state.clock.speed : realNow
+  const now = state ? Date.parse(state.clock.now) + Math.max(0, realNow - state.at) : realNow
   return { clock: state?.clock ?? null, now, refresh }
 }
 

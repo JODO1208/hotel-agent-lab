@@ -108,6 +108,10 @@ class Settings(BaseSettings):
     # after twice the time the shift lead (front desk lead). Short default so it is visible in a demo.
     alert_escalation_minutes: float = 2.0
 
+    # Hotel clock (7.3.1): the live app always runs on the real local time. Tests switch this off to keep their
+    # fixed reference day.
+    real_time_clock: bool = True
+
     # Team view (Version 6.1): staff endpoints without login – development only by default, like the lab
     team_api_enabled: bool | None = None
 

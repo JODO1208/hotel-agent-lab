@@ -54,6 +54,20 @@ def ensure_database(settings: Settings) -> None:
     build_database(path)
 
 
+def sync_clock(settings: Settings) -> None:
+    """The hotel clock shows the real local time (7.3.1). The hotel date catches up by itself (hotel loop);
+    a hotel that a time-lapse moved into the future stays there until it is reset."""
+    if not settings.real_time_clock:
+        return
+    from app.hotel import clock
+
+    conn = connect(settings.database_path)
+    try:
+        clock.sync_real_time(conn)
+    finally:
+        conn.close()
+
+
 async def _hotel_loop(settings: Settings) -> None:
     """The hotel's heartbeat (Version 7.1, replaces the 6.3 escalation loop): runs what the hotel clock says is
     due – new day, check-out, check-in –, escalates unanswered alerts and moves the simulated staff.
@@ -144,6 +158,7 @@ def create_app(
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         ensure_database(settings)
+        sync_clock(settings)
         # Short-term memory: conversation state per session (thread_id), kept in RAM.
         app.state.checkpointer = InMemorySaver()
         app.state.traces = TraceStore()
@@ -175,7 +190,7 @@ def create_app(
     production = settings.app_env == "production"
     app = FastAPI(
         title=settings.app_name,
-        version="0.18.0",
+        version="0.18.1",
         lifespan=lifespan,
         # Interactive docs reveal the whole API surface – development only.
         docs_url=None if production else "/docs",

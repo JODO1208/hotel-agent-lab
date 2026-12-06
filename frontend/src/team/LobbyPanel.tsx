@@ -45,7 +45,7 @@ export function LobbyPanel({
       </h3>
       {error && <p className="mb-2 rounded-lg bg-alert-soft px-2 py-1 text-xs text-alert">{error}</p>}
       {guests.length === 0 ? (
-        <p className="text-sm text-muted">Niemand wartet. Neue Gäste kommen mit „Nächster Tag“ oder „Walk-in-Gast“.</p>
+        <p className="text-sm text-muted">Niemand wartet. Neue Gäste kommen ab 15 Uhr (Check-in) oder als „Walk-in-Gast“.</p>
       ) : (
         <ul className="space-y-2">
           {guests.map((g) => (
