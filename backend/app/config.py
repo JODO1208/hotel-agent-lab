@@ -111,6 +111,9 @@ class Settings(BaseSettings):
     # Hotel clock (7.3.1): the live app always runs on the real local time. Tests switch this off to keep their
     # fixed reference day.
     real_time_clock: bool = True
+    # Test operation (7.5): simulated staff and guests are switched on at every start and after a reset.
+    # They can still be switched off in the hotel plan until the next start (or here: SIMULATION_ALWAYS_ON=false).
+    simulation_always_on: bool = True
 
     # Team view (Version 6.1): staff endpoints without login – development only by default, like the lab
     team_api_enabled: bool | None = None

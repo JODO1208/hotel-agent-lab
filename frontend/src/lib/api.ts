@@ -489,6 +489,64 @@ export const teamApi = {
   resetSimulation: () => postJson<{ backup: string | null }>('/team/simulation/reset', {}),
 }
 
+/** AI Lab → Betrieb & Benchmark (Version 7.5) */
+export interface StaffStats {
+  id: number
+  name: string
+  department: string
+  role: string
+  simulated: boolean
+  completed: number
+  work: Stats
+  speed_index: number | null
+  alerts: number
+  accepted: number
+  acceptance: number | null
+  reaction: Stats
+  corrections: number
+}
+export interface Rate {
+  total: number
+  correct: number
+  accuracy: number
+}
+export interface Analytics {
+  period: { days: number; from: string; to: string }
+  staff: {
+    people: StaffStats[]
+    most_completed: string | null
+    fastest: string | null
+    quickest_reaction: string | null
+    department_median: Record<string, number | null>
+  }
+  model: {
+    answers: number
+    seconds: Stats
+    bins: { label: string; count: number }[]
+    errors: number
+    skipped: number
+    by_day: ({ day: string } & Stats)[]
+    by_scenario: ({ scenario: string } & Stats)[]
+  }
+  routing: {
+    graded: number
+    correct: number
+    accuracy: number | null
+    outcomes: Record<string, number>
+    by_day: ({ day: string } & Rate)[]
+    by_scenario: ({ scenario: string } & Rate)[]
+    by_language: ({ language: string } & Rate)[]
+    confusion: { labels: string[]; rows: number[][] }
+    team_corrections: { day: string; n: number }[]
+  }
+  operations: {
+    requests: number
+    reaction_by_hour: ({ hour: number } & Stats)[]
+    reaction_by_department: ({ department: string; label: string } & Stats)[]
+  }
+  potential: { area: string; finding: string; suggestion: string; weight: number }[]
+}
+
 /** Routing feedback from the team view (Version 6.2) */
 export interface RoutingFeedback {
   agent_requests: number
@@ -797,6 +855,7 @@ export const api = {
     return (await res.json()) as IntegrationStatus[]
   },
   routingFeedback: () => getJson<RoutingFeedback>('/lab/feedback'),
+  analytics: (days: number) => getJson<Analytics>(`/lab/analytics?days=${days}`),
   addFeedbackCase: async (requestId: number) => {
     const res = await fetch(`/api/lab/feedback/${requestId}/case`, { method: 'POST' })
     if (!res.ok) throw new ApiError(res.status, res.statusText)

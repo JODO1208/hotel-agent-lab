@@ -110,3 +110,44 @@ def test_check_in_time_is_recorded(conn, frozen):
     team.check_in_guest(conn, waiting["booking_id"], lea.id)
     row = conn.execute("SELECT checked_in_at FROM bookings WHERE id = ?", (waiting["booking_id"],)).fetchone()
     assert row[0] == clock.iso(conn)
+
+
+# --- AI Lab analytics (Version 7.5) -------------------------------------------------------------------------
+
+def test_analytics_from_a_simulated_day(conn, frozen):
+    from app.hotel import analytics
+
+    _simulate(conn, wrong={"drain"})
+    a = analytics.build(conn, days=1)
+    people = {p["name"]: p for p in a["staff"]["people"]}
+    assert a["staff"]["most_completed"] in people and people[a["staff"]["most_completed"]]["completed"] >= 3
+    assert any(p["speed_index"] for p in people.values())  # enough tasks for a fair comparison
+    assert a["model"]["answers"] == a["routing"]["graded"] > 0 and a["model"]["seconds"]["median"] == 1.2
+    assert sum(b["count"] for b in a["model"]["bins"]) == a["model"]["answers"]
+    labels, rows = a["routing"]["confusion"]["labels"], a["routing"]["confusion"]["rows"]
+    drain = next((s for s in a["routing"]["by_scenario"] if s["scenario"] == "drain"), None)
+    if drain:  # the fake agent sends every drain to housekeeping
+        assert drain["accuracy"] == 0
+        assert rows[labels.index("maintenance")][labels.index("housekeeping")] == drain["total"]
+        if drain["total"] >= 2:
+            assert any("drain" in p["finding"] for p in a["potential"])
+    assert len(a["operations"]["reaction_by_hour"]) == 24
+
+
+def test_analytics_api(client):
+    r = client.get("/api/lab/analytics", params={"days": 7}).json()
+    assert r["period"]["days"] == 7 and {"staff", "model", "routing", "operations", "potential"} <= set(r)
+    assert client.get("/api/lab/analytics", params={"days": 500}).status_code == 422
+
+
+def test_simulations_are_switched_on_at_start(settings):
+    from app.db.connection import connect
+    from app.hotel import guest_sim, staff_sim
+    from app.main import sync_clock
+
+    sync_clock(settings.model_copy(update={"simulation_always_on": True}))
+    c = connect(settings.database_path)
+    try:
+        assert staff_sim.enabled(c) and guest_sim.enabled(c)
+    finally:
+        c.close()

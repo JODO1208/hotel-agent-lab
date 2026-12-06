@@ -5,6 +5,25 @@ Neueste Einträge oben.
 
 ---
 
+## 2026-12-06 – Version 7.5: Dauerhafter Testbetrieb und „Betrieb & Benchmark“ im AI Lab
+
+### Was gebaut wurde
+- **Simulationen immer an:** Mitarbeiter- und Gäste-Simulation werden bei jedem Start und nach „Zurücksetzen“ eingeschaltet (`SIMULATION_ALWAYS_ON`, Standard: an). Im Hotelplan lassen sie sich bis zum nächsten Start ausschalten.
+- **AI Lab → „Betrieb & Benchmark“** (Zeitraum: heute, 7, 14 oder 30 Tage), berechnet aus Aufgaben-Verlauf, Alarmen und bewerteten Gästenachrichten (`app/hotel/analytics.py`):
+  - **Verbesserungspotenzial**, nach Gewicht sortiert: schwache Szenarien und Sprachen, häufige Verwechslungen, lange Reaktionszeiten (je Abteilung und Uhrzeit), langsames Modell oder Fehler, Mitarbeitende, die viele Alarme ablehnen – jeweils mit Vorschlag.
+  - **Routing:** Trefferquote je Szenario, Sprache und Tag sowie eine **Verwechslungsmatrix** (richtige Abteilung × Entscheidung der KI) und die Korrekturen durch das Team.
+  - **Modell-Tempo:** Median, p90, Verteilung der Antwortzeiten und Median je Szenario.
+  - **Team:** erledigte Aufgaben, Arbeitszeit, **Tempo-Index** (Median der eigenen Abteilung ÷ eigener Median, erst ab 3 Aufgaben), Alarm-Annahmequote und Reaktionszeit, Korrekturen.
+- **Diagramme ohne Bibliothek:** einfarbige Balken und Säulen aus den App-Farben, Werte immer in Textfarbe daneben, Tooltips per Hover.
+
+### Erkenntnisse
+- **Fair vergleichen heißt relativ vergleichen:** Eine Abreise-Reinigung dauert länger als Handtücher bringen. Wer nur absolute Zeiten vergleicht, bestraft die Abteilung mit den längeren Aufgaben. Der Tempo-Index misst gegen den Median der eigenen Abteilung.
+- **Ehrlich bleiben bei simulierten Daten:** Die Arbeitszeiten der simulierten Mitarbeiter sind Zufallswerte um dieselbe typische Dauer. Eine „Bestenliste“ zeigt hier vor allem Schichtlage und Auslastung, nicht Talent – die Ansicht sagt das ausdrücklich.
+- **Die Verwechslungsmatrix zeigt die Richtung:** „80 % richtig“ sagt nur, dass etwas falsch läuft. Die Matrix zeigt, *was mit was* verwechselt wird, z. B. Technik → Housekeeping. Genau das braucht man für eine Hausregel.
+- **Echtzeit braucht Geduld:** Bei echter Uhrzeit schreiben die simulierten Gäste rund 25 Nachrichten am Tag. Aussagekräftige Wochenwerte entstehen über Tage. Für schnelle Vergleiche bleibt die Tag-Simulation auf der Kommandozeile.
+
+---
+
 ## 2026-12-06 – Version 7.4: Spätschicht und Nachtportier
 
 ### Was gebaut wurde

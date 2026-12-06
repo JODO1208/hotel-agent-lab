@@ -189,7 +189,7 @@ def simulation_reset(settings: Settings = Depends(get_settings)):
     backup = reset_with_backup(settings.database_path)
     from app.main import sync_clock
 
-    sync_clock(settings)  # the fresh hotel starts now, on the real clock
+    sync_clock(settings)  # the fresh hotel starts now, on the real clock – with the simulations on (7.5)
     staff_sim.recent.clear()
     changes.bump()
     return {"backup": backup.name if backup else None}

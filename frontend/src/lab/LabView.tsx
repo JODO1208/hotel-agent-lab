@@ -1,7 +1,8 @@
-import { Activity, BookOpen, Brain, Gauge, MessageSquareWarning, Plug, RefreshCw, Workflow } from 'lucide-react'
+import { Activity, BarChart3, BookOpen, Brain, Gauge, MessageSquareWarning, Plug, RefreshCw, Workflow } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { type AgentMode, api, type Trace } from '../lib/api'
 import type { ExplainTopic } from '../lib/explain'
+import { AnalyticsView } from './AnalyticsView'
 import { EvalView } from './EvalView'
 import { FeedbackView } from './FeedbackView'
 import { IntegrationsView } from './IntegrationsView'
@@ -17,7 +18,7 @@ const statusDot: Record<Trace['status'], string> = {
   waiting: 'bg-brass',
 }
 
-type LabTab = 'runs' | 'state' | 'rag' | 'evals' | 'feedback' | 'integrations'
+type LabTab = 'runs' | 'analytics' | 'state' | 'rag' | 'evals' | 'feedback' | 'integrations'
 
 interface Props {
   selectedId: string | null
@@ -83,7 +84,7 @@ export function LabView({ selectedId, onSelect, sessionId, room, learning, onExp
       type="button"
       onClick={() => setTab(id)}
       aria-current={tab === id ? 'page' : undefined}
-      className={`inline-flex items-center gap-1.5 border-b-2 px-1 pb-2 text-sm ${
+      className={`inline-flex shrink-0 items-center gap-1.5 border-b-2 px-1 pb-2 text-sm whitespace-nowrap ${
         tab === id ? 'border-river text-ink' : 'border-transparent text-muted hover:text-ink'
       }`}
     >
@@ -96,6 +97,7 @@ export function LabView({ selectedId, onSelect, sessionId, room, learning, onExp
     <div className="mx-auto flex h-full max-w-7xl flex-col px-4 sm:px-6">
       <nav className="flex gap-5 overflow-x-auto border-b border-line pt-4" aria-label="AI Lab">
         {tabButton('runs', 'Agent-Läufe', Activity)}
+        {tabButton('analytics', 'Betrieb & Benchmark', BarChart3)}
         {tabButton('state', 'State & Gedächtnis', Brain)}
         {tabButton('rag', 'Wissen (RAG)', BookOpen)}
         {tabButton('evals', 'Evaluation', Gauge)}
@@ -106,6 +108,8 @@ export function LabView({ selectedId, onSelect, sessionId, room, learning, onExp
       <div className="min-h-0 flex-1 overflow-y-auto">
         {tab === 'runs' ? (
           <RunsPanel selectedId={selectedId} onSelect={onSelect} onExplain={learning ? onExplain : undefined} />
+        ) : tab === 'analytics' ? (
+          <AnalyticsView />
         ) : tab === 'evals' ? (
           <EvalView />
         ) : tab === 'feedback' ? (
