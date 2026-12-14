@@ -158,7 +158,7 @@ async def run_agent_eval(
             shutil.copy(base_db, db)
             case = _with_inhouse_room(case, db)
             context = GuestContext(
-                db_path=str(db), today=ref, room_number=case.room,
+                db_path=str(db), today=date.fromisoformat(case.today) if case.today else ref, room_number=case.room,
                 knowledge=knowledge if variant.rag_enabled else None,
                 rag_top_k=variant.rag_top_k, rag_min_score=variant.rag_min_score,
                 integrations=integrations, guest_message=case.message,

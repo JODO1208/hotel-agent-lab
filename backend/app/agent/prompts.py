@@ -6,6 +6,8 @@ through tools, so the prompt cannot go stale and the model has a reason to
 use its tools instead of guessing.
 """
 
+from datetime import date, datetime
+
 SYSTEM_PROMPT = """\
 You are the digital front desk of Maison Lumen, a boutique hotel in Altenbrück.
 You help guests warmly, briefly and precisely – like an excellent receptionist.
@@ -36,7 +38,7 @@ Style
 - Short paragraphs, Markdown lists where helpful. No internal reasoning, no tool names in the answer.
 
 Context
-- Today is {today} ({weekday}).
+- Today is {day}.{time_line} If opening hours depend on the weekday, give the hours that apply today.
 - {guest_line}
 """
 
@@ -44,7 +46,7 @@ Context
 # Prompt B for experiments (Version 4): the bare minimum. Comparing it with the default prompt in the
 # evaluation dashboard shows how much the rules above actually contribute.
 MINIMAL_PROMPT = """\
-You are the front desk assistant of a hotel. Use the tools to help the guest. Today is {today} ({weekday}).
+You are the front desk assistant of a hotel. Use the tools to help the guest. Today is {day}.
 {guest_line}
 """
 
@@ -62,6 +64,18 @@ Voice channel
 """
 
 
+WEEKDAYS_DE = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"]
+WEEKDAYS_EN = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+
+
+def day_context(today: date) -> str:
+    """'Sunday, 2026-12-06 (German: Sonntag) – a weekend day'. Version 7.8: the knowledge base is German and
+    gives hours per weekday; an English weekday alone made the model apply the Mo–Fr breakfast times on a
+    Sunday. Locale-independent (strftime('%A') depends on the system language)."""
+    kind = "a weekend day" if today.weekday() >= 5 else "a weekday (Monday–Friday)"
+    return f"{WEEKDAYS_EN[today.weekday()]}, {today.isoformat()} (German: {WEEKDAYS_DE[today.weekday()]}) – {kind}"
+
+
 def render_system_prompt(
     today_iso: str, weekday: str, room_number: str | None, guest_name: str | None, variant: str = "default",
     channel: str = "text",
@@ -72,5 +86,8 @@ def render_system_prompt(
     else:
         guest_line = "The guest is not identified with a room (e.g. a prospective guest)."
     template = PROMPT_VARIANTS.get(variant, SYSTEM_PROMPT)
-    prompt = template.format(today=today_iso, weekday=weekday, guest_line=guest_line)
+    today = date.fromisoformat(today_iso)
+    # the local time only makes sense if the context date is the real date (not in evaluations of a fixed day)
+    time_line = f" Current local time: {datetime.now():%H:%M}." if today == date.today() else ""
+    prompt = template.format(day=day_context(today), time_line=time_line, guest_line=guest_line)
     return prompt + VOICE_STYLE if channel == "voice" else prompt
