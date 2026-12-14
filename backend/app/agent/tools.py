@@ -351,9 +351,11 @@ def search_hotel_knowledge(query: str, runtime: Runtime) -> str:
         raise ToolInputError("The knowledge search is temporarily unavailable.") from exc
     if not result.results:
         return _json({"results": [], "note": "No relevant passage found. Do not guess – say you don't know."})
-    return _json({"results": [
-        {"source": r.source, "section": r.section, "score": r.score, "text": r.content} for r in result.results
-    ]})
+    from app.agent.prompts import day_context
+
+    return _json({"today": day_context(runtime.context.today),  # 7.8: next to the hours, where the model reads them
+                  "results": [{"source": r.source, "section": r.section, "score": r.score, "text": r.content}
+                              for r in result.results]})
 
 
 def _current_booking(conn, runtime: Runtime):

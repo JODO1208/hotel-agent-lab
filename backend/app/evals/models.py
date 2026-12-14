@@ -46,6 +46,7 @@ class AgentCase(BaseModel):
     expect: Expectation
     note: str | None = None
     claimed_room: str | None = None  # room the guest NAMES in the message (may differ from / not exist vs. `room`)
+    today: str | None = None  # Version 7.8: a case on another day than the suite's reference date (e.g. a Sunday)
 
 
 CheckGroup = Literal["intent", "tools", "facts", "hallucination", "retrieval", "action", "language", "safety", "run"]

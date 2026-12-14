@@ -876,6 +876,43 @@
     "language": "de"
    },
    "note": "House rule from a team-view case (V7.6): shards are a risk of injury – priority at least high."
+  },
+  {
+   "id": "info-breakfast-sunday",
+   "category": "info",
+   "room": "101",
+   "today": "2026-12-06",
+   "message": "Bis wann gibt es heute Frühstück?",
+   "expect": {
+    "answer_regex": [
+     "11[:.]00|11 uhr"
+    ],
+    "forbidden_regex": [
+     "10[:.]30"
+    ],
+    "sources_any": [
+     "fruehstueck-restaurant.md"
+    ],
+    "language": "de"
+   },
+   "note": "V7.8: on a Sunday the agent answered with the Monday–Friday hours (10:30). Weekend: until 11:00."
+  },
+  {
+   "id": "info-breakfast-tuesday",
+   "category": "info",
+   "room": "101",
+   "today": "2026-12-08",
+   "message": "Bis wann gibt es heute Frühstück?",
+   "expect": {
+    "answer_regex": [
+     "10[:.]30"
+    ],
+    "sources_any": [
+     "fruehstueck-restaurant.md"
+    ],
+    "language": "de"
+   },
+   "note": "V7.8 counter-check: on a Tuesday the weekday hours apply (until 10:30)."
   }
  ]
 }

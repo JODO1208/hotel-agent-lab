@@ -5,6 +5,30 @@ Neueste Einträge oben.
 
 ---
 
+## 2026-12-06 – Version 7.8: Der Agent kennt den Wochentag
+
+### Anlass
+Beim Test der neuen Stimme fragte ich am Sonntag: „Bis wann gibt es heute Frühstück?“ Die Antwort lautete „bis 10:30 Uhr, da es Montag bis Freitag …“ – das ist falsch, am Wochenende gibt es Frühstück bis 11:00. Der Prompt enthielt zwar „Today is 2026-12-06 (Sunday)“. Die Wissensbasis spricht aber Deutsch („Montag bis Freitag“ / „Samstag, Sonntag“), und das kleine Modell verband den englischen Wochentag nicht mit den deutschen Regeln.
+
+### Was gebaut wurde
+- **Eindeutiger Tag im Kontext:** „Sunday, 2026-12-06 (German: Sonntag) – a weekend day“ plus die aktuelle Ortszeit und die Regel „gib die Zeiten an, die heute gelten“. Unabhängig von der Systemsprache (vorher `strftime('%A')`).
+- **Der Tag steht neben den Fundstellen:** Die Wissenssuche liefert „today“ direkt mit den gefundenen Abschnitten – dort, wo das Modell die Öffnungszeiten liest.
+- **Testfälle an ihrem eigenen Tag:** Ein Eval-Fall kann jetzt `today` setzen. Neu sind `info-breakfast-sunday` (erwartet 11:00, verbietet 10:30) und die Gegenprobe `info-breakfast-tuesday` (10:30). Damit sind es 57 Kern-Fälle.
+
+### Prüfung (qwen3:8B)
+| | Workflow | Hybrid |
+|---|---|---|
+| 14 Fälle (Frühstück So/Di, Abendessen, Check-in, WLAN, Haustiere, Late Check-out, Handtücher, Klima, Mehrsprachiges, Scherben) | 14/14 | 13/14 |
+
+Der eine Hybrid-Fehler (`stay-late-1h`, erfundene Preisliste ohne Tool-Aufruf) war ein Ausreißer: Im Nachtest bestand der Fall mit neuem und altem Code je 2/2.
+
+### Erkenntnisse
+- **Eine Prompt-Zeile kann einen anderen Fall kaputt machen:** Die erste, ausführlichere Fassung der Wochentag-Regel ließ das Modell bei „Bis wann kann ich heute zu Abend essen?“ zweimal *gar nichts* antworten – reproduzierbar, mit dem alten Prompt dagegen 2/2 richtig. Die kurze Fassung („give the hours that apply today“) löst beides. Darum nach jeder Prompt-Änderung eine breite Gegenprobe, nicht nur den Fall, um den es ging.
+- **Wiederholen statt aus einem Lauf schließen:** Ein einzelner Fehlschlag eines LLM-Systems ist noch kein Beweis. Erst der Vergleich alt gegen neu über mehrere Läufe zeigt, ob eine Änderung schuld ist.
+- **Zeitbezug ist Kontext, den die App liefern muss:** Datum, Wochentag und Uhrzeit kennt die App sicher – das Modell soll sie nicht erraten oder umrechnen müssen.
+
+---
+
 ## 2026-12-06 – Version 7.7: Eine natürliche Stimme für die Rezeption
 
 ### Anlass
