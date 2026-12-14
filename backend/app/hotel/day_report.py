@@ -16,7 +16,7 @@ import sqlite3
 from collections import Counter, defaultdict
 from datetime import date, datetime, time, timedelta
 
-from app.hotel import clock, guest_sim, staff_sim
+from app.hotel import clock, downtime, guest_sim, staff_sim
 
 DEPARTMENTS = {"housekeeping": "Housekeeping", "maintenance": "Technik", "front_desk": "Rezeption"}
 LANG_NAMES = {"de": "Deutsch", "en": "Englisch", "fr": "Französisch", "es": "Spanisch", "it": "Italienisch"}
@@ -52,7 +52,7 @@ def build(conn: sqlite3.Connection, day: date) -> dict:
     start, end = datetime.combine(day, time(0)).isoformat(), datetime.combine(day + timedelta(days=1), time(0)).isoformat()
     rows = conn.execute("""
         SELECT r.id, r.department, r.category, r.description, r.priority, r.status, r.created_at, r.completed_at,
-               r.created_by, r.room_number,
+               r.created_by, r.room_number, r.resolution_note,
                (SELECT MIN(e.created_at) FROM request_events e WHERE e.request_id = r.id AND e.kind = 'claimed') AS claimed_at,
                (SELECT COUNT(*) FROM request_events e WHERE e.request_id = r.id AND e.kind = 'reassigned') AS reassigned,
                (SELECT COUNT(*) FROM request_events e WHERE e.request_id = r.id AND e.kind = 'escalated') AS escalated
@@ -60,7 +60,9 @@ def build(conn: sqlite3.Connection, day: date) -> dict:
                         (start, end)).fetchall()
     requests = [dict(r) for r in rows if r["status"] != "cancelled"]
     horizon = min(end, clock.now(conn).isoformat(timespec="seconds"))  # a running day is measured until now
-    cancelled = len(rows) - len(requests)
+    paused = {r["id"] for r in rows if r["resolution_note"] == downtime.PAUSE_NOTE}  # Version 7.9: not counted
+    cancelled = len(rows) - len(requests) - len(paused)
+    skip = downtime.paused_requests(conn)
 
     def source(r: dict) -> str:
         if r["category"] == "departure_cleaning":
@@ -96,11 +98,13 @@ def build(conn: sqlite3.Connection, day: date) -> dict:
     waits = sorted(waits, key=lambda w: -w["minutes"])[:5]
 
     events = Counter(r["kind"] for r in conn.execute(
-        "SELECT kind FROM request_events WHERE created_at >= ? AND created_at < ?", (start, end)))
+        "SELECT kind, request_id FROM request_events WHERE created_at >= ? AND created_at < ?", (start, end))
+        if r["request_id"] not in skip)
     reassigned = [dict(r) for r in conn.execute("""
         SELECT e.request_id, e.from_department, e.to_department, e.text, r.created_by, r.description
         FROM request_events e JOIN service_requests r ON r.id = e.request_id
-        WHERE e.kind = 'reassigned' AND e.created_at >= ? AND e.created_at < ? ORDER BY e.id""", (start, end))]
+        WHERE e.kind = 'reassigned' AND e.created_at >= ? AND e.created_at < ? ORDER BY e.id""", (start, end))
+        if r["request_id"] not in skip]
 
     # Simulated guests and the AI (Version 7.2)
     messages = [dict(r) for r in conn.execute(
@@ -147,12 +151,13 @@ def build(conn: sqlite3.Connection, day: date) -> dict:
     report = {
         "date": day.isoformat(),
         "as_of": now.strftime("%H:%M") if now.date() == day else None,  # the day is still running
-        "totals": {"requests": len(requests), "cancelled": cancelled, "open_at_end": len(open_at_end),
+        "totals": {"requests": len(requests), "cancelled": cancelled, "paused": len(paused), "open_at_end": len(open_at_end),
                    "by_source": dict(Counter(source(r) for r in requests)),
                    "escalations": events.get("escalated", 0), "declined_alerts": events.get("declined", 0),
                    "reassigned": len(reassigned)},
         "reaction": _stats(reaction), "completion": _stats(completion), "departments": by_dept, "hourly": hourly,
         "longest_waits": waits, "reassigned": reassigned, "ai": ai, "lobby": lobby, "staff": staff,
+        "pauses": downtime.pauses(conn, start, end),
     }
     from app.hotel import team
 
@@ -171,7 +176,7 @@ def build(conn: sqlite3.Connection, day: date) -> dict:
 
 def findings(report: dict, requests: list[dict], staff: list) -> list[str]:
     """Fixed rules over the numbers – what deserves attention."""
-    out = []
+    out = [downtime.describe(p) + " – nicht in den Zahlen." for p in report.get("pauses", [])]
     for s in report.get("stand_in", []):
         out.append(f"Nachtdienst: {s['name']} hat {s['completed']} {DEPARTMENTS.get(s['department'], s['department'])}-"
                    f"Anfrage(n) übernommen, während die Abteilung nicht im Haus war.")

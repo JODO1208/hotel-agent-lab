@@ -552,6 +552,16 @@ export interface Analytics {
     reaction_by_department: ({ department: string; label: string } & Stats)[]
   }
   potential: { area: string; finding: string; suggestion: string; weight: number }[]
+  /** Version 7.9: times the app did not run – their work is left out of the numbers */
+  pauses?: Pause[]
+}
+export interface Pause {
+  started_at: string
+  ended_at: string
+  minutes: number
+  closed_requests: number
+  departures: number
+  arrivals: number
 }
 
 /** Routing feedback from the team view (Version 6.2) */

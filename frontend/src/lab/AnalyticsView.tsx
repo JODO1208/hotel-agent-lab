@@ -16,6 +16,7 @@ const pct = (v: number | null | undefined) => (v == null ? '–' : `${Math.round
 const mins = (v: number | null | undefined) => (v == null ? '–' : `${Math.round(v)} min`)
 const secs = (v: number | null | undefined) => (v == null ? '–' : `${v.toFixed(1)} s`)
 const day = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateString('de-DE', { day: 'numeric', month: 'numeric' })
+const stamp = (iso: string) => `${day(iso.slice(0, 10))} ${iso.slice(11, 16)}`
 
 function Card({ title, icon, children, className = '' }: { title: string; icon: ReactNode; children: ReactNode; className?: string }) {
   return (
@@ -148,6 +149,17 @@ export function AnalyticsView() {
           ))}
         </div>
       </div>
+
+      {data.pauses && data.pauses.length > 0 && (
+        <p className="rounded-lg border border-line bg-card px-3 py-2 text-xs text-muted" role="note">
+          {data.pauses.map((p) => (
+            <span key={p.started_at} className="block">
+              Betriebspause {stamp(p.started_at)} – {stamp(p.ended_at)} (App lief nicht): {p.closed_requests} Aufgabe(n),{' '}
+              {p.departures} Abreise(n) und {p.arrivals} Anreise(n) offline erledigt – nicht in den Zahlen.
+            </span>
+          ))}
+        </p>
+      )}
 
       <section className="card border-brass/40 bg-brass-soft/40 p-4" aria-label="Verbesserungspotenzial">
         <h3 className="section-title mb-2 flex items-center gap-1.5 text-brass">

@@ -55,6 +55,7 @@ _ADDED_COLUMNS = {
         ("arrivals_done_on", "TEXT"),
         ("guests", "INTEGER NOT NULL DEFAULT 0"),
         ("guests_until", "TEXT"),
+        ("last_seen_at", "TEXT"),
     ],
     "bookings": [
         ("arrived_at", "TEXT"),

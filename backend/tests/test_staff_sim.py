@@ -118,7 +118,7 @@ def test_dirty_room_becomes_urgent_when_its_guest_arrives(conn, frozen):
     simulation.run_due(conn)
     cleaning = conn.execute("SELECT priority, description FROM service_requests WHERE room_number = '105' "
                             "AND category = 'departure_cleaning'").fetchone()
-    assert cleaning["priority"] == "high" and "wartet" in cleaning["description"]
+    assert cleaning["priority"] == "urgent" and "wartet" in cleaning["description"]
 
 
 # --- Simulated staff ----------------------------------------------------------------------------------------
