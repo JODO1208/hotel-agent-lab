@@ -81,7 +81,7 @@ async def _hotel_loop(settings: Settings) -> None:
     def run() -> float:
         conn = connect(settings.database_path)
         try:
-            return hotel_tick(conn, settings.alert_escalation_minutes)
+            return hotel_tick(conn, settings.alert_escalation_minutes, detect_pause=settings.real_time_clock)
         finally:
             conn.close()
 
@@ -207,7 +207,7 @@ def create_app(
     production = settings.app_env == "production"
     app = FastAPI(
         title=settings.app_name,
-        version="0.21.1",
+        version="0.22.0",
         lifespan=lifespan,
         # Interactive docs reveal the whole API surface – development only.
         docs_url=None if production else "/docs",

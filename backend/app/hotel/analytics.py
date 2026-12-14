@@ -18,7 +18,7 @@ import sqlite3
 from collections import Counter, defaultdict
 from datetime import datetime, timedelta
 
-from app.hotel import clock
+from app.hotel import clock, downtime
 from app.hotel.day_report import DEPARTMENTS, _minutes, _stats
 
 MIN_TASKS = 3
@@ -33,7 +33,8 @@ def build(conn: sqlite3.Connection, days: int = 14) -> dict:
     model = _model(conn, since)
     routing = _routing(conn, since)
     report = {"period": {"days": days, "from": (today - timedelta(days=days - 1)).isoformat(), "to": today.isoformat()},
-              "staff": staff, "model": model, "routing": routing, "operations": _operations(conn, since)}
+              "staff": staff, "model": model, "routing": routing, "operations": _operations(conn, since),
+              "pauses": downtime.pauses(conn, since)}
     report["potential"] = potential(report)
     return report
 
@@ -58,12 +59,17 @@ def _staff(conn: sqlite3.Connection, since: str) -> dict:
             dept_work[r["department"]].append(m)
     alerts: dict[int, Counter] = defaultdict(Counter)
     reaction: dict[int, list[float]] = defaultdict(list)
-    for a in conn.execute("SELECT staff_id, status, created_at, answered_at FROM alerts WHERE created_at >= ?", (since,)):
+    skip = downtime.paused_requests(conn)  # Version 7.9: work closed by an operating pause is not counted
+    for a in conn.execute("SELECT staff_id, request_id, status, created_at, answered_at FROM alerts WHERE created_at >= ?",
+                          (since,)):
+        if a["request_id"] in skip:
+            continue
         alerts[a["staff_id"]][a["status"]] += 1
         if a["status"] in ("accepted", "declined") and (m := _minutes(a["created_at"], a["answered_at"])) is not None:
             reaction[a["staff_id"]].append(m)
     corrections = Counter(r["staff_id"] for r in conn.execute(
-        "SELECT staff_id FROM request_events WHERE kind = 'reassigned' AND created_at >= ?", (since,)))
+        "SELECT staff_id, request_id FROM request_events WHERE kind = 'reassigned' AND created_at >= ?", (since,))
+        if r["request_id"] not in skip)
     dept_median = {d: _stats(v)["median"] for d, v in dept_work.items()}
 
     rows = []

@@ -17,7 +17,7 @@ import sqlite3
 from collections import deque
 from datetime import date, datetime, time
 
-from app.hotel import clock, guest_sim, shifts, simulation, team
+from app.hotel import clock, downtime, guest_sim, shifts, simulation, team
 from app.hotel.repository import NotFoundError
 
 # Shifts are stored per person since Version 7.4 (staff table, from app/db/staff_data.py) – including the night
@@ -226,6 +226,28 @@ def tick(conn: sqlite3.Connection) -> int:
                 work = team._current_work(conn)
                 break
 
+    # 4b) A guest waits in the lobby (Version 7.9): an urgent cleaning nobody free can take interrupts a less
+    #     important cleaning – that one goes back to the board and is started again later
+    work = team._current_work(conn)
+    for r in conn.execute("""SELECT id, room_number, department FROM service_requests WHERE status = 'open'
+                             AND priority = 'urgent' AND category IN ('departure_cleaning', 'cleaning')
+                             ORDER BY id""").fetchall():
+        hands = [s for s in staff if s.presence == "on_duty" and s.handles(r["department"])]
+        if any(s.id not in work for s in hands):
+            continue  # someone is free: alert or board will reach them
+        for s in hands:
+            current = team.get_request(conn, work[s.id][0])
+            if (current.assigned_staff_id != s.id or current.priority == "urgent"
+                    or current.category not in ("departure_cleaning", "cleaning")):
+                continue
+            if _safe(team.release, conn, current.id, s.id, f"Unterbrochen: Gast wartet auf Zimmer {r['room_number']}") \
+                    and _safe(team.claim, conn, r["id"], s.id) is not None:
+                _say(conn, f"{s.first_name} unterbricht Zimmer {current.room_number} – Gast wartet in der Lobby "
+                           f"auf Zimmer {r['room_number']}")
+                actions += 1
+                work = team._current_work(conn)
+                break
+
     # 5) Front desk: check in guests whose room is ready, answer colleagues' questions
     desk = next((s for s in staff if s.department == "front_desk" and s.presence == "on_duty"), None)
     if desk:
@@ -253,12 +275,15 @@ def tick(conn: sqlite3.Connection) -> int:
     return actions
 
 
-def hotel_tick(conn: sqlite3.Connection, escalation_minutes: float) -> float:
+def hotel_tick(conn: sqlite3.Connection, escalation_minutes: float, detect_pause: bool = False) -> float:
     """One pass of the hotel loop: due day events, escalation, simulated staff.
-    Returns how many real seconds to wait until the next pass."""
+    `detect_pause` (live app, Version 7.9): a gap since the last pass – computer off or asleep – is closed as an
+    operating pause instead of being replayed. Returns how many real seconds to wait until the next pass."""
     speed = clock.speed(conn)
     if speed == 0:
         return 1.0  # paused: time stands still, nothing is due
+    if detect_pause and (pause := downtime.check(conn)) is not None:
+        _say(conn, downtime.describe(pause))
     autopilot = advance(conn, escalation_minutes)
     if speed >= 300:
         return 0.5

@@ -119,7 +119,26 @@ def process_departures(conn: sqlite3.Connection, day: date) -> tuple[list[dict],
             room_number=d["room"], department="housekeeping", category="departure_cleaning",
             description=f"Abreise-Reinigung Zimmer {d['room']} (Gast {d['guest']} ist abgereist)"))
         cleanings.append(req.id)
+    if cleanings:
+        prioritise_lobby(conn)
     return departures, cleanings
+
+
+def prioritise_lobby(conn: sqlite3.Connection) -> list[int]:
+    """Version 7.9: a cleaning for a room whose guest is already waiting in the lobby is URGENT – housekeeping
+    does it before any other cleaning (and the simulated staff interrupt a less important one for it).
+    Before, these cleanings were only 'high' – like every escalated task – and queued behind older ones."""
+    now = clock.iso(conn)
+    ids = [r[0] for r in conn.execute("""
+        SELECT r.id FROM service_requests r WHERE r.department = 'housekeeping'
+        AND r.category IN ('departure_cleaning', 'cleaning') AND r.status IN ('open', 'in_progress')
+        AND r.priority != 'urgent' AND r.room_number IN (
+            SELECT b.room_number FROM bookings b WHERE b.status = 'confirmed' AND b.arrived_at IS NOT NULL)""")]
+    for rid in ids:
+        conn.execute("UPDATE service_requests SET priority = 'urgent', updated_at = ?, "
+                     "description = description || ' – Gast wartet in der Lobby!' WHERE id = ?", (now, rid))
+    conn.commit()
+    return ids
 
 
 def process_arrivals(conn: sqlite3.Connection, day: date) -> list[dict]:
@@ -135,10 +154,7 @@ def process_arrivals(conn: sqlite3.Connection, day: date) -> list[dict]:
                           (day.isoformat(), day.isoformat())).fetchall():
         conn.execute("UPDATE bookings SET arrived_at = ? WHERE id = ?", (now, b["id"]))
         arrivals.append({"guest": b["name"], "room": b["room_number"]})
-        conn.execute("""UPDATE service_requests SET priority = 'high', updated_at = ?,
-                        description = description || ' – neuer Gast wartet in der Lobby!'
-                        WHERE room_number = ? AND category = 'departure_cleaning' AND status IN ('open', 'in_progress')
-                        AND priority != 'high'""", (now, b["room_number"]))
+    prioritise_lobby(conn)
     conn.execute("UPDATE simulation SET arrivals_done_on = ? WHERE id = 1", (day.isoformat(),))
     conn.commit()
     return arrivals

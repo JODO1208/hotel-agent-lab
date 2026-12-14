@@ -5,6 +5,28 @@ Neueste Einträge oben.
 
 ---
 
+## 2026-12-14 – Version 7.9: Betriebspausen und Vorrang für wartende Gäste
+
+### Anlass
+Nach einem Neustart warteten drei Gäste in der Lobby, und das Protokoll war voller abgelehnter Alarme und Eskalationen. Die Ursache: Die App lief vom 7. bis zum 14. Dezember nicht (Computer aus). Beim Start holte die Hotel-Schleife die ganze Woche in **einer Sekunde** nach: neun Abreise-Reinigungen und drei Ankünfte um 18:15, als nur noch zwei Leute im Housekeeping waren. Zwei der Gäste hätten sogar schon Tage vorher anreisen sollen. Dazu kam ein echter Schwachpunkt: Alle Reinigungen hatten nach der Eskalation die Priorität „hoch“ und wurden nach Eingangsnummer abgearbeitet – ob in der Lobby jemand auf das Zimmer wartete, spielte keine Rolle.
+
+### Was gebaut wurde
+- **Betriebspause erkennen** (`app/hotel/downtime.py`): Die Hotel-Schleife schreibt einen Herzschlag (`simulation.last_seen_at`). Findet der nächste Durchlauf eine Lücke von mehr als 30 Minuten, wird sie als Pause abgeschlossen statt nachgespielt:
+  - Fällige Abreisen sind abgereist, fällige Anreisen eingecheckt, Zimmer sauber.
+  - Offene Aufgaben werden mit dem Vermerk „Betriebspause – offline erledigt“ geschlossen.
+  - Danach läuft der Tag normal weiter. Startet die App vor 15:00, kommen die heutigen Anreisen wie gewohnt.
+  - Gilt auch für den Ruhezustand des Mac, nicht nur für einen Neustart.
+- **Pausen bleiben aus der Statistik:** Die Pause steht in der Tabelle `pauses`. Tagesbericht und „Betrieb & Benchmark“ zeigen sie als Hinweis an und zählen ihre Aufgaben, Alarme und Eskalationen nicht mit.
+- **Vorrang für wartende Gäste:** Eine Reinigung für ein Zimmer, dessen Gast in der Lobby wartet, wird „dringend“. Ist niemand frei, unterbricht das simulierte Housekeeping eine weniger wichtige Reinigung dafür; die kommt zurück aufs Board.
+- Die Live-Datenbank wurde einmalig bereinigt (Backup vorher): Pause 07.12. 11:34 – 14.12. 18:15, 11 Aufgaben geschlossen.
+
+### Erkenntnisse
+- **Echtzeit-Simulationen brauchen eine Antwort auf „und wenn sie nicht lief?“** Einfach nachholen klingt korrekt, erzeugt aber einen Tag, den es so nie geben würde – und verfälscht jede Kennzahl (eine Woche „Reaktionszeit“, eine Welle von Ablehnungen).
+- **Statistik zu bereinigen heißt nicht, Daten zu löschen:** Ein Reset hätte auch die gültigen Tage und das Team-Feedback vernichtet. Eine Markierung (Vermerk + Pausen-Tabelle) hält die Rohdaten nachvollziehbar und die Zahlen trotzdem sauber.
+- **Priorität muss das Ziel abbilden, nicht nur das Alter:** „Hoch“ war durch die Eskalation inflationär geworden. Erst eine eigene Stufe für „Gast wartet“ bringt die Reihenfolge, die ein echtes Hotel wählen würde.
+
+---
+
 ## 2026-12-06 – Version 7.8: Der Agent kennt den Wochentag
 
 ### Anlass

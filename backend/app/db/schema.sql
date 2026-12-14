@@ -254,7 +254,18 @@ CREATE TABLE IF NOT EXISTS simulation (
     departures_done_on  TEXT,               -- check-out (11:00) of this day has run
     arrivals_done_on    TEXT,               -- check-in (15:00) of this day has run
     guests              INTEGER NOT NULL DEFAULT 0,  -- Version 7.2: simulated guests write to the agent
-    guests_until        TEXT                -- hotel time up to which guest messages were generated
+    guests_until        TEXT,               -- hotel time up to which guest messages were generated
+    last_seen_at        TEXT                -- Version 7.9: heartbeat of the hotel loop (pause detection)
+);
+
+-- Operating pauses (Version 7.9): the app did not run – what fell due counts as handled offline
+CREATE TABLE IF NOT EXISTS pauses (
+    id                  INTEGER PRIMARY KEY,
+    started_at          TEXT NOT NULL,      -- last heartbeat before the gap
+    ended_at            TEXT NOT NULL,      -- hotel time the app ran again
+    closed_requests     INTEGER NOT NULL DEFAULT 0,
+    departures          INTEGER NOT NULL DEFAULT 0,
+    arrivals            INTEGER NOT NULL DEFAULT 0
 );
 
 -- Simulated guest messages (Version 7.2) – with the scenario's ground truth and the graded outcome

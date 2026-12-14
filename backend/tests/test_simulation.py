@@ -105,7 +105,7 @@ def test_check_in_needs_front_desk_and_a_clean_room(conn):
     booking_id = next(g["booking_id"] for g in simulation.lobby(conn) if g["room_number"] == "105")
     cleaning = team.get_request(conn, next(i for i in events["cleaning_requests"]
                                            if team.get_request(conn, i).room_number == "105"))
-    assert cleaning.priority == "high" and "wartet" in cleaning.description  # a guest is waiting for this room
+    assert cleaning.priority == "urgent" and "wartet" in cleaning.description  # a guest is waiting (7.9: urgent)
     import pytest
 
     with pytest.raises(team.TeamError):
