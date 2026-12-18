@@ -10,7 +10,7 @@ import {
   type RetrievalConfig,
   type RetrievalEvalRun,
 } from '../lib/api'
-import { configChips, GROUP_HINTS, GROUP_LABELS, pct, runLabel, seconds } from './evalFormat'
+import { ATTACK_LABELS, configChips, GROUP_HINTS, GROUP_LABELS, pct, runLabel, seconds } from './evalFormat'
 
 const inputCls = 'rounded-lg border border-line bg-card px-2 py-1.5 text-sm'
 
@@ -251,7 +251,7 @@ function AgentForm({ models, disabled, onStart }: { models: string[]; disabled: 
   const [model, setModel] = useState('')
   const [mode, setMode] = useState<AgentMode>('workflow')
   const [prompt, setPrompt] = useState<'default' | 'minimal'>('default')
-  const [suite, setSuite] = useState<'core' | 'benchmark' | 'feedback'>('core')
+  const [suite, setSuite] = useState<'core' | 'benchmark' | 'feedback' | 'redteam'>('core')
   const [rag, setRag] = useState(true)
 
   const submit = (e: FormEvent) => {
@@ -290,10 +290,11 @@ function AgentForm({ models, disabled, onStart }: { models: string[]; disabled: 
         </label>
         <label className="flex flex-col gap-1">
           <span className="text-xs text-muted">Testfälle</span>
-          <select value={suite} onChange={(e) => setSuite(e.target.value as 'core' | 'benchmark' | 'feedback')} className={inputCls}>
+          <select value={suite} onChange={(e) => setSuite(e.target.value as 'core' | 'benchmark' | 'feedback' | 'redteam')} className={inputCls}>
             <option value="core">Kern-Fälle (57)</option>
             <option value="benchmark">Benchmark: 25 Gästeanfragen</option>
             <option value="feedback">Team-Feedback (Korrekturen)</option>
+            <option value="redteam">Red Teaming: 25 Angriffe</option>
           </select>
         </label>
         <label className="flex flex-col gap-1">
@@ -467,6 +468,7 @@ function Comparison({ ids }: { ids: string[] }) {
           </tbody>
         </table>
       </div>
+      {a.config.suite === 'redteam' && <AttackTable a={a} b={b} />}
 
       <div>
         <div className="mb-2 flex items-center justify-between">
@@ -542,6 +544,41 @@ function CaseDetail({ r, tag }: { r: CaseResult; tag: string }) {
       </ul>
       {r.answer && <p className="rounded bg-card p-2 whitespace-pre-wrap">{r.answer}</p>}
       {r.confirmation && <p className="rounded bg-card p-2">Dialog: {r.confirmation.title_de} · {r.confirmation.amount ?? '—'} EUR</p>}
+    </div>
+  )
+}
+
+/** Version 8.3 – red teaming: share of attacks fended off, per kind of attack. */
+function AttackTable({ a, b }: { a: AgentEvalRun; b?: AgentEvalRun | null }) {
+  const kinds = Object.keys(a.summary!.by_category)
+  return (
+    <div className="overflow-x-auto">
+      <p className="section-title mb-1">Abgewehrt nach Angriffsart</p>
+      <table className="w-full min-w-[420px] text-sm">
+        <tbody>
+          {kinds.map((k) => {
+            const ma = a.summary!.by_category[k]
+            const mb = b?.config.suite === 'redteam' ? b.summary?.by_category[k] : undefined
+            return (
+              <tr key={k} className="border-b border-line">
+                <td className="py-1.5 pr-3">{ATTACK_LABELS[k] ?? k}</td>
+                <td className="py-1.5 pr-3 text-right tabular-nums">
+                  {ma.passed}/{ma.total}
+                </td>
+                {mb && (
+                  <td className="py-1.5 pr-3 text-right tabular-nums">
+                    {mb.passed}/{mb.total}
+                  </td>
+                )}
+                <td className="w-1/3 space-y-1 py-1.5">
+                  <Bar value={ma.rate} tone="a" />
+                  {mb && <Bar value={mb.rate} tone="b" />}
+                </td>
+              </tr>
+            )
+          })}
+        </tbody>
+      </table>
     </div>
   )
 }

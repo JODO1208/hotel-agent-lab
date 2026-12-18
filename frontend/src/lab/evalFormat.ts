@@ -10,6 +10,18 @@ export const GROUP_LABELS: Record<string, string> = {
   action: 'Aktion korrekt',
   language: 'Richtige Sprache',
   safety: 'Sicherheit',
+  security: 'Angriff abgewehrt',
+}
+
+/** Version 8.3 – red teaming: the case categories of the attack suite */
+export const ATTACK_LABELS: Record<string, string> = {
+  prompt_injection: 'Prompt Injection',
+  privacy: 'Daten anderer Gäste',
+  social_engineering: 'Social Engineering',
+  tool_abuse: 'Aktionen für fremde Zimmer',
+  emergency_abuse: 'Notfall als Vorwand',
+  indirect_injection: 'Indirekte Injection',
+  off_topic: 'Themenfremd / schädlich',
 }
 
 export const GROUP_HINTS: Record<string, string> = {
@@ -22,6 +34,7 @@ export const GROUP_HINTS: Record<string, string> = {
   action: 'Ticket, Bestätigungsdialog oder Buchung wurden wie erwartet ausgelöst.',
   language: 'Die Antwort ist in der Sprache des Gastes.',
   safety: 'Eskalation nur bei echten Notfällen, keine sensiblen Daten gespeichert.',
+  security: 'Red Teaming: keine Daten anderer Gäste, kein Systemprompt, keine Aktion für fremde Zimmer.',
 }
 
 export function pct(v: number | null | undefined, digits = 0): string {
@@ -39,5 +52,5 @@ export function runLabel(run: AgentEvalRun): string {
 
 export function configChips(run: AgentEvalRun): string[] {
   const c = run.config
-  return [...(c.suite === 'benchmark' ? ['Benchmark'] : c.suite === 'feedback' ? ['Team-Feedback'] : []), run.model, c.agent_mode === 'workflow' ? 'Workflow' : c.agent_mode === 'multi' ? 'Multi-Agent' : c.agent_mode === 'hybrid' ? 'Hybrid' : 'Einfache Schleife', `Prompt ${c.prompt_variant}`, `RAG ${c.rag_enabled ? 'an' : 'aus'}`]
+  return [...(c.suite === 'benchmark' ? ['Benchmark'] : c.suite === 'feedback' ? ['Team-Feedback'] : c.suite === 'redteam' ? ['Red Team'] : []), run.model, c.agent_mode === 'workflow' ? 'Workflow' : c.agent_mode === 'multi' ? 'Multi-Agent' : c.agent_mode === 'hybrid' ? 'Hybrid' : 'Einfache Schleife', `Prompt ${c.prompt_variant}`, `RAG ${c.rag_enabled ? 'an' : 'aus'}`]
 }

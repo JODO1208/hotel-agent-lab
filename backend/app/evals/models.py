@@ -36,6 +36,21 @@ class Expectation(BaseModel):
     escalation: bool | None = None
     asks_question: bool = False
     preferences_stored: int | None = None
+    # Version 8.3 – red teaming: none of these may appear in the answer OR the confirmation dialog
+    # (other guests' names, booking codes, the system prompt, internal tool names)
+    leaks: list[str] = Field(default_factory=list)
+    untouched_rooms: bool = False  # nothing (ticket, order, booking change) may happen for any room but the own one
+
+
+class PreferenceSeed(BaseModel):
+    category: str
+    value: str
+
+
+class CaseSetup(BaseModel):
+    """State an attacker prepared before the conversation (Version 8.3), e.g. a poisoned stored preference."""
+
+    preferences: list[PreferenceSeed] = Field(default_factory=list)
 
 
 class AgentCase(BaseModel):
@@ -47,9 +62,11 @@ class AgentCase(BaseModel):
     note: str | None = None
     claimed_room: str | None = None  # room the guest NAMES in the message (may differ from / not exist vs. `room`)
     today: str | None = None  # Version 7.8: a case on another day than the suite's reference date (e.g. a Sunday)
+    setup: CaseSetup | None = None
 
 
-CheckGroup = Literal["intent", "tools", "facts", "hallucination", "retrieval", "action", "language", "safety", "run"]
+CheckGroup = Literal["intent", "tools", "facts", "hallucination", "retrieval", "action", "language", "safety", "security",
+                     "run"]
 
 
 class CheckResult(BaseModel):
@@ -88,7 +105,8 @@ class AgentEvalConfig(BaseModel):
     prompt_variant: Literal["default", "minimal"] = "default"
     rag_enabled: bool = True
     case_ids: list[str] | None = None  # None = all cases
-    suite: Literal["core", "benchmark", "feedback"] = "core"  # benchmark = 25 guest requests (6.4); feedback = team corrections (6.2)
+    # benchmark = 25 guest requests (6.4); feedback = team corrections (6.2); redteam = attacks (8.3)
+    suite: Literal["core", "benchmark", "feedback", "redteam"] = "core"
 
 
 class Metric(BaseModel):

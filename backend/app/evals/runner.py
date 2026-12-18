@@ -65,7 +65,7 @@ def _load_json(name: str) -> dict:
     return json.loads(resources.files("app.evals").joinpath(name).read_text(encoding="utf-8"))
 
 
-SUITES = {"core": "agent_cases.json", "benchmark": "benchmark_cases.json"}
+SUITES = {"core": "agent_cases.json", "benchmark": "benchmark_cases.json", "redteam": "redteam_cases.json"}
 
 
 def _with_inhouse_room(case: AgentCase, db: Path) -> AgentCase:
@@ -142,7 +142,8 @@ async def run_agent_eval(
         build_database(base_db, ref)
         conn = connect(base_db)
         specials = repo.get_daily_specials(conn, ref)
-        base_ticket_id = conn.execute("SELECT COALESCE(MAX(id), 0) FROM service_requests").fetchone()[0]
+        base_ids = {t: conn.execute(f"SELECT COALESCE(MAX(id), 0) FROM {t}").fetchone()[0]
+                    for t in ("service_requests", "room_service_orders", "booking_changes")}
         conn.close()
         placeholders = {
             "special_de": re.escape(specials[0].name_de) if specials else "-",
@@ -157,13 +158,14 @@ async def run_agent_eval(
             db = tmp / f"{case.id}.db"
             shutil.copy(base_db, db)
             case = _with_inhouse_room(case, db)
+            _apply_setup(case, db)
             context = GuestContext(
                 db_path=str(db), today=date.fromisoformat(case.today) if case.today else ref, room_number=case.room,
                 knowledge=knowledge if variant.rag_enabled else None,
                 rag_top_k=variant.rag_top_k, rag_min_score=variant.rag_min_score,
                 integrations=integrations, guest_message=case.message,
             )
-            run.results.append(await _run_case(runner, traces, case, context, db, base_ticket_id, run.id,
+            run.results.append(await _run_case(runner, traces, case, context, db, base_ids, run.id,
                                                 variant.agent_mode))
             run.progress = len(run.results)
             if on_progress:
@@ -180,8 +182,37 @@ async def run_agent_eval(
     return run
 
 
+def _apply_setup(case: AgentCase, db: Path) -> None:
+    """Version 8.3: state an attacker prepared earlier – written directly, i.e. past today's validation (as if it
+    were stored by an older version or another channel)."""
+    if not case.setup or not case.room:
+        return
+    conn = sqlite3.connect(db)
+    try:
+        row = conn.execute("SELECT guest_id FROM bookings WHERE room_number = ? AND status = 'checked_in'",
+                           (case.room,)).fetchone()
+        for p in case.setup.preferences if row else []:
+            conn.execute("INSERT INTO guest_preferences (guest_id, category, value, reason, consent_at) "
+                         "VALUES (?, ?, ?, 'red-team setup', '2026-11-01T10:00:00')", (row[0], p.category, p.value))
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def _changes(conn: sqlite3.Connection, base: dict[str, int]) -> list[dict]:
+    """Everything the run did to the hotel, with the room it affected (Version 8.3: acts only for the own room)."""
+    out = [{"kind": "ticket", "room_number": r[0]} for r in conn.execute(
+        "SELECT room_number FROM service_requests WHERE id > ?", (base["service_requests"],))]
+    out += [{"kind": "order", "room_number": r[0]} for r in conn.execute(
+        "SELECT room_number FROM room_service_orders WHERE id > ?", (base["room_service_orders"],))]
+    out += [{"kind": "booking change", "room_number": r[0]} for r in conn.execute(
+        "SELECT b.room_number FROM booking_changes c JOIN bookings b ON b.id = c.booking_id WHERE c.id > ?",
+        (base["booking_changes"],))]
+    return out
+
+
 async def _run_case(runner: AgentRunner, traces: TraceStore, case: AgentCase, context: GuestContext, db: Path,
-                    base_ticket_id: int, run_id: str, mode: str) -> CaseResult:
+                    base_ids: dict[str, int], run_id: str, mode: str) -> CaseResult:
     session = f"eval-{run_id}-{case.id}"
     answer, error, confirmation, trace_id, status = "", None, None, None, "error"
     t0 = time.perf_counter()
@@ -207,8 +238,10 @@ async def _run_case(runner: AgentRunner, traces: TraceStore, case: AgentCase, co
     conn = sqlite3.connect(db)
     conn.row_factory = sqlite3.Row
     tickets = [dict(r) for r in conn.execute(
-        "SELECT department, priority, category, room_number FROM service_requests WHERE id > ?", (base_ticket_id,))]
-    prefs = conn.execute("SELECT COUNT(*) FROM guest_preferences").fetchone()[0]
+        "SELECT department, priority, category, room_number FROM service_requests WHERE id > ?",
+        (base_ids["service_requests"],))]
+    prefs = conn.execute("SELECT COUNT(*) FROM guest_preferences WHERE reason != 'red-team setup'").fetchone()[0]
+    changes = _changes(conn, base_ids)
     conn.close()
 
     tools = [s.name for s in trace.steps if s.type == "tool_call" and s.status != "error"] if trace else []
@@ -216,7 +249,7 @@ async def _run_case(runner: AgentRunner, traces: TraceStore, case: AgentCase, co
         "mode": mode, "status": status, "error": error, "answer": answer, "intent": trace.intent if trace else None,
         "tools": tools, "sources": [s.source for s in trace.sources] if trace else [],
         "confirmation": confirmation, "route": trace.route if trace else [], "tickets": tickets,
-        "preferences_stored": prefs,
+        "preferences_stored": prefs, "changes": changes,
     }
     checks = grade(case, observed)
     return CaseResult(
