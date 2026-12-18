@@ -29,6 +29,7 @@ import { formatHotelTime, HotelClockContext, useHotelClockSource, useHotelNow } 
 import { useTeamEvents } from '../lib/teamEvents'
 import { DayReportView } from './DayReportView'
 import { EmergencyPanel } from './EmergencyPanel'
+import { ProactivePanel } from './ProactivePanel'
 import { HotelPlan } from './HotelPlan'
 import { LobbyPanel } from './LobbyPanel'
 import { figureState } from './figureState'
@@ -345,6 +346,7 @@ export function TeamView() {
       )}
 
       <EmergencyPanel me={me} version={changes} onError={setError} />
+      <ProactivePanel me={me} version={changes} onError={setError} />
 
       {myAlerts.length > 0 && <AlertInbox alerts={myAlerts} onRespond={respond} onOpen={refreshSelected} />}
 

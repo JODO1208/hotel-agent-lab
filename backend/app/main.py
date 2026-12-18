@@ -20,6 +20,7 @@ from app.api import integrations as integrations_api
 from app.api import feedback as feedback_api
 from app.api import team as team_api
 from app.api import emergency as emergency_api
+from app.api import proactive as proactive_api
 from app.config import Settings, get_settings
 from app.db.connection import connect, create_schema, is_initialized
 from app.db.seed import build_database
@@ -99,7 +100,23 @@ async def _guest_loop(app: FastAPI, settings: Settings) -> None:
     """Simulated guests (Version 7.2): generate the messages due on the hotel clock and run them – one at a
     time – through the real agent, then grade the result against the scenario's ground truth."""
     from app.api.chat import build_context
-    from app.hotel import clock, emergency, guest_sim
+    from app.hotel import clock, emergency, guest_sim, proactive
+    from app.hotel import repository as repo
+
+    def next_proactive() -> tuple[dict, str] | None:
+        conn = connect(settings.database_path)
+        try:
+            message = proactive.take_next(conn)
+            return (message, repo.get_hotel_info(conn).name) if message else None
+        finally:
+            conn.close()
+
+    def store_proactive(message_id: int, result: tuple) -> None:
+        conn = connect(settings.database_path)
+        try:
+            proactive.finish(conn, message_id, *result)
+        finally:
+            conn.close()
 
     def prepare() -> dict | None:
         conn = connect(settings.database_path)
@@ -123,6 +140,7 @@ async def _guest_loop(app: FastAPI, settings: Settings) -> None:
         conn = connect(settings.database_path)
         try:
             guest_sim.recover(conn)
+            proactive.recover(conn)
         finally:
             conn.close()
 
@@ -130,6 +148,13 @@ async def _guest_loop(app: FastAPI, settings: Settings) -> None:
     while True:
         await asyncio.sleep(2)
         try:
+            # Version 8.2: messages on the hotel's own initiative go first – short, and the occasion is now.
+            # Same loop as the simulated guests, so the local model never gets two requests at once.
+            if (job := await asyncio.to_thread(next_proactive)) is not None:
+                message, hotel_name = job
+                result = await proactive.write(app.state.chat_model, message, hotel_name)
+                await asyncio.to_thread(store_proactive, message["id"], result)
+                continue
             message = await asyncio.to_thread(prepare)
             if message is None:
                 continue
@@ -208,7 +233,7 @@ def create_app(
     production = settings.app_env == "production"
     app = FastAPI(
         title=settings.app_name,
-        version="0.23.0",
+        version="0.24.0",
         lifespan=lifespan,
         # Interactive docs reveal the whole API surface – development only.
         docs_url=None if production else "/docs",
@@ -240,6 +265,8 @@ def create_app(
         app.include_router(team_api.router, prefix="/api")
         app.include_router(emergency_api.team_router, prefix="/api")
         app.include_router(emergency_api.guest_router, prefix="/api")
+        app.include_router(proactive_api.team_router, prefix="/api")
+        app.include_router(proactive_api.guest_router, prefix="/api")
     if settings.lab_enabled:
         app.include_router(hotel.lab_router, prefix="/api")
         app.include_router(chat.lab_router, prefix="/api")

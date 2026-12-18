@@ -328,3 +328,29 @@ CREATE TABLE IF NOT EXISTS emergency_people (
     floors              TEXT                -- floors this staff member checks
 );
 CREATE INDEX IF NOT EXISTS idx_emergency_people ON emergency_people(emergency_id);
+
+-- Proactive agent (Version 8.2): messages the front desk sends on its own initiative.
+-- Code decides whether and what (trigger + facts), the model only formulates, a check guards the text.
+CREATE TABLE IF NOT EXISTS proactive_messages (
+    id                  INTEGER PRIMARY KEY,
+    created_at          TEXT NOT NULL,
+    trigger             TEXT NOT NULL,      -- lobby_wait | request_delayed | room_change | moved
+    dedupe_key          TEXT NOT NULL UNIQUE,  -- one message per occasion
+    booking_id          INTEGER REFERENCES bookings(id),
+    room_number         TEXT NOT NULL,
+    request_id          INTEGER REFERENCES service_requests(id),
+    language            TEXT NOT NULL,
+    facts               TEXT NOT NULL,      -- JSON: the only things the message may say
+    needs_approval      INTEGER NOT NULL DEFAULT 0,
+    status              TEXT NOT NULL CHECK (status IN ('pending_approval', 'queued', 'writing', 'sent', 'rejected', 'dropped')),
+    decided_by          INTEGER REFERENCES staff(id),
+    decided_at          TEXT,
+    text                TEXT,
+    source              TEXT,               -- llm | template
+    check_note          TEXT,               -- why the model's text was not used / why it was dropped
+    latency_ms          REAL,
+    sent_at             TEXT,
+    response            TEXT,               -- accepted | declined | expired (offers)
+    responded_at        TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_proactive_booking ON proactive_messages(booking_id);

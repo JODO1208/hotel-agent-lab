@@ -416,6 +416,42 @@ export interface EmergencyOverview {
   last: Emergency | null
   places: string[]
 }
+/** Proactive agent (Version 8.2) */
+export type ProactiveTrigger = 'lobby_wait' | 'request_delayed' | 'room_change' | 'moved'
+export interface ProactiveMessage {
+  id: number
+  created_at: string
+  trigger: ProactiveTrigger
+  booking_id: number | null
+  room_number: string
+  request_id: number | null
+  language: string
+  facts: Record<string, string | number | null>
+  needs_approval: number
+  status: 'pending_approval' | 'queued' | 'writing' | 'sent' | 'rejected' | 'dropped'
+  decided_by: number | null
+  text: string | null
+  source: 'llm' | 'template' | null
+  check_note: string | null
+  latency_ms: number | null
+  sent_at: string | null
+  response: 'accepted' | 'declined' | 'expired' | null
+}
+export interface ProactiveOverview {
+  pending: ProactiveMessage[]
+  recent: ProactiveMessage[]
+  today: { sent: number; llm: number; template: number; refused: number; dropped: number; offers: number; accepted: number; declined: number }
+}
+export interface GuestHotelMessage {
+  id: number
+  trigger: ProactiveTrigger
+  text: string
+  sent_at: string
+  offer: boolean
+  response: 'accepted' | 'declined' | 'expired' | null
+  moved_to: string | null
+}
+
 export interface GuestEmergency {
   active: boolean
   status?: EmergencyStatus
@@ -555,6 +591,9 @@ export const teamApi = {
   allClear: (staff_id: number, accept_missing = false) =>
     postJson<Emergency>('/team/emergency/all-clear', { staff_id, accept_missing }),
   personAssembled: (id: number) => postJson<Emergency>(`/team/emergency/people/${id}/assembled`, {}),
+  proactive: () => getJson<ProactiveOverview>('/team/proactive'),
+  decideProactive: (id: number, staff_id: number, approve: boolean) =>
+    postJson<ProactiveMessage>(`/team/proactive/${id}/decide`, { staff_id, approve }),
 }
 
 /** AI Lab → Betrieb & Benchmark (Version 7.5) */
@@ -879,6 +918,9 @@ export const api = {
   emergency: (room: string | null, lang: string) =>
     getJson<GuestEmergency>(`/emergency?lang=${lang}${room ? `&room=${encodeURIComponent(room)}` : ''}`),
   emergencyAssembled: (room: string) => postJson<GuestEmergency>('/emergency/assembled', { room_number: room }),
+  hotelMessages: (room: string) => getJson<GuestHotelMessage[]>(`/proactive?room=${encodeURIComponent(room)}`),
+  answerOffer: (id: number, room: string, accept: boolean) =>
+    postJson<{ id: number; response: string; moved_to: string | null }>(`/proactive/${id}/answer`, { room_number: room, accept }),
   hotel: () => getJson<HotelInfo>('/hotel'),
   facilities: () => getJson<Facility[]>('/facilities'),
   demoGuests: () => getJson<DemoGuest[]>('/demo/guests'),
