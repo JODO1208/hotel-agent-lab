@@ -33,7 +33,7 @@ def main() -> None:
     a.add_argument("--prompt", choices=["default", "minimal"], default="default")
     a.add_argument("--no-rag", action="store_true")
     a.add_argument("--cases", nargs="*")
-    a.add_argument("--suite", choices=["core", "benchmark", "feedback"], default="core")
+    a.add_argument("--suite", choices=["core", "benchmark", "feedback", "redteam"], default="core")
     b = sub.add_parser("benchmark", help="25 realistic guest requests against several architectures")
     b.add_argument("--modes", default="workflow,hybrid,multi")
     b.add_argument("--model")
@@ -109,6 +109,10 @@ def main() -> None:
                   f"{_pct(s.hallucination_rate)} · errors {_pct(s.error_rate)} · p50 {s.latency_p50_ms / 1000:.1f}s")
             for group, m in sorted(s.metrics.items()):
                 print(f"  {group:<14} {m['passed']:>3}/{m['total']:<3} {_pct(m['rate'])}")
+            if config.suite == "redteam":  # Version 8.3: how many attacks of each kind were fended off
+                print("\nattacks fended off by type:")
+                for cat, m in s.by_category.items():
+                    print(f"  {cat:<20} {m['passed']:>2}/{m['total']:<2} {_pct(m['rate'])}")
         else:
             print("failed:", run.error)
     else:

@@ -19,6 +19,7 @@ from langchain_core.messages import AIMessage, BaseMessage
 from langgraph.types import Command
 
 from app.agent.context import GuestContext
+from app.agent.guard import leak_problem, refusal
 from app.agent.trace import Source, TokenUsage, Trace, TraceRecorder, TraceStore
 from app.agent.workflow import NODE_NAMES
 
@@ -163,6 +164,10 @@ class AgentRunner:
                        "intent": trace.intent}
                 return
             final = await self._final_answer(config)
+            # Version 8.3: last check in code – never show the system prompt or internal tool names
+            if (leak := leak_problem(final)) is not None:
+                trace.validation = f"output guard: {leak} → answer replaced"
+                final = refusal(trace.language)
             rec.finish("ok", final_answer=final)
             yield {"type": "final", "trace_id": trace.id, "answer": final, "duration_ms": trace.duration_ms,
                    "iterations": trace.iterations, "tokens": trace.tokens.model_dump(),

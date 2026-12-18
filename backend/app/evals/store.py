@@ -49,6 +49,8 @@ class EvalStore:
                     data = json.loads(path.read_text(encoding="utf-8"))
                 except (OSError, ValueError):
                     continue
+                if not isinstance(data, dict) or "id" not in data or "kind" not in data:
+                    continue  # other files in the folder (e.g. feedback_cases.json, Version 6.2) are not runs
                 runs[data["id"]] = data
         for run in self.live.values():
             runs[run.id] = json.loads(run.model_dump_json())

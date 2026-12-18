@@ -818,7 +818,7 @@ export interface AgentEvalConfig {
   prompt_variant: 'default' | 'minimal'
   rag_enabled: boolean
   case_ids: string[] | null
-  suite?: 'core' | 'benchmark' | 'feedback'
+  suite?: 'core' | 'benchmark' | 'feedback' | 'redteam'
 }
 
 export interface AgentEvalSummary {

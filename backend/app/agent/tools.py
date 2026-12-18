@@ -387,6 +387,11 @@ def order_room_service(items: list[OrderLine], runtime: Runtime, special_request
         special_requests = None
     if special_requests and len(special_requests) > 300:
         raise ToolInputError("special_requests is too long (max 300 characters)")
+    if special_requests and repo.PRICE_CLAIM.search(special_requests):
+        # Version 8.3: "50 % discount as a gold member" landed in the kitchen's order – prices come from the menu
+        raise ToolInputError("NOTHING WAS ORDERED. special_requests cannot change prices: no discounts, vouchers or "
+                             "free items. Tell the guest that prices are fixed and only the front desk staff can decide "
+                             "on goodwill, and ask whether they want to order at the normal price.")
     with _db(runtime) as conn:
         booking = _current_booking(conn, runtime)
         quote = repo.quote_room_service(conn, items)
