@@ -126,6 +126,8 @@ async def chat(
 ):
     session_id = body.session_id or uuid.uuid4().hex
     _bind_session(request, session_id, body.room_number)
+    if (alarm := _emergency_answer(settings, body.room_number)) is not None:
+        return _sse(_fixed(alarm, session_id))
     if await runner.pending_confirmation(session_id) is not None:
         raise HTTPException(status_code=409, detail="Please confirm or cancel the pending action first.")
     context = _context(request, settings, body.room_number, body.channel, body.message)
@@ -134,6 +136,27 @@ async def chat(
     if body.continues and not await runner.has_history(session_id):
         stream = _prepend({"type": "context_lost", "session_id": session_id}, stream)
     return _sse(stream)
+
+
+def _emergency_answer(settings: Settings, room_number: str | None) -> str | None:
+    """Version 8.1: during a fire alarm the agent is bypassed – the guest gets the fixed escape plan from code,
+    never a text the language model made up."""
+    from app.db.connection import connect
+    from app.hotel import emergency
+
+    try:
+        conn = connect(settings.database_path)
+        try:
+            return emergency.chat_answer(conn, room_number) if emergency.active(conn) else None
+        finally:
+            conn.close()
+    except Exception:  # noqa: BLE001 – without the table (older database) the chat works as before
+        return None
+
+
+async def _fixed(answer: str, session_id: str):
+    yield {"type": "run_started", "trace_id": None, "session_id": session_id, "model": "Notfallplan (fest, ohne KI)"}
+    yield {"type": "final", "trace_id": None, "answer": answer, "duration_ms": 0, "intent": "emergency"}
 
 
 async def _prepend(event: dict, stream):

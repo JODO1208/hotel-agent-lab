@@ -1,5 +1,5 @@
 import { type CSSProperties, type ReactNode, useMemo, useState } from 'react'
-import { BedDouble, Bot, MessagesSquare, CalendarDays, MousePointerClick, RotateCcw, Sparkles, UserPlus, Wrench } from 'lucide-react'
+import { BedDouble, Bot, MessagesSquare, CalendarDays, Flame, MousePointerClick, RotateCcw, Sparkles, UserPlus, Wrench } from 'lucide-react'
 import {
   type GuestSimOverview,
   type HotelPlan as Plan,
@@ -69,7 +69,7 @@ function Avatars({ people, size = 22, max = 4 }: { people: PlanPerson[]; size?: 
   )
 }
 
-function RoomTile({ r, selected, onSelect }: { r: PlanRoom; selected: boolean; onSelect: () => void }) {
+function RoomTile({ r, selected, onSelect, fire = false }: { r: PlanRoom; selected: boolean; onSelect: () => void; fire?: boolean }) {
   const tone = roomTone(r)
   const tasks = r.open + r.in_progress
   const cleaning = r.cleaning === 'dirty' ? 'zu reinigen' : r.cleaning === 'in_progress' ? 'Reinigung läuft' : null
@@ -79,13 +79,14 @@ function RoomTile({ r, selected, onSelect }: { r: PlanRoom; selected: boolean; o
       onClick={onSelect}
       aria-pressed={selected}
       aria-label={`Zimmer ${r.number}: ${r.occupied ? `Gast ${r.guest}` : 'frei'}${cleaning ? `, ${cleaning}` : ''}, ${tasks} Aufgabe(n)`}
-      className={`relative flex min-h-[78px] flex-col rounded-lg border p-1.5 text-left transition hover:-translate-y-px hover:shadow-[var(--shadow-card)] focus-visible:outline-2 focus-visible:outline-river ${TILE[tone]} ${
+      className={`relative flex min-h-[78px] flex-col rounded-lg border p-1.5 text-left transition hover:-translate-y-px hover:shadow-[var(--shadow-card)] focus-visible:outline-2 focus-visible:outline-river ${fire ? 'border-2 border-alert bg-alert-soft' : TILE[tone]} ${
         selected ? 'ring-2 ring-ink ring-offset-1 ring-offset-paper' : ''
       }`}
     >
       <span className="flex items-center gap-1">
         <span className="font-mono text-[13px] font-semibold text-ink">{r.number}</span>
         {r.occupied && <BedDouble className="size-3 text-river" aria-hidden />}
+        {fire && <Flame className="size-3.5 animate-pulse text-alert" aria-label="Brand (Übung)" />}
         {tasks > 0 && (
           <span className={`ml-auto grid min-w-4 place-items-center rounded-full px-1 text-[10px] leading-4 font-bold text-white ${BADGE[tone]}`}>
             {tasks}
@@ -334,6 +335,16 @@ export function HotelPlan({ onOpenRequest, me }: { onOpenRequest: (id: number) =
 
         <div>
           <div>
+            {plan.emergency && (
+              <div className="mb-2 flex flex-wrap items-center gap-3 rounded-lg border-2 border-alert bg-alert-soft px-3 py-2 text-sm text-alert">
+                <Flame className="size-4 animate-pulse" aria-hidden />
+                <strong>ÜBUNG – Brand: {/^\d+$/.test(plan.emergency.location) ? `Zimmer ${plan.emergency.location}` : plan.emergency.location}</strong>
+                <span>{plan.emergency.status === 'extinguished' ? 'Feuer gelöscht – warten auf Entwarnung' : 'Räumung läuft'}</span>
+                <span className="ml-auto flex items-center gap-2 text-xs text-ink">
+                  Sammelplatz <Avatars people={zone('Sammelplatz')} size={22} max={10} />
+                </span>
+              </div>
+            )}
             {/* roof */}
             <div className="grid grid-cols-[3.5rem_minmax(0,1fr)] gap-2">
               <span />
@@ -343,7 +354,13 @@ export function HotelPlan({ onOpenRequest, me }: { onOpenRequest: (id: number) =
               <FloorRow key={f.floor} label={f.label} sub={`${f.rooms.filter((r) => r.occupied).length}/${f.rooms.length} Gäste`}>
                 <div className="grid grid-cols-5 gap-1.5 border-b border-line/80 pb-1 md:grid-cols-(--plan-cols)" style={roomsGrid}>
                   {f.rooms.map((r) => (
-                    <RoomTile key={r.number} r={r} selected={selected === r.number} onSelect={() => setSelected(r.number === selected ? null : r.number)} />
+                    <RoomTile
+                      key={r.number}
+                      r={r}
+                      fire={plan.emergency?.location === r.number && plan.emergency.status !== 'over'}
+                      selected={selected === r.number}
+                      onSelect={() => setSelected(r.number === selected ? null : r.number)}
+                    />
                   ))}
                 </div>
               </FloorRow>

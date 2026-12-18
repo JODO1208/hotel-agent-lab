@@ -5,6 +5,39 @@ Neueste Einträge oben.
 
 ---
 
+## 2026-12-18 – Version 8.1: Feueralarm-Übung mit persönlichem Fluchtplan
+
+### Anlass
+Nach den Alltagsabläufen sollte das Hotel einmal den Ernstfall üben: Bei einem Brand bekommt jede Person im Haus ihren eigenen Fluchtweg. Alles, was gerade läuft, pausiert, bis die Feuerwehr das Feuer gelöscht hat und die Rezeption alle wieder auf die Zimmer schickt. Dabei ging es um eine Frage, die bei KI-Systemen oft zu kurz kommt: **Wann darf die KI gerade nicht antworten?**
+
+### Was gebaut wurde
+- **Fluchtwege fest aus dem Code** (`app/hotel/emergency.py`):
+  - Grundlage sind Etage, Flügel (West ≤ x05, Ost) und der Brandort (Zimmer, Küche, Restaurant, Wäscherei, Rezeption, Werkstatt).
+  - Das Treppenhaus auf der Brandseite wird ab der Brandetage gemieden. Brennt es im Erdgeschoss, wird auch der Ausgang auf dieser Seite gemieden.
+  - Gäste bekommen den Text in ihrer Sprache (de/en/fr/es/it), Mitarbeiter eine Aufgabe nach Abteilung: Die Rezeption nimmt die Gästeliste mit, das Housekeeping kontrolliert die Etagen.
+- **Ein klarer Ablauf mit Wächtern:**
+  - Zustände: Alarm → Feuer gelöscht → beendet.
+  - Die Entwarnung gibt nur die Rezeption, und erst wenn das Feuer gelöscht ist.
+  - Fehlen noch Personen am Sammelplatz, wird sie abgelehnt, solange die Rezeption nicht ausdrücklich bestätigt, dass sie die Liste der Feuerwehr gemeldet hat. Die simulierte Rezeption wartet dafür bis zu 10 Minuten.
+- **Alles andere pausiert:**
+  - Laufende Aufgaben werden freigegeben, offene Alarme zurückgezogen, Eskalationen und die Gäste-Simulation stehen still.
+  - Der Gäste-Chat umgeht während des Alarms den Agenten und antwortet nur mit dem persönlichen Fluchtweg („Notfallplan (fest, ohne KI)“).
+  - Nach der Entwarnung werden offene Aufgaben neu alarmiert.
+  - Die Alarmzeit zählt nicht als Wartezeit, weder im Tagesbericht noch in „Betrieb & Benchmark“.
+- **Simulierter Verlauf:**
+  - Die Feuerwehr ist nach 7 Minuten da, das Feuer nach 18–28 Minuten gelöscht.
+  - Rund 8 % der Gäste reagieren nicht (Schlaf, Dusche); die Etagenkontrolle findet sie.
+  - Die Kopfzählung am Sammelplatz zeigt eine Liste der Fehlenden.
+- **Folgen des Brandes:** Brennt ein Gästezimmer, wird es gesperrt und der Gast zieht um. Die Technik bekommt einen Auftrag „Brandschaden“. Ist er erledigt, wird das Zimmer gereinigt und wieder freigegeben.
+- **Datenschutz:** Die Gäste-API zeigt nur den eigenen Fluchtweg. Kopfzählung und Namen sieht nur das Team.
+
+### Erkenntnisse
+- **Sicherheitskritisches gehört nicht ins Sprachmodell:** Ein Fluchtweg darf nie „halluziniert“ sein. Die KI kann formulieren, aber die Entscheidung muss deterministisch und testbar sein. Deshalb ist der Weg eine Funktion mit Tests, und der Chat schaltet das Modell bewusst ab.
+- **Ein Wächter, der nur den Normalfall prüft, reicht nicht:** Im ersten Live-Test ging die Entwarnung durch, obwohl erst 1 von 21 Personen am Sammelplatz war. Die Regel „erst nach dem Löschen“ stimmte, aber die wichtigste Frage der Feuerwehr („Wer fehlt?“) war nicht abgesichert. Jetzt prüfen Backend und Oberfläche beides.
+- **Pausieren ist ein eigener Zustand:** Wie bei der Betriebspause (7.9) verfälscht eine Unterbrechung sonst jede Kennzahl. Die Alarmzeit wird aus Reaktions- und Wartezeiten herausgerechnet, statt Daten zu löschen.
+
+---
+
 ## 2026-12-14 – Version 7.9: Betriebspausen und Vorrang für wartende Gäste
 
 ### Anlass

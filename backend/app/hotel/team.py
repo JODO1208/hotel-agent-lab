@@ -277,6 +277,10 @@ def complete(conn: sqlite3.Connection, request_id: int, staff_id: int, note: str
         conn.execute("UPDATE rooms SET cleaning_status = 'clean' WHERE number = ?", (req.room_number,))
     log_event(conn, request_id, "completed", staff.id, note)
     conn.commit()
+    if req.category == "fire_damage":  # Version 8.1: repaired after the fire drill – the room needs a cleaning first
+        conn.execute("UPDATE rooms SET status = 'in_service', cleaning_status = 'dirty' WHERE number = ?", (req.room_number,))
+        conn.commit()
+        request_cleanup = True
     if request_cleanup and req.department != "housekeeping":
         follow_up(conn, request_id, staff_id, "housekeeping",
                   f"Nachreinigung nach Reparatur: {req.description}"[:500])
@@ -487,10 +491,20 @@ def hotel_plan(conn: sqlite3.Connection) -> dict:
              for name, floor in dict.fromkeys(HOME_BASE.values())]
     zones.append({"name": "Pause", "floor": 0, "label": "Pause",
                   "staff": [person(loc) for loc in locations if loc.staff.presence == "break"]})
+    from app.hotel import emergency
     from app.hotel.simulation import lobby
 
+    alarm = emergency.current(conn)  # Version 8.1: the plan shows the fire and who is already outside
+    outside = {r[0] for r in conn.execute("SELECT ref_id FROM emergency_people WHERE emergency_id = ? AND kind = 'staff' "
+                                          "AND status = 'assembled'", (alarm["id"],))} if alarm else set()
+    if alarm:
+        zones.append({"name": "Sammelplatz", "floor": 0, "label": "Sammelplatz (Parkplatz)",
+                      "staff": [person(loc) for loc in locations if loc.staff.id in outside]})
+        for z in zones[:-1]:
+            z["staff"] = [p for p in z["staff"] if p["id"] not in outside]
     return {"floors": [{"floor": f, "label": _floor_name(f), "rooms": rooms} for f, rooms in sorted(floors.items(), reverse=True)],
-            "zones": zones, "staff": [loc.model_dump() for loc in locations], "lobby": lobby(conn)}
+            "zones": zones, "staff": [loc.model_dump() for loc in locations], "lobby": lobby(conn),
+            "emergency": {"location": alarm["location"], "status": alarm["status"]} if alarm else None}
 
 
 # --- Targeted alerts ----------------------------------------------------------------------------------

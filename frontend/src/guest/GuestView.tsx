@@ -4,6 +4,7 @@ import type { Facility, StayOverview, Transcription, VoiceMeta } from '../lib/ap
 import type { ExplainTopic } from '../lib/explain'
 import { greeting, type Lang, t } from '../lib/i18n'
 import { speak, stopSpeaking, ttsSupported } from '../lib/speech'
+import { EmergencyBanner } from './EmergencyBanner'
 import { MessageBubble } from './MessageBubble'
 import { StayPanel } from './StayPanel'
 import { useChat } from './useChat'
@@ -157,6 +158,7 @@ export function GuestView({
             </span>
           )}
         </div>
+        <EmergencyBanner room={room} lang={lang} />
         {stay && (
           <details className="mx-4 mt-3 rounded-xl border border-line bg-card px-4 py-2 text-sm lg:hidden">
             <summary className="cursor-pointer font-serif">

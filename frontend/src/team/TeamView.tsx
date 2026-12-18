@@ -28,6 +28,7 @@ import {
 import { formatHotelTime, HotelClockContext, useHotelClockSource, useHotelNow } from '../lib/hotelClock'
 import { useTeamEvents } from '../lib/teamEvents'
 import { DayReportView } from './DayReportView'
+import { EmergencyPanel } from './EmergencyPanel'
 import { HotelPlan } from './HotelPlan'
 import { LobbyPanel } from './LobbyPanel'
 import { figureState } from './figureState'
@@ -88,6 +89,7 @@ export function TeamView() {
   const [tab, setTab] = useState<'tasks' | 'plan' | 'report'>('tasks')
   const [myAlerts, setMyAlerts] = useState<MyAlert[]>([])
   const [lobby, setLobby] = useState<LobbyGuest[]>([])
+  const [changes, setChanges] = useState(0) // bumps on every live update (fire alarm panel reloads)
 
   const me = staff.find((s) => s.id === meId) ?? null
   const hotelClock = useHotelClockSource()
@@ -130,6 +132,7 @@ export function TeamView() {
   // Live updates (Version 6.3): reload when the server reports a change – no more 5-second polling.
   const live = useTeamEvents(() => {
     void load()
+    setChanges((n) => n + 1)
     hotelClock.refresh()
   })
   // switching the staff member changes what `load` fetches
@@ -340,6 +343,8 @@ export function TeamView() {
           {notice}
         </p>
       )}
+
+      <EmergencyPanel me={me} version={changes} onError={setError} />
 
       {myAlerts.length > 0 && <AlertInbox alerts={myAlerts} onRespond={respond} onOpen={refreshSelected} />}
 

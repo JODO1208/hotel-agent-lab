@@ -370,6 +370,60 @@ export interface HotelPlan {
   zones: { name: string; floor: number; label: string; staff: PlanPerson[] }[]
   staff: StaffLocation[]
   lobby: LobbyGuest[]
+  /** Version 8.1: a running fire alarm drill */
+  emergency?: { location: string; status: EmergencyStatus } | null
+}
+
+/** Fire alarm drill (Version 8.1) */
+export type EmergencyStatus = 'alarm' | 'extinguished' | 'over'
+export interface EmergencyPerson {
+  id: number
+  kind: 'guest' | 'staff'
+  ref_id: number
+  name: string
+  room: string | null
+  floor: number | null
+  place: string | null
+  stair: string | null
+  exit: string | null
+  message: string
+  status: 'notified' | 'on_the_way' | 'assembled'
+  seen_at: string | null
+  assembled_at: string | null
+  floors: string | null
+}
+export interface Emergency {
+  id: number
+  kind: 'fire'
+  drill: true
+  location: string
+  label: string
+  floor: number
+  wing: string
+  status: EmergencyStatus
+  started_at: string
+  brigade_at: string | null
+  extinguished_at: string | null
+  ended_at: string | null
+  moved_to: string | null
+  minutes: number
+  count: { total: number; assembled: number; guests: number; staff: number }
+  missing: EmergencyPerson[]
+  people: EmergencyPerson[]
+}
+export interface EmergencyOverview {
+  current: Emergency | null
+  last: Emergency | null
+  places: string[]
+}
+export interface GuestEmergency {
+  active: boolean
+  status?: EmergencyStatus
+  drill?: boolean
+  started_at?: string
+  text?: string
+  assembled?: boolean
+  room?: string | null
 }
 
 export interface RequestEvent {
@@ -494,6 +548,13 @@ export const teamApi = {
   guests: () => getJson<GuestSimOverview>('/team/simulation/guests'),
   report: (day?: string) => getJson<DayReport>(`/team/report${day ? `?day=${day}` : ''}`),
   resetSimulation: () => postJson<{ backup: string | null }>('/team/simulation/reset', {}),
+  // Version 8.1: fire alarm drill
+  emergency: () => getJson<EmergencyOverview>('/team/emergency'),
+  startEmergency: (location: string) => postJson<Emergency>('/team/emergency', { location }),
+  extinguish: () => postJson<Emergency>('/team/emergency/extinguish', {}),
+  allClear: (staff_id: number, accept_missing = false) =>
+    postJson<Emergency>('/team/emergency/all-clear', { staff_id, accept_missing }),
+  personAssembled: (id: number) => postJson<Emergency>(`/team/emergency/people/${id}/assembled`, {}),
 }
 
 /** AI Lab → Betrieb & Benchmark (Version 7.5) */
@@ -814,6 +875,10 @@ async function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
 
 export const api = {
   health: (signal?: AbortSignal) => getJson<Health>('/health', signal),
+  // Version 8.1: the guest's own escape plan during a fire alarm drill
+  emergency: (room: string | null, lang: string) =>
+    getJson<GuestEmergency>(`/emergency?lang=${lang}${room ? `&room=${encodeURIComponent(room)}` : ''}`),
+  emergencyAssembled: (room: string) => postJson<GuestEmergency>('/emergency/assembled', { room_number: room }),
   hotel: () => getJson<HotelInfo>('/hotel'),
   facilities: () => getJson<Facility[]>('/facilities'),
   demoGuests: () => getJson<DemoGuest[]>('/demo/guests'),
