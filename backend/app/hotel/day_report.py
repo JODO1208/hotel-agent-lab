@@ -16,7 +16,7 @@ import sqlite3
 from collections import Counter, defaultdict
 from datetime import date, datetime, time, timedelta
 
-from app.hotel import clock, downtime, guest_sim, staff_sim
+from app.hotel import clock, downtime, emergency, guest_sim, staff_sim
 
 DEPARTMENTS = {"housekeeping": "Housekeeping", "maintenance": "Technik", "front_desk": "Rezeption"}
 LANG_NAMES = {"de": "Deutsch", "en": "Englisch", "fr": "Französisch", "es": "Spanisch", "it": "Italienisch"}
@@ -49,6 +49,11 @@ def _on_shift(staff: list, department: str, at: time) -> bool:
 
 
 def build(conn: sqlite3.Connection, day: date) -> dict:
+    spans = emergency.intervals(conn)  # Version 8.1: fire alarm time is not waiting time
+
+    def mins(a: str | None, b: str | None) -> float | None:
+        return emergency.net_minutes(a, b, spans)
+
     start, end = datetime.combine(day, time(0)).isoformat(), datetime.combine(day + timedelta(days=1), time(0)).isoformat()
     rows = conn.execute("""
         SELECT r.id, r.department, r.category, r.description, r.priority, r.status, r.created_at, r.completed_at,
@@ -69,8 +74,8 @@ def build(conn: sqlite3.Connection, day: date) -> dict:
             return "Abreise"
         return {"agent": "KI-Rezeption", "staff": "Team", "seed": "Startdaten"}.get(r["created_by"], r["created_by"])
 
-    reaction = [m for r in requests if (m := _minutes(r["created_at"], r["claimed_at"])) is not None]
-    completion = [m for r in requests if (m := _minutes(r["created_at"], r["completed_at"])) is not None]
+    reaction = [m for r in requests if (m := mins(r["created_at"], r["claimed_at"])) is not None]
+    completion = [m for r in requests if (m := mins(r["created_at"], r["completed_at"])) is not None]
     open_at_end = [r for r in requests if not r["completed_at"] or r["completed_at"] >= end]
 
     by_dept = []
@@ -80,8 +85,8 @@ def build(conn: sqlite3.Connection, day: date) -> dict:
             "department": dept, "label": label, "requests": len(mine),
             "done": sum(1 for r in mine if r["completed_at"] and r["completed_at"] < end),
             "open_at_end": sum(1 for r in mine if r in open_at_end),
-            "reaction": _stats([m for r in mine if (m := _minutes(r["created_at"], r["claimed_at"])) is not None]),
-            "completion": _stats([m for r in mine if (m := _minutes(r["created_at"], r["completed_at"])) is not None]),
+            "reaction": _stats([m for r in mine if (m := mins(r["created_at"], r["claimed_at"])) is not None]),
+            "completion": _stats([m for r in mine if (m := mins(r["created_at"], r["completed_at"])) is not None]),
         })
 
     hourly = [0] * 24
@@ -93,7 +98,7 @@ def build(conn: sqlite3.Connection, day: date) -> dict:
     for r in requests:
         until = r["claimed_at"] or min(horizon, r["completed_at"] or horizon)
         waits.append({"id": r["id"], "room": r["room_number"], "department": r["department"],
-                      "created_at": r["created_at"], "minutes": round(_minutes(r["created_at"], until) or 0),
+                      "created_at": r["created_at"], "minutes": round(mins(r["created_at"], until) or 0),
                       "claimed": r["claimed_at"] is not None, "description": r["description"][:100]})
     waits = sorted(waits, key=lambda w: -w["minutes"])[:5]
 
@@ -138,7 +143,7 @@ def build(conn: sqlite3.Connection, day: date) -> dict:
         (start, end))]
     lobby = {"arrivals": len(arrivals),
              "checked_in": sum(1 for a in arrivals if a["checked_in_at"]),
-             "wait": _stats([m for a in arrivals if (m := _minutes(a["arrived_at"], a["checked_in_at"])) is not None]),
+             "wait": _stats([m for a in arrivals if (m := mins(a["arrived_at"], a["checked_in_at"])) is not None]),
              "still_waiting": sum(1 for a in arrivals if a["status"] == "confirmed")}
 
     staff = [{"name": f"{r['first_name']} {r['last_name'][0]}.", "department": r["department"], "completed": r["n"]}

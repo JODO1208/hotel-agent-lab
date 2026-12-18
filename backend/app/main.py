@@ -19,6 +19,7 @@ from app.api import chat, demo, evals, health, hotel, rag, voice
 from app.api import integrations as integrations_api
 from app.api import feedback as feedback_api
 from app.api import team as team_api
+from app.api import emergency as emergency_api
 from app.config import Settings, get_settings
 from app.db.connection import connect, create_schema, is_initialized
 from app.db.seed import build_database
@@ -98,13 +99,13 @@ async def _guest_loop(app: FastAPI, settings: Settings) -> None:
     """Simulated guests (Version 7.2): generate the messages due on the hotel clock and run them – one at a
     time – through the real agent, then grade the result against the scenario's ground truth."""
     from app.api.chat import build_context
-    from app.hotel import clock, guest_sim
+    from app.hotel import clock, emergency, guest_sim
 
     def prepare() -> dict | None:
         conn = connect(settings.database_path)
         try:
-            if clock.speed(conn) == 0 or not guest_sim.enabled(conn):
-                return None
+            if clock.speed(conn) == 0 or not guest_sim.enabled(conn) or emergency.active(conn):
+                return None  # paused, switched off, or a fire alarm (8.1): nobody writes to the front desk
             guest_sim.generate_due(conn)
             return guest_sim.take_next(conn)
         finally:
@@ -207,7 +208,7 @@ def create_app(
     production = settings.app_env == "production"
     app = FastAPI(
         title=settings.app_name,
-        version="0.22.0",
+        version="0.23.0",
         lifespan=lifespan,
         # Interactive docs reveal the whole API surface – development only.
         docs_url=None if production else "/docs",
@@ -237,6 +238,8 @@ def create_app(
     app.include_router(voice.router, prefix="/api")
     if settings.team_enabled:
         app.include_router(team_api.router, prefix="/api")
+        app.include_router(emergency_api.team_router, prefix="/api")
+        app.include_router(emergency_api.guest_router, prefix="/api")
     if settings.lab_enabled:
         app.include_router(hotel.lab_router, prefix="/api")
         app.include_router(chat.lab_router, prefix="/api")

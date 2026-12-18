@@ -18,8 +18,8 @@ import sqlite3
 from collections import Counter, defaultdict
 from datetime import datetime, timedelta
 
-from app.hotel import clock, downtime
-from app.hotel.day_report import DEPARTMENTS, _minutes, _stats
+from app.hotel import clock, downtime, emergency
+from app.hotel.day_report import DEPARTMENTS, _stats
 
 MIN_TASKS = 3
 LATENCY_BINS = [(0, 5), (5, 10), (10, 15), (15, 20), (20, 30), (30, 60), (60, None)]
@@ -42,6 +42,8 @@ def build(conn: sqlite3.Connection, days: int = 14) -> dict:
 # --- Staff ------------------------------------------------------------------------------------------------------
 
 def _staff(conn: sqlite3.Connection, since: str) -> dict:
+    spans = emergency.intervals(conn)  # Version 8.1: fire alarm time is not waiting time
+    mins = lambda a, b: emergency.net_minutes(a, b, spans)  # noqa: E731
     people = {r["id"]: dict(r) for r in conn.execute(
         "SELECT id, first_name, last_name, department, role, autopilot FROM staff")}
     # work time: from the person's last 'claimed' before their 'completed' on the same request
@@ -53,7 +55,7 @@ def _staff(conn: sqlite3.Connection, since: str) -> dict:
                 AND k.kind = 'claimed' AND k.created_at <= c.created_at) AS claimed
         FROM request_events c JOIN service_requests r ON r.id = c.request_id
         WHERE c.kind = 'completed' AND c.created_at >= ? AND c.staff_id IS NOT NULL""", (since,)):
-        m = _minutes(r["claimed"], r["done"])
+        m = mins(r["claimed"], r["done"])
         if m is not None:
             work[r["staff_id"]].append(m)
             dept_work[r["department"]].append(m)
@@ -65,7 +67,7 @@ def _staff(conn: sqlite3.Connection, since: str) -> dict:
         if a["request_id"] in skip:
             continue
         alerts[a["staff_id"]][a["status"]] += 1
-        if a["status"] in ("accepted", "declined") and (m := _minutes(a["created_at"], a["answered_at"])) is not None:
+        if a["status"] in ("accepted", "declined") and (m := mins(a["created_at"], a["answered_at"])) is not None:
             reaction[a["staff_id"]].append(m)
     corrections = Counter(r["staff_id"] for r in conn.execute(
         "SELECT staff_id, request_id FROM request_events WHERE kind = 'reassigned' AND created_at >= ?", (since,))
@@ -167,6 +169,8 @@ def _routing(conn: sqlite3.Connection, since: str) -> dict:
 # --- Operations: where do guests wait? ----------------------------------------------------------------------
 
 def _operations(conn: sqlite3.Connection, since: str) -> dict:
+    spans = emergency.intervals(conn)  # Version 8.1: fire alarm time is not waiting time
+    mins = lambda a, b: emergency.net_minutes(a, b, spans)  # noqa: E731
     rows = [dict(r) for r in conn.execute("""
         SELECT r.department, r.created_at,
                (SELECT MIN(e.created_at) FROM request_events e WHERE e.request_id = r.id AND e.kind = 'claimed') AS claimed
@@ -174,7 +178,7 @@ def _operations(conn: sqlite3.Connection, since: str) -> dict:
     by_hour: dict[int, list[float]] = defaultdict(list)
     by_dept: dict[str, list[float]] = defaultdict(list)
     for r in rows:
-        if (m := _minutes(r["created_at"], r["claimed"])) is not None:
+        if (m := mins(r["created_at"], r["claimed"])) is not None:
             by_hour[datetime.fromisoformat(r["created_at"]).hour].append(m)
             by_dept[r["department"]].append(m)
     return {

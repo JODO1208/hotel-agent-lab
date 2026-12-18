@@ -290,3 +290,41 @@ CREATE TABLE IF NOT EXISTS guest_messages (
     latency_ms          REAL,
     error               TEXT
 );
+
+-- Fire alarm drill (Version 8.1): state machine alarm → extinguished → over
+CREATE TABLE IF NOT EXISTS emergencies (
+    id                  INTEGER PRIMARY KEY,
+    kind                TEXT NOT NULL CHECK (kind IN ('fire')),
+    location            TEXT NOT NULL,      -- room number or place (Küche, Wäscherei …)
+    floor               INTEGER NOT NULL,
+    wing                TEXT NOT NULL,      -- West | Ost | Mitte
+    status              TEXT NOT NULL CHECK (status IN ('alarm', 'extinguished', 'over')),
+    started_at          TEXT NOT NULL,
+    brigade_at          TEXT,               -- fire brigade on site
+    extinguished_at     TEXT,
+    ended_at            TEXT,               -- all-clear
+    all_clear_by        INTEGER REFERENCES staff(id),
+    moved_to            TEXT                -- new room of the guest from the fire room
+);
+
+-- Everyone in the building when the alarm started: personal escape route / task and head count
+CREATE TABLE IF NOT EXISTS emergency_people (
+    id                  INTEGER PRIMARY KEY,
+    emergency_id        INTEGER NOT NULL REFERENCES emergencies(id),
+    kind                TEXT NOT NULL CHECK (kind IN ('guest', 'staff')),
+    ref_id              INTEGER NOT NULL,   -- booking id or staff id
+    name                TEXT NOT NULL,
+    room                TEXT,
+    floor               INTEGER,
+    place               TEXT,
+    language            TEXT NOT NULL DEFAULT 'de',
+    stair               TEXT,
+    exit                TEXT,
+    message             TEXT NOT NULL,      -- the guest's escape route or the staff member's task
+    status              TEXT NOT NULL CHECK (status IN ('notified', 'on_the_way', 'assembled')),
+    seen_at             TEXT,
+    assembled_at        TEXT,
+    found_at            TEXT,               -- found by the floor check (had not reacted)
+    floors              TEXT                -- floors this staff member checks
+);
+CREATE INDEX IF NOT EXISTS idx_emergency_people ON emergency_people(emergency_id);

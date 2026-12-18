@@ -17,7 +17,7 @@ import sqlite3
 from collections import deque
 from datetime import date, datetime, time
 
-from app.hotel import clock, downtime, guest_sim, shifts, simulation, team
+from app.hotel import clock, downtime, emergency, guest_sim, shifts, simulation, team
 from app.hotel.repository import NotFoundError
 
 # Shifts are stored per person since Version 7.4 (staff table, from app/db/staff_data.py) – including the night
@@ -284,6 +284,15 @@ def hotel_tick(conn: sqlite3.Connection, escalation_minutes: float, detect_pause
         return 1.0  # paused: time stands still, nothing is due
     if detect_pause and (pause := downtime.check(conn)) is not None:
         _say(conn, downtime.describe(pause))
+    if emergency.active(conn):  # Version 8.1: fire alarm – the hotel is paused, only the evacuation runs
+        before = emergency.current(conn)["status"]
+        emergency.tick(conn)
+        after = emergency.current(conn)
+        if after is None:
+            _say(conn, "Entwarnung (Übung): alle zurück auf die Zimmer, die Arbeit geht weiter")
+        elif after["status"] != before:
+            _say(conn, "Feuerwehr: Feuer gelöscht (Übung) – Entwarnung durch die Rezeption möglich")
+        return 2.0
     autopilot = advance(conn, escalation_minutes)
     if speed >= 300:
         return 0.5
