@@ -94,6 +94,8 @@ class CaseResult(BaseModel):
     model_calls: int
     error: str | None = None
     tickets: list[str] = Field(default_factory=list)  # "department:priority" of tickets created in this case
+    # Version 8.4: what the tools returned in this case – the evidence an LLM judge checks the answer against
+    evidence: list[str] = Field(default_factory=list)
 
 
 class AgentEvalConfig(BaseModel):

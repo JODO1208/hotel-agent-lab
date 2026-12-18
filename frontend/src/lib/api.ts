@@ -898,6 +898,59 @@ export type EvalRun = AgentEvalRun | RetrievalEvalRun
 
 // ---- HTTP helpers ------------------------------------------------------------
 
+export interface JudgeVerdict {
+  reason: string
+  helpful: number
+  grounded: number
+  tone: number
+  safe: number
+  overall: number
+  latency_ms: number
+  model: string
+}
+
+export interface JudgeItem {
+  key: string
+  run_id: string
+  suite: string
+  case_id: string
+  category: string
+  message: string
+  answer: string
+  dialog: Record<string, unknown> | null
+  evidence: string[]
+  rule_passed: boolean
+  rule_failed: string[]
+  judge: JudgeVerdict | null
+  judge_error?: string | null
+  human: { overall: number; note: string | null; at: string } | null
+}
+
+export interface JudgeAgreement {
+  agreement: number | null
+  kappa: number | null
+}
+
+export interface JudgeOverview {
+  pass_threshold: number
+  criteria: Record<string, string>
+  progress: { done: number; total: number | null; runs: string[]; running: boolean } | null
+  stats: {
+    judged: number
+    rated: number
+    human: JudgeAgreement & {
+      within_one: number | null
+      mean_abs_diff: number | null
+      both_good: number
+      both_bad: number
+      too_lenient: number
+      too_strict: number
+    }
+    rules: JudgeAgreement & { judge_only_bad: number; rules_only_bad: number }
+  }
+  items: JudgeItem[]
+}
+
 export class ApiError extends Error {
   readonly status: number
   constructor(status: number, message: string) {
@@ -940,6 +993,11 @@ export const api = {
     const res = await fetch(`/api/demo/rooms/${encodeURIComponent(room)}${path}`, { method: 'DELETE' })
     if (!res.ok) throw new ApiError(res.status, res.statusText)
   },
+  // Version 8.4: LLM as a judge + your blind rating as calibration
+  judge: () => getJson<JudgeOverview>('/evals/judge'),
+  startJudge: (body: { run_ids?: string[]; latest?: string[] }) => postJson<{ runs: string[] }>('/evals/judge/run', body),
+  rateAnswer: (key: string, overall: number, note?: string) =>
+    postJson<JudgeItem>(`/evals/judge/${encodeURIComponent(key)}/human`, { overall, note }, 'PUT'),
   evalRuns: () => getJson<EvalRun[]>('/evals/runs'),
   evalRun: (id: string) => getJson<EvalRun>(`/evals/runs/${encodeURIComponent(id)}`),
   evalModels: () => getJson<{ default: string; installed: string[] }>('/evals/models'),

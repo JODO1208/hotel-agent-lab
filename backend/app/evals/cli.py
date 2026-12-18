@@ -5,6 +5,7 @@
     python -m app.evals.cli agent --prompt minimal --no-rag --cases stay-late-1h info-pool-en
     python -m app.evals.cli retrieval --chunk-size 400 --no-instruction
     python -m app.evals.cli day --modes workflow,hybrid           # simulate a hotel day per architecture (7.3)
+    python -m app.evals.cli judge --latest core redteam           # LLM as a judge over the newest runs (8.4)
 """
 
 import argparse
@@ -44,6 +45,10 @@ def main() -> None:
     d.add_argument("--date", type=lambda v: datetime.strptime(v, "%Y-%m-%d").date(), help="hotel day (default: today)")
     d.add_argument("--from", dest="start", default="06:00")
     d.add_argument("--to", dest="end", default="23:30")
+    j = sub.add_parser("judge", help="let an LLM grade the answers of evaluation runs (Version 8.4)")
+    j.add_argument("--runs", nargs="*", default=[], help="evaluation run ids")
+    j.add_argument("--latest", nargs="*", default=[], help="newest finished run of these suites, e.g. core redteam")
+    j.add_argument("--again", action="store_true", help="judge cases again that already have a verdict")
     r = sub.add_parser("retrieval")
     r.add_argument("--label", default="")
     r.add_argument("--chunk-size", type=int, default=700)
@@ -84,6 +89,10 @@ def main() -> None:
 
     if args.kind == "day":
         asyncio.run(_simulate_days(args, settings))
+        return
+
+    if args.kind == "judge":
+        _judge(args, settings, store)
         return
 
     if args.kind == "agent":
@@ -197,6 +206,30 @@ async def _simulate_days(args, settings) -> None:
         path.write_text(day_report.comparison_markdown(reports, day), encoding="utf-8")
         print("\n" + path.read_text(encoding="utf-8"))
         print(f"Vergleich: {path}")
+
+
+
+def _judge(args, settings, store: EvalStore) -> None:
+    from app.evals.judge import JudgeStore, judge_model, judge_runs, overview, runs_to_judge
+
+    runs = runs_to_judge(store, args.runs, args.latest)
+    if not runs:
+        raise SystemExit("No finished agent evaluation run found (use --runs or --latest core redteam).")
+    print("judging:", ", ".join(f"{r['id']} ({r['config'].get('label') or r['config'].get('suite')})" for r in runs))
+    jstore = JudgeStore(settings.eval_dir)
+
+    def progress(n, total, item):
+        v = item.get("judge")
+        verdict = f"{v['overall']}/5  {v['reason'][:90]}" if v else f"ERROR {item['judge_error']}"
+        print(f"[{n:>2}/{total}] {item['case_id']:<28} rules {'PASS' if item['rule_passed'] else 'FAIL'}  judge {verdict}")
+
+    asyncio.run(judge_runs(judge_model(settings), runs, jstore, settings.llm_model, progress, not args.again))
+    stats = overview(jstore)["stats"]
+    r = stats["rules"]
+    print(f"judge vs. rules: agreement {_pct(r['agreement'])}, kappa {r['kappa']}, "
+          f"judge found a problem the rules missed: {r['judge_only_bad']}, judge liked a rule failure: {r['rules_only_bad']}")
+    h = stats["human"]
+    print(f"judge vs. you ({stats['rated']} rated in the AI Lab): agreement {_pct(h['agreement'])}, kappa {h['kappa']}")
 
 
 if __name__ == "__main__":

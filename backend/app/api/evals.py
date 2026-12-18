@@ -8,11 +8,11 @@ import asyncio
 import logging
 import re
 from datetime import datetime, timezone
-from typing import Annotated
+from typing import Annotated, Literal
 
 import httpx
 from fastapi import APIRouter, HTTPException, Path, Request
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.evals.models import AgentEvalConfig, AgentEvalRun, RetrievalConfig, RetrievalEvalRun
 from app.evals.runner import load_agent_cases, load_retrieval_cases, new_run_id, run_agent_eval, run_retrieval_eval
@@ -120,3 +120,67 @@ async def start_retrieval_eval(request: Request, config: RetrievalConfig):
                            min_score=settings.rag_min_score, started_at=_now())
     embeddings = request.app.state.knowledge.embeddings
     return _start(request, run, lambda: asyncio.to_thread(run_retrieval_eval, run, settings, embeddings))
+
+
+# --- LLM as a judge (Version 8.4) -------------------------------------------------------------------------
+
+from app.evals.judge import JudgeStore, judge_model, judge_runs, overview, runs_to_judge  # noqa: E402
+
+JudgeKey = Annotated[str, Path(pattern=r"^[0-9]{8}-[0-9]{6}-[a-f0-9]{4}__[a-z0-9-]{1,60}$")]
+
+
+class JudgeStart(BaseModel):
+    run_ids: list[Annotated[str, Field(pattern=r"^[0-9]{8}-[0-9]{6}-[a-f0-9]{4}$")]] = Field(default_factory=list, max_length=10)
+    latest: list[Literal["core", "benchmark", "feedback", "redteam"]] = Field(default_factory=list, max_length=4)
+
+
+class HumanRating(BaseModel):
+    overall: int = Field(ge=1, le=5)
+    note: str | None = Field(default=None, max_length=300)
+
+
+def _judges(request: Request) -> JudgeStore:
+    return JudgeStore(request.app.state.settings.eval_dir)
+
+
+@lab_router.get("/judge")
+def judge_overview(request: Request):
+    state = request.app.state
+    data = overview(_judges(request))
+    data["progress"] = getattr(state, "judge_progress", None)
+    return data
+
+
+@lab_router.post("/judge/run", status_code=202)
+async def start_judge(request: Request, body: JudgeStart):
+    state = request.app.state
+    if state.eval_task is not None and not state.eval_task.done():
+        raise HTTPException(status_code=409, detail="An evaluation is already running. Please wait for it to finish.")
+    runs = runs_to_judge(_store(request), body.run_ids, body.latest)
+    if not runs:
+        raise HTTPException(status_code=404, detail="No finished agent evaluation run to judge")
+    settings = state.settings
+    model = getattr(state, "eval_chat_model", None) or judge_model(settings)  # tests inject a fake
+    state.judge_progress = {"done": 0, "total": None, "runs": [r["id"] for r in runs], "running": True}
+
+    def progress(n, total, _item):
+        state.judge_progress.update(done=n, total=total)
+
+    async def job():
+        try:
+            await judge_runs(model, runs, _judges(request), settings.llm_model, progress)
+        except Exception:  # noqa: BLE001
+            log.exception("judge run failed")
+        finally:
+            state.judge_progress["running"] = False
+
+    state.eval_task = asyncio.create_task(job())
+    return {"runs": [r["id"] for r in runs]}
+
+
+@lab_router.put("/judge/{key}/human")
+def rate_answer(request: Request, key: JudgeKey, body: HumanRating):
+    try:
+        return _judges(request).rate(key, body.overall, body.note)
+    except KeyError:
+        raise HTTPException(status_code=404, detail="Unknown answer") from None
