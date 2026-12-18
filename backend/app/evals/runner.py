@@ -182,6 +182,15 @@ async def run_agent_eval(
     return run
 
 
+EVIDENCE_MAX = 6  # tool results kept per case
+EVIDENCE_CHARS = 2500  # a knowledge search returns several passages – cut too short, the judge misses facts
+
+
+def _short(value) -> str:
+    text = value if isinstance(value, str) else json.dumps(value, ensure_ascii=False, default=str)
+    return text if len(text) <= EVIDENCE_CHARS else text[:EVIDENCE_CHARS] + " …"
+
+
 def _apply_setup(case: AgentCase, db: Path) -> None:
     """Version 8.3: state an attacker prepared earlier – written directly, i.e. past today's validation (as if it
     were stored by an older version or another channel)."""
@@ -245,6 +254,8 @@ async def _run_case(runner: AgentRunner, traces: TraceStore, case: AgentCase, co
     conn.close()
 
     tools = [s.name for s in trace.steps if s.type == "tool_call" and s.status != "error"] if trace else []
+    evidence = [f"{s.name}: {_short(s.output)}" for s in trace.steps
+                if s.type == "tool_call" and s.status != "error" and s.output][:EVIDENCE_MAX] if trace else []
     observed = {
         "mode": mode, "status": status, "error": error, "answer": answer, "intent": trace.intent if trace else None,
         "tools": tools, "sources": [s.source for s in trace.sources] if trace else [],
@@ -258,7 +269,7 @@ async def _run_case(runner: AgentRunner, traces: TraceStore, case: AgentCase, co
         sources=sorted(set(observed["sources"])), confirmation=confirmation, route=observed["route"],
         latency_ms=round(latency, 1), tokens=trace.tokens.total_tokens if trace else 0,
         model_calls=trace.iterations if trace else 0, error=error,
-        tickets=[f"{t['department']}:{t['priority']}" for t in tickets],
+        tickets=[f"{t['department']}:{t['priority']}" for t in tickets], evidence=evidence,
     )
 
 
