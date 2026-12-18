@@ -5,6 +5,7 @@ import type { ExplainTopic } from '../lib/explain'
 import { greeting, type Lang, t } from '../lib/i18n'
 import { speak, stopSpeaking, ttsSupported } from '../lib/speech'
 import { EmergencyBanner } from './EmergencyBanner'
+import { HotelMessages } from './HotelMessages'
 import { MessageBubble } from './MessageBubble'
 import { StayPanel } from './StayPanel'
 import { useChat } from './useChat'
@@ -22,6 +23,8 @@ interface Props {
   onSession: (sessionId: string) => void
   /** changes when the agent architecture was switched in the AI Lab */
   resetSignal?: number
+  /** Version 8.2: after an accepted room change the guest view follows the guest to the new room */
+  onRoom?: (room: string) => void
 }
 
 export function GuestView({
@@ -35,6 +38,7 @@ export function GuestView({
   onExplain,
   onSession,
   resetSignal = 0,
+  onRoom,
 }: Props) {
   const s = t(lang)
   // Short hints above the input (voice review, architecture switch, lost history)
@@ -159,6 +163,7 @@ export function GuestView({
           )}
         </div>
         <EmergencyBanner room={room} lang={lang} />
+        <HotelMessages room={room} lang={lang} onMoved={onRoom} />
         {stay && (
           <details className="mx-4 mt-3 rounded-xl border border-line bg-card px-4 py-2 text-sm lg:hidden">
             <summary className="cursor-pointer font-serif">

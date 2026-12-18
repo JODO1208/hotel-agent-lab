@@ -70,6 +70,18 @@ export default function App() {
     return () => window.clearInterval(id)
   }, [])
 
+  // Version 8.2: after a room change the guest list must know the new room first – otherwise the check above
+  // would treat the guest as departed and jump to someone else.
+  const followGuest = useCallback((newRoom: string) => {
+    api
+      .demoGuests()
+      .then((list) => {
+        setGuests(list)
+        setRoom(newRoom)
+      })
+      .catch(() => undefined)
+  }, [])
+
   const refreshStay = useCallback(() => {
     if (room) api.stay(room).then(setStay).catch(() => setStay(null))
   }, [room])
@@ -167,6 +179,7 @@ export default function App() {
             onExplain={setExplainTopic}
             onSession={setSessionId}
             resetSignal={chatEpoch}
+            onRoom={followGuest}
           />
         </div>
         {view === 'team' && (

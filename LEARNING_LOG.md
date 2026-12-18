@@ -5,6 +5,43 @@ Neueste Einträge oben.
 
 ---
 
+## 2026-12-18 – Version 8.2: Ein Agent, der von sich aus schreibt
+
+### Anlass
+Bisher hat die digitale Rezeption nur geantwortet. Ein gutes Hotel meldet sich aber auch selbst: Wer lange in der Lobby wartet, bekommt einen Kaffee; wer seit einer halben Stunde auf Handtücher wartet, eine Rückmeldung; wessen Klimaanlage nicht repariert ist, ein anderes Zimmer. Damit wird aus dem Chat-Agenten ein **ereignisgesteuerter, proaktiver Agent** – und es stellen sich neue Fragen: Wer entscheidet, *ob* geschrieben wird? Was darf die KI anbieten? Wie verhindert man eine Nachrichtenflut?
+
+### Was gebaut wurde
+- **Auslöser als Regeln im Code** (`app/hotel/proactive.py`), geprüft in jeder Runde der Hotel-Schleife:
+  - Gast wartet über 20 Minuten in der Lobby und das Zimmer ist nicht fertig → Entschuldigung, wenn bekannt die Restzeit der Reinigung, und ein Kaffee oder Tee aufs Haus.
+  - Eine Anfrage des Gastes ist seit 30 Minuten offen oder in Arbeit → Rückmeldung „nicht vergessen“.
+  - Klimaanlage oder Heizung nach 45 Minuten noch defekt → Angebot eines freien, sauberen Zimmers (gleicher Typ zuerst).
+- **Die KI formuliert nur:** Sie bekommt einen Zweck und die Fakten als JSON und schreibt höchstens drei Sätze in der Sprache des Gastes.
+- **Eine Prüfung im Code** verwirft den KI-Text, wenn er Zahlen enthält, die nicht in den Fakten stehen, Preise nennt, etwas Kostenloses verspricht, das nicht angeboten wurde, interne Begriffe verrät, das angebotene Zimmer weglässt oder den Gast nicht mit Namen anspricht. Dann geht eine feste Vorlage raus, und der Grund wird gespeichert.
+- **Befugnisstufen:**
+  - Den Kaffee darf der Agent selbst anbieten (kleine Kulanz).
+  - Den Zimmerwechsel muss die Rezeption freigeben; die simulierte Rezeption tut das nach 4 Minuten, wenn noch ein Zimmer frei ist.
+  - Danach entscheidet der Gast mit „Ja, gerne umziehen“ oder „Nein, danke“. Beim Umzug bleibt die Reparatur am alten Zimmer, das alte Zimmer bekommt eine Reinigung, offene Housekeeping-Aufträge ziehen mit um.
+- **Schutz vor Nachrichtenflut:** eine Nachricht pro Anlass (fester Schlüssel), höchstens drei pro Gast und Tag, keine Nachrichten aufs Zimmer zwischen 22 und 7 Uhr, nichts während eines Feueralarms.
+- **Wettlauf zwischen Ereignis und Versand:** Ist der Anlass erledigt, während die KI noch schreibt (Reinigung fertig, Anfrage erledigt), wird die Nachricht verworfen statt gesendet.
+- **Der Agent weiß, was gesendet wurde:** Die letzte proaktive Nachricht steht im Kontext des Chat-Agenten. Auf „Danke für den Umzug! Wo bekomme ich die neue Zimmerkarte?“ antwortete er passend.
+- **Oberflächen:** Die Gäste-Ansicht zeigt die Nachrichten der Rezeption mit Knöpfen für das Angebot und folgt dem Gast nach dem Umzug ins neue Zimmer. Die Team-Ansicht zeigt wartende Freigaben und ein Protokoll mit KI oder Vorlage, Prüfhinweis und Antwort des Gastes.
+- Die Texte schreibt dieselbe Schleife wie die simulierten Gäste, damit das lokale Modell nie zwei Anfragen gleichzeitig bekommt.
+
+### Live-Test (qwen3:8B)
+| Nachricht | Ergebnis |
+|---|---|
+| Statusmeldung Klimaanlage (de), erste Fassung | KI-Text gesendet, aber mit dem internen Code: „Der Status „open“ bedeutet …“ (69 s, Modell kalt) |
+| Zimmerwechsel-Angebot (de) | KI-Text verworfen: Gast nicht mit Namen angesprochen → Vorlage |
+| Statusmeldung Handtücher (en), nach der Korrektur | KI-Text sauber, 7,8 s |
+
+### Erkenntnisse
+- **„Ob“ und „was“ gehören in den Code, „wie“ darf die KI:** Die Auslöser sind einfache Schwellen und deshalb testbar. Die KI macht den Text freundlicher und mehrsprachig, hat aber keinen Einfluss darauf, wem was angeboten wird.
+- **Die Prüfung hat sofort gegriffen – und sofort eine Lücke gezeigt:** Im ersten Live-Lauf schrieb das Modell den Statuscode „open“ in die Nachricht. Keine Regel hatte das verboten, weil niemand damit gerechnet hatte. Die Lösung war doppelt: Das Modell bekommt jetzt die *Bedeutung* statt des Codes, und die Prüfung lehnt interne Begriffe ab. Faustregel: Was man dem Modell als Fakt gibt, kann im Text landen.
+- **Eine Fallback-Vorlage macht die KI ersetzbar:** Fällt das Modell aus oder schreibt Unsinn, bekommt der Gast trotzdem eine korrekte Nachricht. Die Quote „KI-Text verworfen“ ist eine ehrliche Qualitätskennzahl für das Modell.
+- **Proaktiv heißt auch: wissen, wann man schweigt.** Tageslimit, Nachtruhe und „Anlass erledigt“ sind genauso wichtig wie die Auslöser selbst.
+
+---
+
 ## 2026-12-18 – Version 8.1: Feueralarm-Übung mit persönlichem Fluchtplan
 
 ### Anlass

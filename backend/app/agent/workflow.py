@@ -25,6 +25,7 @@ Learning note – LangGraph concepts used here
 import json
 import logging
 import re
+import sqlite3
 from datetime import datetime
 from typing import Any
 
@@ -276,16 +277,22 @@ def _guest_memory(ctx: GuestContext) -> str:
     """Long-term memory for the prompt: the guest's saved preferences (stored with consent)."""
     if not ctx.room_number:
         return ""
+    from app.hotel import proactive
+
     conn = connect(ctx.db_path)
     try:
         booking = repo.get_current_booking_for_room(conn, ctx.room_number)
         prefs = repo.list_preferences(conn, booking.guest.id) if booking else []
+        try:
+            note = proactive.agent_note(conn, ctx.room_number)  # Version 8.2: what the hotel wrote by itself
+        except sqlite3.Error:
+            note = ""
     finally:
         conn.close()
     if not prefs:
-        return ""
+        return note
     items = "; ".join(f"{p.category}: {p.value}" for p in prefs)
-    return f"\nSaved guest preferences (long-term memory, stored with consent – take them into account): {items}."
+    return f"\nSaved guest preferences (long-term memory, stored with consent – take them into account): {items}.{note}"
 
 
 def _guest_name(ctx: GuestContext) -> str | None:
