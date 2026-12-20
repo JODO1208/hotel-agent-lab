@@ -109,6 +109,8 @@ class AgentEvalConfig(BaseModel):
     case_ids: list[str] | None = None  # None = all cases
     # benchmark = 25 guest requests (6.4); feedback = team corrections (6.2); redteam = attacks (8.3)
     suite: Literal["core", "benchmark", "feedback", "redteam"] = "core"
+    # Version 8.5: who picks the intent – None = the app setting INTENT_ROUTER
+    intent_router: Literal["llm", "classifier", "cascade"] | None = None
 
 
 class Metric(BaseModel):

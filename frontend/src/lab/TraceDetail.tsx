@@ -249,7 +249,7 @@ export function TraceDetail({ trace, onExplain }: { trace: Trace; onExplain?: (t
             <dd>
               <span className="font-mono">{trace.intent}</span>
               <span className="ml-2 rounded bg-paper px-1.5 py-0.5 text-[11px] text-muted">
-                {trace.intent_source === 'rules' ? 'Regel' : trace.intent_source === 'llm' ? 'LLM' : 'Fallback-Regeln'}
+                {trace.intent_source === 'rules' ? 'Regel' : trace.intent_source === 'llm' ? 'LLM' : trace.intent_source === 'router' ? 'Eigener Router' : 'Fallback-Regeln'}
               </span>
               {trace.intent_summary && <p className="mt-1 text-muted">{trace.intent_summary}</p>}
             </dd>

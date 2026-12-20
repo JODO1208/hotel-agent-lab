@@ -1,4 +1,4 @@
-import { Activity, BarChart3, BookOpen, Brain, Gauge, Gavel, MessageSquareWarning, Plug, RefreshCw, Workflow } from 'lucide-react'
+import { Activity, BarChart3, BookOpen, Brain, Gauge, Gavel, MessageSquareWarning, Plug, RefreshCw, Route, Workflow } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { type AgentMode, api, type Trace } from '../lib/api'
 import type { ExplainTopic } from '../lib/explain'
@@ -6,6 +6,7 @@ import { AnalyticsView } from './AnalyticsView'
 import { EvalView } from './EvalView'
 import { FeedbackView } from './FeedbackView'
 import { JudgeView } from './JudgeView'
+import { RouterView } from './RouterView'
 import { IntegrationsView } from './IntegrationsView'
 import { RagView } from './RagView'
 import { StateView } from './StateView'
@@ -19,7 +20,7 @@ const statusDot: Record<Trace['status'], string> = {
   waiting: 'bg-brass',
 }
 
-type LabTab = 'runs' | 'analytics' | 'state' | 'rag' | 'evals' | 'feedback' | 'judge' | 'integrations'
+type LabTab = 'runs' | 'analytics' | 'state' | 'rag' | 'evals' | 'feedback' | 'judge' | 'router' | 'integrations'
 
 interface Props {
   selectedId: string | null
@@ -104,6 +105,7 @@ export function LabView({ selectedId, onSelect, sessionId, room, learning, onExp
         {tabButton('evals', 'Evaluation', Gauge)}
         {tabButton('feedback', 'Team-Feedback', MessageSquareWarning)}
         {tabButton('judge', 'KI-Prüfer', Gavel)}
+        {tabButton('router', 'Routing', Route)}
         {tabButton('integrations', 'Integrationen', Plug)}
         <ArchitectureSwitch onChanged={onArchitectureChange} />
       </nav>
@@ -118,6 +120,8 @@ export function LabView({ selectedId, onSelect, sessionId, room, learning, onExp
           <FeedbackView />
         ) : tab === 'judge' ? (
           <JudgeView />
+        ) : tab === 'router' ? (
+          <RouterView />
         ) : tab === 'integrations' ? (
           <IntegrationsView />
         ) : tab === 'state' ? (

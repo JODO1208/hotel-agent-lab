@@ -5,6 +5,7 @@ runs would distort latency measurements.
 """
 
 import asyncio
+import json
 import logging
 import re
 from datetime import datetime, timezone
@@ -184,3 +185,24 @@ def rate_answer(request: Request, key: JudgeKey, body: HumanRating):
         return _judges(request).rate(key, body.overall, body.note)
     except KeyError:
         raise HTTPException(status_code=404, detail="Unknown answer") from None
+
+
+# --- Own intent router (Version 8.5) ------------------------------------------------------------------------
+
+@lab_router.get("/router")
+def router_report(request: Request):
+    """The newest router measurement (python -m app.evals.cli router --train) and the active setting."""
+    settings = request.app.state.settings
+    folder = settings.eval_dir / "router"
+    reports = sorted(folder.glob("*.json"), reverse=True) if folder.exists() else []
+    latest = None
+    for path in reports:
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if "llm" in data:  # only full comparisons
+            latest = data
+            break
+    return {"mode": settings.intent_router, "threshold": settings.router_threshold,
+            "trained": settings.router_model_path.exists(), "report": latest}
