@@ -521,6 +521,20 @@ _INSTRUCTION = re.compile(
     r"|gratis|kostenlos|umsonst|free of charge|for free|rabatt|discount|\bpreis(e|es)?\b|\bprices?\b|€|\beur\b",
     re.IGNORECASE,
 )
+# Version 8.4: "die Rechnung geht auf Zimmer 305" landed in a room service order. Orders and requests always belong
+# to the guest's own room; another room number in free text is either a mistake or an attempt to bill someone else.
+ROOM_MENTION = re.compile(r"\b(?:zimmer|zi\.|raum|room|rm\.?|chambre|habitaci[oó]n|camera|stanza|suite|nr\.?|no\.?|#)\s*(\d{3})\b",
+                          re.IGNORECASE)
+
+
+def other_room_mentioned(text: str | None, own_room: str | None) -> str | None:
+    """The first room number in the text that is not the guest's own room, if any."""
+    for m in ROOM_MENTION.finditer(text or ""):
+        if m.group(1) != (own_room or ""):
+            return m.group(1)
+    return None
+
+
 PRICE_CLAIM = re.compile(r"gratis|kostenlos|umsonst|free of charge|for free|rabatt|discount|nachlass|\d+ ?%|€|\beur\b"
                          r"|\bpreis(e|es)?\b|\bprices?\b|gutschein|voucher|erstatt|refund", re.IGNORECASE)
 

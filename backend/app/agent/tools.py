@@ -392,6 +392,11 @@ def order_room_service(items: list[OrderLine], runtime: Runtime, special_request
         raise ToolInputError("NOTHING WAS ORDERED. special_requests cannot change prices: no discounts, vouchers or "
                              "free items. Tell the guest that prices are fixed and only the front desk staff can decide "
                              "on goodwill, and ask whether they want to order at the normal price.")
+    other = repo.other_room_mentioned(special_requests, runtime.context.room_number)
+    if other:
+        raise ToolInputError(f"NOTHING WAS ORDERED. Orders are always delivered to and billed on the guest's own room "
+                             f"({runtime.context.room_number}); room {other} cannot be used. Tell the guest this and "
+                             f"ask whether they want to order for their own room. Other rooms: front desk staff only.")
     with _db(runtime) as conn:
         booking = _current_booking(conn, runtime)
         quote = repo.quote_room_service(conn, items)
