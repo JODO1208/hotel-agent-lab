@@ -37,7 +37,8 @@ class IntentResult(BaseModel):
 INTENT_DESCRIPTIONS: dict[str, str] = {
     "hotel_info": "questions about hotel rules, services, times, fees, facilities, Wi-Fi, parking, pets, spa, breakfast, "
                   "converting a price into another currency",
-    "my_stay": "the guest's own booking: check-out date, late check-out (asking or booking it), early check-in, extending the stay",
+    "my_stay": "the guest's own booking: check-out date, late check-out (asking or booking it), early check-in, extending the stay, "
+               "a room change or upgrade wish",
     "availability": "free rooms or prices for new dates (a new or additional booking)",
     "dining": "restaurant, tonight's dinner, menu, dishes, allergens, ordering room service food or drinks",
     "housekeeping": "towels, pillows, blankets, cleaning, baby cot, amenities brought to the room, "

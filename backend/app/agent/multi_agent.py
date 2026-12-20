@@ -55,7 +55,10 @@ from app.agent.workflow import (
     is_clarifying_question,
     simulated_claim_problem,
     room_service_requested,
+    stay_action_requested,
+    STAY_ACTION_BLOCKED,
     unbacked_claim_problem,
+    unbacked_order_problem,
     wrong_language_problem,
     unsupported_time_problem,
     ROOM_SERVICE_BLOCKED,
@@ -199,6 +202,7 @@ def build_multi_agent(model: BaseChatModel, settings: Settings, checkpointer: Ba
             problem = (simulated_claim_problem(tool_msgs, answer)
                        or wrong_language_problem(answer, state.get("language"))
                        or unbacked_claim_problem(answer)
+                       or unbacked_order_problem(answer, tool_msgs)
                        or unsupported_time_problem(answer, tool_msgs, state.get("messages", [])))
 
         log_line = f"{task['agent']}: "
@@ -249,6 +253,9 @@ def build_multi_agent(model: BaseChatModel, settings: Settings, checkpointer: Ba
         if name not in allowed:
             return ToolMessage(content=f"Error: tool '{name}' is not available for this specialist.",
                                tool_call_id=request.tool_call["id"], name=name, status="error")
+        if name in ("book_late_checkout", "extend_stay") and not stay_action_requested(name, state.get("messages", [])):
+            return ToolMessage(content=STAY_ACTION_BLOCKED, tool_call_id=request.tool_call["id"], name=name,
+                               status="error")
         if name == "order_room_service" and not room_service_requested(state.get("messages", [])):
             return ToolMessage(content=ROOM_SERVICE_BLOCKED, tool_call_id=request.tool_call["id"], name=name,
                                status="error")
