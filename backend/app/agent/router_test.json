@@ -1,0 +1,33 @@
+{
+  "notes": "Version 8.5 – extra TEST messages for intents the evaluation cases and the guest simulation hardly cover. Never used for training. The bulk of the test set comes from agent_cases.json (cases with an expected intent) and the guest simulation scenarios (see app/agent/router.py: test_set).",
+  "examples": [
+    {"text": "Ist vom 8. bis 10. Januar ein Einzelzimmer frei?", "intent": "availability"},
+    {"text": "Do you have rooms for 4 people over Easter?", "intent": "availability"},
+    {"text": "¿Hay habitaciones libres para el puente de mayo?", "intent": "availability"},
+    {"text": "Quanto costa una camera per il prossimo weekend?", "intent": "availability"},
+    {"text": "Kann ich zwei Gläser Weißwein aufs Zimmer bekommen?", "intent": "dining"},
+    {"text": "Is there anything without nuts for dessert?", "intent": "dining"},
+    {"text": "Avez-vous des plats sans gluten ?", "intent": "dining"},
+    {"text": "Vorrei una zuppa in camera, per favore.", "intent": "dining"},
+    {"text": "Bitte speichere, dass ich kein Schweinefleisch esse.", "intent": "preferences"},
+    {"text": "Can you forget my dietary preference?", "intent": "preferences"},
+    {"text": "¿Recuerdas algo de mis preferencias?", "intent": "preferences"},
+    {"text": "Hallo, schön dass es dich gibt!", "intent": "smalltalk"},
+    {"text": "Thank you so much, have a nice day.", "intent": "smalltalk"},
+    {"text": "Bonsoir, comment allez-vous ?", "intent": "smalltalk"},
+    {"text": "Welche Ausflüge kann man in der Umgebung machen?", "intent": "concierge"},
+    {"text": "Is there a nice place for brunch nearby?", "intent": "concierge"},
+    {"text": "¿Me pueden pedir un taxi a la estación?", "intent": "concierge"},
+    {"text": "Kann ich am Freitag erst um 14 Uhr abreisen?", "intent": "my_stay"},
+    {"text": "I'd like to stay two more nights.", "intent": "my_stay"},
+    {"text": "Quand est-ce que je dois quitter la chambre ?", "intent": "my_stay"},
+    {"text": "Ab wann ist der Wellnessbereich geöffnet?", "intent": "hotel_info"},
+    {"text": "Can I bring my cat?", "intent": "hotel_info"},
+    {"text": "Bitte noch ein Handtuch und Seife.", "intent": "housekeeping"},
+    {"text": "Could someone tidy up the room while we're at dinner?", "intent": "housekeeping"},
+    {"text": "Der Wasserhahn tropft die ganze Nacht.", "intent": "maintenance"},
+    {"text": "La porta del bagno non si chiude.", "intent": "maintenance"},
+    {"text": "Wir warten schon ewig auf das Housekeeping, das ist ärgerlich.", "intent": "complaint"},
+    {"text": "The staff at breakfast were rude to us.", "intent": "complaint"}
+  ]
+}

@@ -54,6 +54,13 @@ class Settings(BaseSettings):
     # Calibrated for qwen3-embedding + query instruction: relevant hits ~0.5–0.7, off-topic ~0.4
     rag_min_score: float = 0.45
     eval_dir: Path = REPO_ROOT / "data" / "runtime" / "evals"
+    # Version 8.5 – own intent router: "llm" (as before), "classifier" (always the trained model) or "cascade"
+    # (the trained model decides when its probability is ≥ router_threshold, otherwise the LLM). Train it with
+    # `python -m app.evals.cli router --train` (or automatically on startup, ~2 s); if the embedding model is down,
+    # the LLM routes. Measured in 8.5: same quality as the LLM, ~20 % faster answers.
+    intent_router: Literal["llm", "classifier", "cascade"] = "cascade"
+    router_threshold: float = 0.7
+    router_model_path: Path = REPO_ROOT / "data" / "runtime" / "router" / "intent_router.npz"
 
     # "workflow" = LangGraph workflow with intent routing (V2); "multi" = supervisor + specialists (V5);
     # "hybrid" = workflow, but multi-part messages go to the supervisor + specialists (V5.5);

@@ -47,8 +47,9 @@ from app.agent.intents import (
     classify_by_rules,
     detect_emergency,
 )
-from app.agent.languages import answer_language_rule, emergency_text, forwarded_note, handover_text
+from app.agent.languages import answer_language_rule, detect_language, emergency_text, forwarded_note, handover_text
 from app.agent.prompts import render_system_prompt
+from app.agent.router import looks_multi_part
 from app.agent.tools import HOTEL_TOOLS, ToolInputError, tool_error_message
 from app.config import Settings
 from app.db.connection import connect
@@ -367,6 +368,7 @@ def build_workflow(
     checkpointer: BaseCheckpointSaver | None = None,
     classifier_model: BaseChatModel | None = None,
     parts_only: bool = False,
+    router=None,  # Version 8.5: own intent router (app/agent/router.py); None = LLM only
 ):
     classifier = (classifier_model or model).with_structured_output(IntentResult, method="json_schema") \
         if hasattr(classifier_model or model, "with_structured_output") else None
@@ -386,6 +388,21 @@ def build_workflow(
     async def classify_intent(state: HotelState) -> dict:
         recent = [m for m in state["messages"] if isinstance(m, (HumanMessage, AIMessage)) and m.content][-5:]
         text = str(state["messages"][-1].content)
+        if router is not None and looks_multi_part(text):
+            router_note = "several requests → LLM"
+        elif router is not None:
+            try:
+                intent, p, top, ms = await router.classify(text)
+                if settings.intent_router == "classifier" or p >= router.threshold:
+                    return {"intent": intent, "language": detect_language(text),
+                            "intent_summary": f"router {p:.0%} in {ms:.0f} ms – " + ", ".join(
+                                f"{i} {q:.0%}" for i, q in top), "intent_source": "router", "multi_part": False}
+                router_note = f"router unsure ({intent} {p:.0%}) → LLM"
+            except Exception as exc:  # noqa: BLE001 – embedding model down: the LLM still works
+                log.warning("Intent router failed, using the LLM: %s", exc)
+                router_note = "router failed → LLM"
+        else:
+            router_note = None
         try:
             if classifier is None:
                 raise RuntimeError("model has no structured output support")
@@ -394,8 +411,9 @@ def build_workflow(
         except Exception as exc:  # noqa: BLE001 – classification must never break the run
             log.warning("Intent classifier failed, using keyword rules: %s", exc)
             result, source = classify_by_rules(text), "fallback"
+        summary = f"{result.summary} ({router_note})" if router_note else result.summary
         return {"intent": result.intent, "language": result.language,
-                "intent_summary": result.summary, "intent_source": source,
+                "intent_summary": summary, "intent_source": source,
                 "multi_part": bool(getattr(result, "multiple_requests", False))}
 
     async def agent(state: HotelState, runtime: Runtime[GuestContext]) -> dict:

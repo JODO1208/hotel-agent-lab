@@ -68,7 +68,10 @@ def build_graph(settings: Settings, model: BaseChatModel, checkpointer: BaseChec
         return build_hybrid(model, settings, checkpointer), hybrid_recursion_limit(settings)
     if settings.agent_mode == "multi":
         return build_multi_agent(model, settings, checkpointer), multi_recursion_limit(settings)
-    return build_workflow(model, settings, checkpointer), recursion_limit(settings)
+    from app.agent.router import IntentRouter  # Version 8.5: own intent router (only for the workflow)
+
+    router = IntentRouter.from_settings(settings, get_embeddings(settings)) if settings.intent_router != "llm" else None
+    return build_workflow(model, settings, checkpointer, router=router), recursion_limit(settings)
 
 
 def build_runner(settings: Settings, checkpointer: BaseCheckpointSaver, traces: TraceStore,

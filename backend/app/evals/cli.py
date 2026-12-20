@@ -6,6 +6,7 @@
     python -m app.evals.cli retrieval --chunk-size 400 --no-instruction
     python -m app.evals.cli day --modes workflow,hybrid           # simulate a hotel day per architecture (7.3)
     python -m app.evals.cli judge --latest core redteam           # LLM as a judge over the newest runs (8.4)
+    python -m app.evals.cli router --train                        # train + measure the own intent router (8.5)
 """
 
 import argparse
@@ -35,6 +36,7 @@ def main() -> None:
     a.add_argument("--no-rag", action="store_true")
     a.add_argument("--cases", nargs="*")
     a.add_argument("--suite", choices=["core", "benchmark", "feedback", "redteam"], default="core")
+    a.add_argument("--router", choices=["llm", "classifier", "cascade"], help="who picks the intent (Version 8.5)")
     b = sub.add_parser("benchmark", help="25 realistic guest requests against several architectures")
     b.add_argument("--modes", default="workflow,hybrid,multi")
     b.add_argument("--model")
@@ -49,6 +51,9 @@ def main() -> None:
     j.add_argument("--runs", nargs="*", default=[], help="evaluation run ids")
     j.add_argument("--latest", nargs="*", default=[], help="newest finished run of these suites, e.g. core redteam")
     j.add_argument("--again", action="store_true", help="judge cases again that already have a verdict")
+    ro = sub.add_parser("router", help="train/measure the own intent router against the LLM (Version 8.5)")
+    ro.add_argument("--train", action="store_true", help="train on router_training.json and save the model")
+    ro.add_argument("--no-llm", action="store_true", help="skip the (slow) LLM comparison")
     r = sub.add_parser("retrieval")
     r.add_argument("--label", default="")
     r.add_argument("--chunk-size", type=int, default=700)
@@ -95,10 +100,14 @@ def main() -> None:
         _judge(args, settings, store)
         return
 
+    if args.kind == "router":
+        _router(args, settings)
+        return
+
     if args.kind == "agent":
         config = AgentEvalConfig(label=args.label, llm_model=args.model, agent_mode=args.mode,
                                  prompt_variant=args.prompt, rag_enabled=not args.no_rag, case_ids=args.cases,
-                                 suite=args.suite)
+                                 suite=args.suite, intent_router=args.router)
         knowledge = build_knowledge_base(settings)
         knowledge.ensure_index()
         run = AgentEvalRun(id=new_run_id(), config=config, model=args.model or settings.llm_model, started_at=now)
@@ -230,6 +239,39 @@ def _judge(args, settings, store: EvalStore) -> None:
           f"judge found a problem the rules missed: {r['judge_only_bad']}, judge liked a rule failure: {r['rules_only_bad']}")
     h = stats["human"]
     print(f"judge vs. you ({stats['rated']} rated in the AI Lab): agreement {_pct(h['agreement'])}, kappa {h['kappa']}")
+
+
+def _router(args, settings) -> None:
+    from app.agent.router import LinearRouter
+    from app.evals import router_eval
+    from app.llm.providers import get_chat_model
+
+    embeddings = get_embeddings(settings)
+    training = None
+    if args.train:
+        model, info, training = router_eval.train(settings, embeddings)
+        print(f"trained on {info['examples']} examples ({info['embed_seconds']} s embedding) · "
+              f"5-fold accuracy on the training data {_pct(info['cv_accuracy'])} · temperature {info['temperature']}")
+    elif settings.router_model_path.exists():
+        model = LinearRouter.load(settings.router_model_path)
+    else:
+        raise SystemExit("No trained router yet – run with --train.")
+    chat = None if args.no_llm else get_chat_model(settings.model_copy(update={"llm_temperature": 0.0}))
+    result = router_eval.evaluate(settings, embeddings, model, training, chat)
+    if args.train:
+        result["training"] = info
+    router_eval.save(settings, result)
+    print(f"test set: {result['test_size']} messages {result['test_sources']}")
+    for key in ("router", "centroid", "llm", "rules"):
+        if key in result:
+            r = result[key]
+            extra = f" · p50 {r['latency_p50_ms']} ms" if "latency_p50_ms" in r else ""
+            print(f"  {key:<9} {_pct(r['accuracy'])}  ({r['correct']}/{r['total']}){extra}")
+    for c in result.get("cascade", []):
+        print(f"  cascade p≥{c['threshold']:.1f}: accuracy {_pct(c['accuracy'])}, router decides {_pct(c['router_share'])}"
+              f" (right when sure: {_pct(c['router_accuracy_when_sure'])})")
+    for e in result["errors"]:
+        print(f"  ✗ {e['text'][:60]:<60} want {'/'.join(e['intents'])}  router {e['router']} ({e['p']})  llm {e.get('llm')}")
 
 
 if __name__ == "__main__":

@@ -143,7 +143,7 @@ export interface Trace {
   final_answer: string | null
   error: string | null
   intent: string | null
-  intent_source: 'rules' | 'llm' | 'fallback' | null
+  intent_source: 'rules' | 'llm' | 'fallback' | 'router' | null
   language: string | null
   intent_summary: string | null
   route: string[]
@@ -898,6 +898,35 @@ export type EvalRun = AgentEvalRun | RetrievalEvalRun
 
 // ---- HTTP helpers ------------------------------------------------------------
 
+export interface RouterScore {
+  accuracy: number
+  correct: number
+  total: number
+  latency_p50_ms?: number
+  per_intent: Record<string, { correct: number; total: number }>
+}
+
+export interface RouterOverview {
+  mode: 'llm' | 'classifier' | 'cascade'
+  threshold: number
+  trained: boolean
+  report: {
+    id: string
+    created_at: string
+    embedding_model: string
+    llm_model: string
+    test_size: number
+    test_sources: Record<string, number>
+    training?: { examples: number; cv_accuracy: number; temperature: number }
+    router: RouterScore
+    centroid?: RouterScore
+    llm: RouterScore & { failed: number }
+    rules: RouterScore
+    cascade: { threshold: number; accuracy: number; router_share: number; router_accuracy_when_sure: number | null }[]
+    errors: { text: string; intents: string[]; source: string; router: string; p: number; llm: string | null }[]
+  } | null
+}
+
 export interface JudgeVerdict {
   reason: string
   helpful: number
@@ -993,6 +1022,8 @@ export const api = {
     const res = await fetch(`/api/demo/rooms/${encodeURIComponent(room)}${path}`, { method: 'DELETE' })
     if (!res.ok) throw new ApiError(res.status, res.statusText)
   },
+  // Version 8.5: own intent router – newest measurement
+  routerReport: () => getJson<RouterOverview>('/evals/router'),
   // Version 8.4: LLM as a judge + your blind rating as calibration
   judge: () => getJson<JudgeOverview>('/evals/judge'),
   startJudge: (body: { run_ids?: string[]; latest?: string[] }) => postJson<{ runs: string[] }>('/evals/judge/run', body),

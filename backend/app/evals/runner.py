@@ -130,6 +130,7 @@ async def run_agent_eval(
         "prompt_variant": cfg.prompt_variant,
         "rag_enabled": cfg.rag_enabled,
         "hotel_today": ref.isoformat(),
+        "intent_router": cfg.intent_router or settings.intent_router,
     })
     run.model = variant.llm_model
     model = chat_model or get_chat_model(variant)

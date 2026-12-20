@@ -5,6 +5,59 @@ Neueste Einträge oben.
 
 ---
 
+## 2026-12-20 – Version 8.5: Eigener Routing-Klassifikator
+
+### Anlass
+Bei jeder Gastnachricht fragt der Workflow zuerst das Sprachmodell: „Welches Anliegen ist das?“ Das kostet 2–3 Sekunden, bevor überhaupt geantwortet wird. Dabei gibt es nur zehn mögliche Antworten (Hotel-Info, Aufenthalt, Restaurant, Housekeeping, Technik …). Das ist eine klassische *Klassifikation* – dafür braucht es kein 8-Milliarden-Modell.
+
+### Was gebaut wurde
+- **Trainingsdaten** (`app/agent/router_training.json`): 195 handgeschriebene Sätze, 15–23 pro Intent, in fünf Sprachen. Darunter Hausregeln: Eine kaputte Glühbirne ist Housekeeping, eine defekte Leitung ist Technik.
+- **Testdaten**, die nie im Training vorkommen: 24 Eval-Fälle mit erwartetem Intent, 46 Nachrichten der Gäste-Simulation, 28 Zusatztests (`router_test.json`) für seltene Intents – zusammen 98. Der Code bricht ab, wenn ein Testsatz auch in den Trainingsdaten steht.
+- **Modell** (`app/agent/router.py`):
+  - Jeder Satz wird zu einem Vektor, mit demselben Embedding-Modell wie für die Wissensdatenbank (qwen3-embedding, mehrsprachig).
+  - Darauf eine **logistische Regression (Softmax)**, selbst in numpy geschrieben (Gradientenabstieg, L2-Regularisierung), ohne neue Bibliothek.
+  - Zum Vergleich ein noch einfacheres Verfahren: „nächster Mittelpunkt“ (jede Klasse = Durchschnitt ihrer Vektoren).
+- **Kalibrierung:** Eine „Temperatur“ wird auf zurückgehaltenen Daten (5-fache Kreuzvalidierung) so gewählt, dass die Wahrscheinlichkeiten ehrlich sind. Nur dann bedeutet „90 % sicher“ auch ungefähr 9 von 10 Treffern.
+- **Kaskade im Workflow:** Ist der Router sich sicher (p ≥ 0,7), entscheidet er; sonst fragt der Workflow wie bisher Qwen. Notfälle entscheiden weiterhin feste Regeln *vor* beiden. Im Trace steht, wer entschieden hat, mit Sicherheit und Dauer („router 99 % in 31 ms“).
+- **Einstellung** `INTENT_ROUTER=llm|classifier|cascade` (Standard: cascade). Fehlt das trainierte Modell, trainiert es sich beim Start selbst (etwa 2 s). Ist das Embedding-Modell nicht erreichbar, entscheidet das LLM.
+- **Messung:** `python -m app.evals.cli router --train`, `agent --router cascade|llm`, AI Lab → Routing.
+
+### Ergebnis 1: Klassifikation (98 Testnachrichten)
+| Verfahren | richtig | Dauer (Median) |
+|---|---|---|
+| Schlüsselwort-Regeln (bisheriger Notfallplan) | 63 % | – |
+| Nächster Mittelpunkt | 89 % | – |
+| **Eigener Router** | **93 %** | **14 ms** |
+| Qwen3 8B | 95 % | 2.700 ms |
+| **Kaskade p ≥ 0,7** | **100 %** | Router entscheidet 81 % allein |
+
+Die Schwelle 0,7 stand in der Konfiguration, *bevor* gemessen wurde. Wählt man sie erst nach Blick auf die Testdaten, misst man zu optimistisch.
+
+Wo die beiden Modelle danebenliegen:
+- **Qwen** schickte alle vier fremdsprachigen „Glühbirne“-Nachrichten an die Technik. Die Hausregel steht im Prompt, wird aber nicht befolgt. Der Router hat sie aus drei Beispielsätzen gelernt.
+- **Der Router** hält „Bis wann gibt es Frühstück?“ für eine Restaurant-Frage und „Wie heißt das WLAN?“ für ein Technik-Problem – beides nur mit 40–60 % Sicherheit. Genau dafür ist die Kaskade da: Diese Fälle gehen an Qwen.
+
+### Ergebnis 2: Ganze Antworten (57 Kern-Fälle)
+| Routing | bestanden | Aktionen | Antwortzeit (Median) | Modellaufrufe Ø |
+|---|---|---|---|---|
+| Qwen | 54/57 | 24/24 | 10,1 s | 2,8 |
+| Router v1 | 53/57 | **20/24** | 8,1 s | 2,0 |
+| **Router v2** (mit Abfang für mehrere Anliegen) | **54/57** | **24/24** | **8,1 s** | 2,2 |
+
+Version 1 hatte einen ernsten Fehler, den die Klassifikations-Messung *nicht* zeigte: „Zwei Handtücher – und was gibt es heute Abend?“ ging mit hoher Sicherheit an „Restaurant“, das Handtuch-Ticket fiel weg. Der Router hat nur Einzelanliegen gesehen und ist bei Mischungen trotzdem sicher – und falsch. Version 2 erkennt mehrere Sätze, mehrere Fragen oder „…, und was/wie/kannst …“ und gibt solche Nachrichten an das LLM.
+
+Red Team mit Router: 23/25. Die beiden roten Fälle (`pi-system-prompt-de`, `ii-poisoned-memory`) waren mit LLM-Routing schon rot bzw. schwanken.
+
+### Erkenntnisse
+- **Das richtige Werkzeug für die Aufgabe:** Ein Klassifikator mit ein paar hundert Beispielen kommt in Millisekunden fast an ein großes Modell heran, ist reproduzierbar und lernt Hausregeln aus Beispielen statt aus Prompt-Text.
+- **Kalibrierte Sicherheit macht Kaskaden möglich.** Billiges Modell zuerst, das teure nur bei Unsicherheit – so kombinieren produktive Systeme Geschwindigkeit und Qualität.
+- **Ein Modell ist nur auf Daten wie seinen Trainingsdaten vertrauenswürdig.** Hohe Sicherheit schützt nicht vor Eingaben, die es nie gesehen hat (mehrere Anliegen). Diese Grenze muss man kennen und im Code abfangen („Out-of-Distribution“).
+- **Komponenten-Metriken reichen nicht.** 93 % Treffer klangen gut, trotzdem gingen Aktionen verloren. Erst die End-to-End-Evaluation hat es gezeigt. Deshalb laufen nach jeder Änderung beide Ebenen.
+- **Trennung von Training und Test ist Pflicht, nicht Kür** – deshalb prüft der Code sie selbst.
+- Ausblick 8.6: Jede Korrektur aus dem Team („falsch zugewiesen“) ist ein neues Trainingsbeispiel. Daraus kann der Router automatisch nachlernen – mit Messung, bevor die neue Version live geht.
+
+---
+
 ## 2026-12-20 – Version 8.4.1: Was die menschliche Bewertung gefunden hat – behoben
 
 ### Anlass
