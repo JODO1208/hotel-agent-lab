@@ -35,7 +35,10 @@ def get_embeddings(settings: Settings) -> Embeddings:
     if settings.embedding_provider == "ollama":
         from langchain_ollama import OllamaEmbeddings
 
-        return OllamaEmbeddings(model=settings.embedding_model, base_url=settings.ollama_base_url)
+        # Version 8.6: the router embeds every guest message – a model Ollama unloaded after 5 idle minutes costs
+        # 0.6–3 s to load again (measured live), more than the whole saving. Keep it loaded longer.
+        return OllamaEmbeddings(model=settings.embedding_model, base_url=settings.ollama_base_url,
+                                keep_alive=settings.embedding_keep_alive)
     raise UnsupportedProviderError(
         f"Embedding provider '{settings.embedding_provider}' is not supported yet (available: ollama)"
     )

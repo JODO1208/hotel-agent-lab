@@ -1,22 +1,12 @@
 import { Info, Route, Timer, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { api, type RouterOverview, type RouterScore } from '../lib/api'
+import { INTENT_DE } from './intentLabels'
+import { RouterLearning } from './RouterLearning'
 
 const pct = (v: number | null | undefined) => (v == null ? '–' : `${Math.round(v * 100)} %`)
 const ms = (v: number | undefined) => (v == null ? '–' : v >= 1000 ? `${(v / 1000).toFixed(1)} s` : `${Math.round(v)} ms`)
 const MODE_DE = { llm: 'nur LLM', classifier: 'nur eigener Router', cascade: 'Kaskade (Router, wenn sicher – sonst LLM)' }
-const INTENT_DE: Record<string, string> = {
-  hotel_info: 'Hotel-Info',
-  my_stay: 'Mein Aufenthalt',
-  availability: 'Verfügbarkeit',
-  dining: 'Restaurant',
-  housekeeping: 'Housekeeping',
-  maintenance: 'Technik',
-  complaint: 'Beschwerde',
-  concierge: 'Concierge',
-  preferences: 'Vorlieben',
-  smalltalk: 'Smalltalk',
-}
 
 /**
  * AI Lab → Routing (Version 8.5): the own intent router (embeddings + logistic regression) against the LLM
@@ -139,6 +129,8 @@ export function RouterView() {
         </>
       )}
 
+      {data.mode !== 'llm' && <RouterLearning />}
+
       <details className="card p-4 text-sm">
         <summary className="flex cursor-pointer items-center gap-2 font-medium">
           <Info className="size-4 text-river" aria-hidden /> Wie funktioniert das? (Learning Mode)
@@ -161,6 +153,12 @@ export function RouterView() {
           <p>
             <strong className="text-ink">Kaskade:</strong> Billiges Modell zuerst; nur wenn es unsicher ist, fragt man das teure. So
             kombinieren produktive Systeme Geschwindigkeit und Qualität. Notfälle entscheiden weiterhin feste Regeln.
+          </p>
+          <p>
+            <strong className="text-ink">Lernschleife (8.6):</strong> Wo der Router unsicher war, liefert das LLM ein Label – das ist
+            Distillation, das große Modell als Lehrer. Weil auch der Lehrer irrt, prüft ein Mensch diese Labels; Team-Korrekturen
+            gelten direkt. Ein neues Modell wird nur übernommen, wenn es auf Testmenge und Kontrollmenge nicht schlechter ist (Gate), jede
+            Version bleibt für einen Rollback erhalten. Testsätze werden nie gelernt.
           </p>
         </div>
       </details>

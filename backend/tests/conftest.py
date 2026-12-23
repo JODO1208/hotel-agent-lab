@@ -35,6 +35,7 @@ def settings(db_path):
     return Settings(database_path=db_path, hotel_today=REF.isoformat(), vector_store_dir=db_path.parent / "vs",
                     eval_dir=db_path.parent / "evals", embedding_query_instruction="", rag_min_score=0.1,
                     real_time_clock=False, simulation_always_on=False, tts_enabled=False, intent_router="llm",
+                    router_model_path=db_path.parent / "router" / "intent_router.npz",
                     _env_file=None)
 
 

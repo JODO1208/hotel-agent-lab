@@ -411,6 +411,9 @@ def build_workflow(
         except Exception as exc:  # noqa: BLE001 – classification must never break the run
             log.warning("Intent classifier failed, using keyword rules: %s", exc)
             result, source = classify_by_rules(text), "fallback"
+        if (router_note and router_note.startswith("router unsure") and source == "llm"
+                and getattr(router, "recorder", None) is not None):  # Version 8.6: the LLM is the teacher
+            router.recorder.teacher(text, result.intent, intent, p)
         summary = f"{result.summary} ({router_note})" if router_note else result.summary
         return {"intent": result.intent, "language": result.language,
                 "intent_summary": summary, "intent_source": source,

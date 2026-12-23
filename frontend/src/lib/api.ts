@@ -927,6 +927,63 @@ export interface RouterOverview {
   } | null
 }
 
+// Version 8.6: learning loop of the own router
+export interface LearningCandidate {
+  id: string
+  text: string
+  label: string
+  source: 'teacher' | 'team'
+  status: 'pending' | 'accepted' | 'held' | 'rejected'
+  router_guess: string | null
+  router_p: number | null
+  note: string | null
+  created_at: string
+  trained_in: number | null
+  seen: number
+}
+
+export interface GateScore {
+  accuracy: number
+  correct: number
+  total: number
+  router_share: number
+  sure_errors: number
+}
+
+export interface LearningRun {
+  version: number | null
+  at: string
+  from_version: number
+  to_version?: number
+  rollback?: boolean
+  examples?: number
+  learned?: number
+  new?: number
+  new_sources?: { team: number; teacher: number }
+  old_model_on_new?: { correct: number; total: number }
+  before?: GateScore
+  after?: GateScore
+  holdout_before?: GateScore | null
+  holdout_after?: GateScore | null
+  changed?: { text: string; want: string; before: string; after: string; better: boolean; set?: 'test' | 'holdout' }[]
+  promoted: boolean
+  reason: string
+  trigger?: 'auto' | 'manual'
+}
+
+export interface LearningOverview {
+  enabled: boolean
+  min_new: number
+  interval_minutes: number
+  teacher_auto: boolean
+  live_version: number | null
+  counts: { pending: number; accepted: number; held: number; rejected: number; untrained: number }
+  skipped: Record<string, number>
+  labels: string[]
+  candidates: LearningCandidate[]
+  history: LearningRun[]
+}
+
 export interface JudgeVerdict {
   reason: string
   helpful: number
@@ -1024,6 +1081,12 @@ export const api = {
   },
   // Version 8.5: own intent router – newest measurement
   routerReport: () => getJson<RouterOverview>('/evals/router'),
+  // Version 8.6: learning loop – queue, review, retrain behind a gate, rollback
+  routerLearning: () => getJson<LearningOverview>('/evals/router/learning'),
+  reviewExample: (id: string, action: 'accept' | 'reject' | 'reset', intent?: string) =>
+    postJson<LearningCandidate>(`/evals/router/learning/${encodeURIComponent(id)}`, { action, intent }, 'PUT'),
+  learnNow: () => postJson<LearningRun & { status: string }>('/evals/router/learning/run', {}),
+  rollbackRouter: () => postJson<{ live_version: number }>('/evals/router/learning/rollback', {}),
   // Version 8.4: LLM as a judge + your blind rating as calibration
   judge: () => getJson<JudgeOverview>('/evals/judge'),
   startJudge: (body: { run_ids?: string[]; latest?: string[] }) => postJson<{ runs: string[] }>('/evals/judge/run', body),

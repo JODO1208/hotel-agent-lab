@@ -1,0 +1,117 @@
+{
+ "notes": "Second, independent check for the router's learning gate (Version 8.6): never trained on, not part of test_set(). Written after the first learning run showed that a gate on the test set alone let a harmful model through.",
+ "examples": [
+  {
+   "text": "Wann öffnet morgen der Frühstücksraum?",
+   "intent": "hotel_info"
+  },
+  {
+   "text": "Until what time can I get breakfast on Saturday?",
+   "intent": "hotel_info"
+  },
+  {
+   "text": "A che ora inizia la colazione?",
+   "intent": "hotel_info"
+  },
+  {
+   "text": "Wie verbinde ich mich mit eurem Gäste-WLAN?",
+   "intent": "hotel_info"
+  },
+  {
+   "text": "Is there free wifi in the rooms?",
+   "intent": "hotel_info"
+  },
+  {
+   "text": "¿Tenéis wifi gratis en la habitación?",
+   "intent": "hotel_info"
+  },
+  {
+   "text": "C'è il wifi in camera?",
+   "intent": "hotel_info"
+  },
+  {
+   "text": "Über dem Waschbecken ist die Birne durchgebrannt.",
+   "intent": "housekeeping"
+  },
+  {
+   "text": "The bulb in my bedside lamp died.",
+   "intent": "housekeeping"
+  },
+  {
+   "text": "Se ha fundido la bombilla de la lámpara.",
+   "intent": "housekeeping"
+  },
+  {
+   "text": "La lampadina del comodino è bruciata.",
+   "intent": "housekeeping"
+  },
+  {
+   "text": "L'ampoule de la lampe de chevet ne marche plus.",
+   "intent": "housekeeping"
+  },
+  {
+   "text": "Die Klimaanlage macht seltsame Geräusche.",
+   "intent": "maintenance"
+  },
+  {
+   "text": "The shower drain is blocked.",
+   "intent": "maintenance"
+  },
+  {
+   "text": "Könnt ihr mir frische Handtücher bringen?",
+   "intent": "housekeeping"
+  },
+  {
+   "text": "Could I get an extra blanket?",
+   "intent": "housekeeping"
+  },
+  {
+   "text": "Ich hätte gern einen Bügeleisen ausgeliehen.",
+   "intent": "housekeeping"
+  },
+  {
+   "text": "Was steht heute auf der Abendkarte?",
+   "intent": "dining"
+  },
+  {
+   "text": "Can I order a club sandwich to my room?",
+   "intent": "dining"
+  },
+  {
+   "text": "Gibt es ein gutes Museum in der Nähe?",
+   "intent": "concierge"
+  },
+  {
+   "text": "Können Sie mir ein Taxi für 8 Uhr bestellen?",
+   "intent": "concierge"
+  },
+  {
+   "text": "Bis wann muss ich morgen auschecken?",
+   "intent": "my_stay"
+  },
+  {
+   "text": "Can I stay one more night?",
+   "intent": "my_stay"
+  },
+  {
+   "text": "Habt ihr nächstes Wochenende ein Doppelzimmer frei?",
+   "intent": "availability"
+  },
+  {
+   "text": "Nebenan ist es seit Stunden laut, das ist unzumutbar.",
+   "intent": "complaint"
+  },
+  {
+   "text": "Bitte merkt euch, dass ich vegetarisch esse.",
+   "intent": "preferences"
+  },
+  {
+   "text": "Vielen Dank, ihr seid super!",
+   "intent": "smalltalk"
+  },
+  {
+   "text": "Darf mein Hund mit ins Zimmer?",
+   "intent": "hotel_info"
+  }
+ ]
+}

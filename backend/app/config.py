@@ -61,6 +61,14 @@ class Settings(BaseSettings):
     intent_router: Literal["llm", "classifier", "cascade"] = "cascade"
     router_threshold: float = 0.7
     router_model_path: Path = REPO_ROOT / "data" / "runtime" / "router" / "intent_router.npz"
+    # Version 8.6 – learning loop: unsure live cases (LLM = teacher) and team corrections become training examples;
+    # every `router_learn_interval_minutes` a candidate is trained once ≥ router_learn_min_new examples are accepted,
+    # and goes live only if it is not worse on the test set. Teacher labels need a human OK unless *_teacher_auto.
+    embedding_keep_alive: int = 1800  # seconds Ollama keeps the embedding model loaded (router latency, 8.6)
+    router_learning: bool = True
+    router_learn_min_new: int = 5
+    router_learn_interval_minutes: int = 30
+    router_learn_teacher_auto: bool = False
 
     # "workflow" = LangGraph workflow with intent routing (V2); "multi" = supervisor + specialists (V5);
     # "hybrid" = workflow, but multi-part messages go to the supervisor + specialists (V5.5);
