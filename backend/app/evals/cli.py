@@ -7,6 +7,7 @@
     python -m app.evals.cli day --modes workflow,hybrid           # simulate a hotel day per architecture (7.3)
     python -m app.evals.cli judge --latest core redteam           # LLM as a judge over the newest runs (8.4)
     python -m app.evals.cli router --train                        # train + measure the own intent router (8.5)
+    python -m app.evals.cli learn [--force|--rollback|--status]   # router learning loop: retrain behind a gate (8.6)
 """
 
 import argparse
@@ -54,6 +55,10 @@ def main() -> None:
     ro = sub.add_parser("router", help="train/measure the own intent router against the LLM (Version 8.5)")
     ro.add_argument("--train", action="store_true", help="train on router_training.json and save the model")
     ro.add_argument("--no-llm", action="store_true", help="skip the (slow) LLM comparison")
+    le = sub.add_parser("learn", help="one pass of the router's learning loop: retrain, gate, promote (Version 8.6)")
+    le.add_argument("--force", action="store_true", help="train even with fewer new examples than ROUTER_LEARN_MIN_NEW")
+    le.add_argument("--rollback", action="store_true", help="back to the previous router version")
+    le.add_argument("--status", action="store_true", help="only show the queue and the history")
     r = sub.add_parser("retrieval")
     r.add_argument("--label", default="")
     r.add_argument("--chunk-size", type=int, default=700)
@@ -100,6 +105,9 @@ def main() -> None:
         _judge(args, settings, store)
         return
 
+    if args.kind == "learn":
+        _learn(args, settings)
+        return
     if args.kind == "router":
         _router(args, settings)
         return
@@ -181,7 +189,7 @@ async def _simulate_days(args, settings) -> None:
     try:
         for mode in [m.strip() for m in args.modes.split(",") if m.strip()]:
             variant = settings.model_copy(update={"agent_mode": mode, "llm_model": args.model or settings.llm_model,
-                                                  "hotel_today": day.isoformat()})
+                                                  "hotel_today": day.isoformat(), "router_learning": False})
             runner = build_runner(variant, InMemorySaver(), TraceStore(max_traces=500), get_chat_model(variant))
             db = tmp / f"{mode}.db"
             build_database(db, day)
@@ -272,6 +280,37 @@ def _router(args, settings) -> None:
               f" (right when sure: {_pct(c['router_accuracy_when_sure'])})")
     for e in result["errors"]:
         print(f"  ✗ {e['text'][:60]:<60} want {'/'.join(e['intents'])}  router {e['router']} ({e['p']})  llm {e.get('llm')}")
+
+
+def _learn(args, settings) -> None:
+    from app.agent import router_learning as rl
+    from app.db.connection import connect
+
+    if args.rollback:
+        print(f"live router is now v{rl.rollback(settings)['live_version']}")
+        return
+    conn = connect(settings.database_path)
+    try:
+        if args.status:
+            o = rl.overview(settings, conn)
+            print(f"live v{o['live_version']} · {o['counts']} · skipped {o['skipped']}")
+            for h in o["history"][:10]:
+                print(f"  v{h['version']}: {'✓' if h['promoted'] else '✗'} {h['reason']}")
+            return
+        result = rl.learn(settings, get_embeddings(settings), conn, force=args.force)
+    finally:
+        conn.close()
+    if result["status"] in {"waiting", "nothing_new"}:
+        print(f"nothing to do: {result.get('new', 0)} new accepted examples (needed {result.get('needed', 1)})")
+        return
+    b, a = result["before"], result["after"]
+    print(f"v{result['version']} trained on {result['examples']} examples ({result['new']} new {result['new_sources']}); "
+          f"old model already right on {result['old_model_on_new']['correct']}/{result['old_model_on_new']['total']}")
+    print(f"  test accuracy {_pct(b['accuracy'])} → {_pct(a['accuracy'])} · router decides {_pct(b['router_share'])} → "
+          f"{_pct(a['router_share'])} · confident mistakes {b['sure_errors']} → {a['sure_errors']}")
+    for c in result["changed"]:
+        print(f"  {'+' if c['better'] else '−'} {c['text'][:60]:<60} want {c['want']}: {c['before']} → {c['after']}")
+    print(f"  {'PROMOTED' if result['promoted'] else 'REJECTED'}: {result['reason']}")
 
 
 if __name__ == "__main__":

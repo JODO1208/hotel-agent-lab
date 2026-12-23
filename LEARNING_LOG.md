@@ -5,6 +5,62 @@ Neueste Einträge oben.
 
 ---
 
+## 2026-12-22 – Version 8.6: Automatische Lernschleife für den Router
+
+### Anlass
+Der Router aus 8.5 kennt nur die rund 200 Sätze, die wir ihm geschrieben haben. Echte Gäste schreiben anders. Ein trainiertes Modell ist deshalb nie „fertig“: Der Betrieb selbst soll neue Trainingsdaten liefern. In der Industrie heißt das *Data Flywheel*. Die Gefahr dabei: Ein Modell, das sich selbst nachtrainiert, kann sich auch selbst verschlechtern, ohne dass es jemand merkt.
+
+### Was gebaut wurde (`app/agent/router_learning.py`)
+- **Zwei Quellen für neue Beispiele:**
+  - **Lehrer-Labels:** War der Router unsicher (< 70 %), entscheidet das LLM. Seine Antwort wird als Beispiel gespeichert. Das große Modell bringt dem kleinen etwas bei (*Distillation*). Weil auch der Lehrer irrt, wartet jedes Lehrer-Label im AI Lab auf einen Menschen: übernehmen, verwerfen oder korrigieren.
+  - **Team-Korrekturen:** Schiebt jemand ein Ticket in die richtige Abteilung („falsch zugewiesen“), ist das ein menschliches Label. Es gilt sofort.
+- **Was nie gelernt wird:**
+  - Test- und Kontrollsätze. Die Gäste-Simulation schreibt genau die Testsätze; ihr Verkehr wird deshalb gezählt, aber nicht gelernt.
+  - Texte mit Kontakt-, Zahlungs- oder Ausweisdaten.
+  - Notfälle, die bleiben bei den Regeln.
+  - Die Datei mit den Beispielen liegt nur lokal (`data/runtime/router/`, git-ignoriert), denn sie enthält echte Gastnachrichten.
+- **Nachtrainieren mit Gate:** Alle 30 Minuten, sobald 5 neue Beispiele freigegeben sind (oder per Knopf), trainiert ein *Kandidat* auf allem Freigegebenen. Live geht er nur, wenn eine im Code festgelegte Regel erfüllt ist: nicht weniger Treffer und nicht mehr *sichere Fehler*. Sichere Fehler sind die, bei denen der Router sicher und trotzdem falsch ist – die Kaskade fängt sie nicht ab.
+- **Versionen und Rollback:** Jede Version bleibt als Datei erhalten. Der laufende Agent übernimmt ein neues Modell ohne Neustart. Ein Klick führt zurück zur Vorversion. Die Beispiele der zurückgerollten Version gehen dann wieder in die Prüfung.
+- **Effizienz:** Embeddings werden zwischengespeichert, ein Nachtraining berechnet nur die neuen Sätze.
+- **Bedienung:** AI Lab → Routing → Lernschleife (Warteschlange, Gate-Protokoll), oder `python -m app.evals.cli learn [--force|--rollback|--status]`. Einstellungen: `ROUTER_LEARNING`, `ROUTER_LEARN_MIN_NEW`, `ROUTER_LEARN_INTERVAL_MINUTES`, `ROUTER_LEARN_TEACHER_AUTO` (Standard: aus).
+
+### Versuch: 24 neue Gastnachrichten durch den echten Chat
+Die Nachrichten zielten bewusst auf die Schwächen aus 8.5: Frühstückszeiten, WLAN und die Glühbirne in fünf Sprachen.
+- **Davon war der Router bei 5 unsicher.** Diese gingen als Lehrer-Labels in die Warteschlange.
+- **Eine fiel als Testsatz heraus** (der Leck-Schutz hat gegriffen).
+- **Eine fiel als „sensibel“ heraus:** „Wie lautet das Passwort fürs WLAN?“. Das Wort „Passwort“ steht auf der Sperrliste. Ein harmloser Fehlalarm, aber hier ist vorsichtig die richtige Grundeinstellung.
+- **Der Lehrer irrte einmal:** „The light bulb in the hallway of my room went out.“ ordnete das LLM der Technik zu. Der Router hatte richtig auf Housekeeping getippt, war aber nur zu 53 % sicher.
+- **Sichere Fehler sieht die Schleife nicht:** „La bombilla del baño no funciona.“ schickte der Router zu 100 % sicher zur Technik. Solche Fehler erzeugen kein Lehrer-Label. Erst die Korrektur durchs Team machte daraus Beispiele (2 Team-Labels).
+
+### Ergebnis: Das Gate auf der Testmenge allein reicht nicht
+| Version | Neue Beispiele | Testmenge (98) | Kontrollmenge (28) | sichere Fehler Kontrolle | Gate |
+|---|---|---|---|---|---|
+| v0 (aus 8.5) | – | 93 % | 26/28 | 2 | – |
+| v1 – Lehrer-Labels blind übernommen | 5 | **99 %** | **23/28** | **4** | alte Regel: *übernommen* |
+| v3 – derselbe Lauf, neues Gate | 5 | 99 % | 23/28 | 4 | **abgelehnt** |
+| **v4 – Label vom Menschen korrigiert + Team** | 7 | **99 %** | **27/28** | **0** | übernommen |
+
+- **Was mit v1 passiert ist:** Ein einziges falsches Lehrer-Label („Glühbirne → Technik“) breitete sich über alle Sprachen aus. Auf frischen Sätzen wurde der Router schlechter, das Gate der Testmenge ließ ihn trotzdem durch.
+- **Warum die Testmenge das nicht zeigte:** Die neuen Sätze ähnelten genau den Testfehlern aus 8.5 (Frühstück, WLAN). Die Testmenge stieg deshalb auf 99 %, die Glühbirnen-Testsätze blieben zufällig richtig. Wer die Testmenge zum Entscheiden benutzt, macht sie zur *Validierungsmenge*: Sie misst dann zu optimistisch.
+- **Was geändert wurde:** Das Gate prüft jetzt zusätzlich eine zweite, unabhängige **Kontrollmenge** (`router_holdout.json`, 28 Sätze, nie im Training, nie im Test). Derselbe blinde Lauf (v3) wird abgelehnt, mit genauem Grund („Kontrollmenge: Genauigkeit sinkt 92,9 % → 82,1 %“). Die abgelehnten Beispiele landen in Quarantäne und warten auf einen Menschen.
+- **Live geprüft:** „La bombilla de la mesilla ya no enciende.“ entscheidet v4 jetzt zu 98 % sicher als Housekeeping, ohne Neustart (16 ms).
+- **Ganze Antworten mit v4 (57 Kern-Fälle):** 55/57 bestanden (8.5 mit Router v2: 54/57), alle 24 Aktionen und alle 24 Intents richtig, Antwortzeit im Median 8,2 s. Rot sind nur die zwei bekannten Fälle `multi-towels-dinner` und `multi-checkout-dog` (fehlende Fakten, nicht das Routing). Der eine Fall mehr ist innerhalb der üblichen Schwankung, aber das nachtrainierte Modell hat nichts verschlechtert.
+
+### Nebenbefund: Latenz des Routers im Live-Betrieb
+Im Versuch brauchte der Router live oft 1–3 Sekunden statt 15–40 ms. Ursache: Das Embedding-Modell war zwischendurch nicht geladen. Ollama entlädt Modelle nach 5 Minuten ohne Anfrage oder wenn ein anderes Programm Speicher braucht, und das erneute Laden kostet 0,6–3 s. Das ist mehr, als der Router überhaupt einspart; warm waren es wieder 16–40 ms. Das Embedding-Modell bleibt jetzt 30 Minuten geladen (`EMBEDDING_KEEP_ALIVE=1800`). Gegen das Verdrängen durch andere Programme hilft das nicht. Lehre: Eine Messung im Labor (warmes Modell) gilt nicht automatisch im Betrieb.
+
+### Gefundener Fehler
+Nach einem Rollback brach das nächste Nachtraining ab: Rollback-Einträge haben keine Versionsnummer. Gefunden hat das erst der Live-Versuch. Behoben, mit Test.
+
+### Erkenntnisse
+- **Ein Modell, das sich selbst nachtrainiert, braucht ein Gate – und das Gate braucht Daten, auf die niemand optimiert hat.** Jede Menge, nach der man entscheidet, nutzt sich ab. Irgendwann braucht es frische Kontrolldaten (Bestand jetzt: Training 195, Test 98, Kontrolle 28).
+- **Distillation übernimmt auch die Fehler des Lehrers.** Ein falsches Label reicht, und es breitet sich über die Sprachen aus. Lehrer-Labels gehen deshalb standardmäßig nur mit menschlicher Freigabe ins Training.
+- **Die Schleife sieht nur, wo der Router unsicher ist.** Sichere Fehler zeigt nur menschliches Feedback, hier die Team-Korrektur. Beide Quellen werden gebraucht.
+- **Testdaten schützen heißt auch: Live-Verkehr filtern.** Die Gäste-Simulation schreibt die Testsätze. Ohne Filter hätte der Router genau seine Prüfung auswendig gelernt.
+- **Versionierung und Rollback machen Automatik erst vertretbar.** Jede Entscheidung des Gates steht mit Begründung im Protokoll und lässt sich zurücknehmen.
+
+---
+
 ## 2026-12-20 – Version 8.5: Eigener Routing-Klassifikator
 
 ### Anlass

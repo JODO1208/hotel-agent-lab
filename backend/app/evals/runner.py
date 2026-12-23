@@ -131,6 +131,7 @@ async def run_agent_eval(
         "rag_enabled": cfg.rag_enabled,
         "hotel_today": ref.isoformat(),
         "intent_router": cfg.intent_router or settings.intent_router,
+        "router_learning": False,  # an evaluation must not feed (or swap) the live router (8.6)
     })
     run.model = variant.llm_model
     model = chat_model or get_chat_model(variant)

@@ -168,6 +168,32 @@ async def _guest_loop(app: FastAPI, settings: Settings) -> None:
             await asyncio.sleep(5)
 
 
+async def _learning_loop(app: FastAPI, settings: Settings) -> None:
+    """Version 8.6: the router's learning loop – every few minutes, retrain once enough new examples are accepted.
+    Skipped while an evaluation runs (it would compete for the embedding model and change what is measured)."""
+    from app.agent import router_learning
+    from app.llm.providers import get_embeddings
+
+    def run() -> dict:
+        conn = connect(settings.database_path)
+        try:
+            return router_learning.learn(settings, get_embeddings(settings), conn)
+        finally:
+            conn.close()
+
+    while True:
+        await asyncio.sleep(settings.router_learn_interval_minutes * 60)
+        task = getattr(app.state, "eval_task", None)
+        if app.state.agent_mode != "workflow" or (task is not None and not task.done()):
+            continue
+        try:
+            result = await asyncio.to_thread(run)
+            if result["status"] not in {"waiting", "nothing_new"}:
+                log.info("Router learning: %s – %s", result["status"], result.get("reason"))
+        except Exception as exc:  # noqa: BLE001 – the loop must survive a single failure
+            log.warning("Router learning failed: %s", exc)
+
+
 def _build_speaker(settings: Settings):
     """Piper is optional (GPL, separate program): without it – or without voices – the browser reads aloud."""
     from app.voice.speaker import Speaker, piper_installed
@@ -223,17 +249,19 @@ def create_app(
         app.state.knowledge = services.knowledge
         app.state.knowledge_error = services.knowledge_error
         guest_loop = asyncio.create_task(_guest_loop(app, settings)) if settings.team_enabled else None
+        learning = settings.router_learning and settings.intent_router != "llm" and chat_model is None
+        learning_loop = asyncio.create_task(_learning_loop(app, settings)) if learning else None
         try:
             yield
         finally:
-            for task in (hotel_loop, guest_loop):
+            for task in (hotel_loop, guest_loop, learning_loop):
                 if task:
                     task.cancel()
 
     production = settings.app_env == "production"
     app = FastAPI(
         title=settings.app_name,
-        version="0.27.0",
+        version="0.28.0",
         lifespan=lifespan,
         # Interactive docs reveal the whole API surface – development only.
         docs_url=None if production else "/docs",

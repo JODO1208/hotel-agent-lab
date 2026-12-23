@@ -28,6 +28,7 @@ log = logging.getLogger("hotel_agent_lab.router")
 HERE = Path(__file__).parent
 TRAINING = HERE / "router_training.json"
 EXTRA_TEST = HERE / "router_test.json"
+HOLDOUT = HERE / "router_holdout.json"  # Version 8.6: second check of the learning gate
 
 
 # --- Data ---------------------------------------------------------------------------------------------------
@@ -66,6 +67,16 @@ def test_set() -> list[dict]:
     if leaked:  # guard against the most common evaluation mistake
         raise ValueError(f"test messages found in the training data: {leaked[:3]}")
     return list(items.values())
+
+
+def holdout_set() -> list[dict]:
+    """Version 8.6: a second labelled set, disjoint from training AND test – the learning gate checks both."""
+    items = [{"text": e["text"], "intents": [e["intent"]], "source": "holdout"}
+             for e in json.loads(HOLDOUT.read_text(encoding="utf-8"))["examples"]]
+    known = {t for t, _ in training_set()} | {x["text"] for x in test_set()}
+    if overlap := [x["text"] for x in items if x["text"] in known]:
+        raise ValueError(f"holdout messages found in training or test data: {overlap[:3]}")
+    return items
 
 
 # --- Model --------------------------------------------------------------------------------------------------
@@ -216,6 +227,7 @@ class IntentRouter:
 
     def __init__(self, model: LinearRouter, embeddings, threshold: float):
         self.model, self.embeddings, self.threshold = model, embeddings, threshold
+        self.recorder = None  # Version 8.6: learning loop (set for the live app only)
 
     @classmethod
     def from_settings(cls, settings, embeddings) -> "IntentRouter | None":
@@ -237,10 +249,26 @@ class IntentRouter:
             log.warning("Intent router was trained with %s, not %s – using the LLM", model.embedding_model,
                         settings.embedding_model)
             return None
-        return cls(model, embeddings, settings.router_threshold)
+        router = cls(model, embeddings, settings.router_threshold)
+        router.watch(path)
+        return router
+
+    def watch(self, path: Path) -> None:
+        """Version 8.6: the learning loop (or `cli learn`, another process) may write a new model – reload it."""
+        self._path, self._mtime = path, path.stat().st_mtime
+
+    def _reload_if_changed(self) -> None:
+        path = getattr(self, "_path", None)
+        try:
+            if path is not None and path.stat().st_mtime != self._mtime:
+                self.model, self._mtime = LinearRouter.load(path), path.stat().st_mtime
+                log.info("Intent router reloaded from %s", path)
+        except (OSError, ValueError, KeyError) as exc:
+            log.warning("Intent router could not be reloaded (%s) – keeping the loaded one", exc)
 
     async def classify(self, text: str) -> tuple[str, float, list[tuple[str, float]], float]:
         started = time.perf_counter()
+        self._reload_if_changed()
         vector = np.array((await self.embeddings.aembed_documents([text]))[0])
         intent, p, top = self.model.predict(vector)
         return intent, p, top, (time.perf_counter() - started) * 1000

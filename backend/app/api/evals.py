@@ -206,3 +206,78 @@ def router_report(request: Request):
             break
     return {"mode": settings.intent_router, "threshold": settings.router_threshold,
             "trained": settings.router_model_path.exists(), "report": latest}
+
+
+# --- Learning loop of the router (Version 8.6) --------------------------------------------------------------
+
+class LearnReview(BaseModel):
+    action: Literal["accept", "reject", "reset"]
+    intent: str | None = Field(default=None, max_length=40)
+
+
+def _learning_conn(request: Request):
+    from app.db.connection import connect
+
+    return connect(request.app.state.settings.database_path)
+
+
+@lab_router.get("/router/learning")
+def router_learning_overview(request: Request):
+    """Queue (teacher labels to review, team labels), gate history and the live version."""
+    from app.agent import router_learning
+
+    conn = _learning_conn(request)
+    try:
+        return router_learning.overview(request.app.state.settings, conn)
+    finally:
+        conn.close()
+
+
+@lab_router.put("/router/learning/{candidate_id}")
+def router_learning_review(candidate_id: Annotated[str, Path(pattern=r"^[a-f0-9]{12}$")], body: LearnReview,
+                           request: Request):
+    from app.agent.router_learning import LearningStore
+
+    try:
+        return LearningStore(request.app.state.settings.router_model_path.parent).review(
+            candidate_id, body.action, body.intent)
+    except LookupError:
+        raise HTTPException(status_code=404, detail="Unknown example") from None
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from None
+
+
+@lab_router.post("/router/learning/run")
+async def router_learning_run(request: Request):
+    """Retrain now (also with fewer new examples than the automatic minimum), gate, promote or reject."""
+    from app import services
+    from app.agent import router_learning
+
+    state, settings = request.app.state, request.app.state.settings
+    if settings.intent_router == "llm":
+        raise HTTPException(status_code=409, detail="The own router is switched off (INTENT_ROUTER=llm).")
+    if state.eval_task is not None and not state.eval_task.done():
+        raise HTTPException(status_code=409, detail="An evaluation is running – try again when it is done.")
+
+    def run() -> dict:
+        conn = _learning_conn(request)
+        try:
+            return router_learning.learn(settings, services.get_embeddings(settings), conn, force=True)
+        finally:
+            conn.close()
+
+    try:
+        return await asyncio.to_thread(run)
+    except Exception as exc:  # noqa: BLE001 – embedding model down etc.
+        log.warning("Router learning failed: %s", exc)
+        raise HTTPException(status_code=503, detail=f"Training failed ({type(exc).__name__}) – see the backend log.") from None
+
+
+@lab_router.post("/router/learning/rollback")
+def router_learning_rollback(request: Request):
+    from app.agent import router_learning
+
+    try:
+        return router_learning.rollback(request.app.state.settings)
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from None

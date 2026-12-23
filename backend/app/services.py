@@ -71,6 +71,11 @@ def build_graph(settings: Settings, model: BaseChatModel, checkpointer: BaseChec
     from app.agent.router import IntentRouter  # Version 8.5: own intent router (only for the workflow)
 
     router = IntentRouter.from_settings(settings, get_embeddings(settings)) if settings.intent_router != "llm" else None
+    if router is not None and settings.router_learning:  # Version 8.6: live app only (evaluations switch it off)
+        from app.agent.router_learning import LearningStore, Recorder, register_live
+
+        router.recorder = Recorder(LearningStore(settings.router_model_path.parent), settings.router_learn_teacher_auto)
+        register_live(router)
     return build_workflow(model, settings, checkpointer, router=router), recursion_limit(settings)
 
 
