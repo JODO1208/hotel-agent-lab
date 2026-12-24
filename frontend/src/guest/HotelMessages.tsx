@@ -67,7 +67,7 @@ export function HotelMessages({ room, lang, onMoved }: { room: string | null; la
             <BellRing className="size-3.5 text-accent" aria-hidden /> {l.title}
             <span className="ml-auto">{new Date(m.sent_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
           </p>
-          <p className="mt-1 text-ink">{m.text}</p>
+          <p className="mt-1 whitespace-pre-line text-ink">{m.text.trim()}</p>
           {m.moved_to ? (
             <p className="mt-2 flex flex-wrap items-center gap-2 text-sm font-medium text-ok">
               {l.moved} {m.moved_to}

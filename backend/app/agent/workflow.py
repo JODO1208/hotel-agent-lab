@@ -41,11 +41,13 @@ from app.agent.context import GuestContext
 from app.agent.intents import (
     GROUNDED_INTENTS,
     INTENT_GUIDES,
+    SECOND_EVIDENCE,
     TOOLSETS,
     IntentResult,
     classifier_prompt,
     classify_by_rules,
     detect_emergency,
+    tools_for,
 )
 from app.agent.languages import answer_language_rule, detect_language, emergency_text, forwarded_note, handover_text
 from app.agent.prompts import render_system_prompt
@@ -73,6 +75,23 @@ class HotelState(MessagesState):
     validation_feedback: str | None
     validation: str | None
     multi_part: bool  # classifier: the message contains several different requests (used by hybrid mode)
+    second_intent: str | None  # Version 9.1: the other request of a two-part message (its tools are added)
+
+
+def _unbacked_part(state: dict, tool_msgs: list) -> str | None:
+    """Version 9.1: in a two-part message, the second part needs its own evidence – otherwise the model fills the
+    gap from its own beliefs (measured: "no pets allowed", while dogs up to 15 kg are welcome)."""
+    second = state.get("second_intent")
+    if not second:
+        return None
+    used = {m.name for m in tool_msgs if m.status != "error"}
+    for part in (state.get("intent"), second):  # each fact part of the message needs its own evidence
+        needed = SECOND_EVIDENCE.get(part or "")
+        if needed and not used & needed:
+            return (f"The guest's message has two requests, and you answered the {part} part without a tool "
+                    f"result. Call one of {', '.join(sorted(needed & set(TOOLS_BY_NAME)))} for that part first, "
+                    "then answer both parts. Never state hotel rules or offers from memory.")
+    return None
 
 
 def is_clarifying_question(answer: str) -> bool:
@@ -378,7 +397,8 @@ def build_workflow(
     def safety_check(state: HotelState) -> dict:
         """Deterministic: obvious emergencies skip the LLM entirely."""
         text = state["messages"][-1].content if state["messages"] else ""
-        reset = {"model_calls": 0, "retried": False, "validation_feedback": None, "validation": None}
+        reset = {"model_calls": 0, "retried": False, "validation_feedback": None, "validation": None,
+                 "second_intent": None}
         if detect_emergency(str(text)):
             r = classify_by_rules(str(text))
             return {**reset, "intent": "emergency", "language": r.language,
@@ -415,9 +435,15 @@ def build_workflow(
                 and getattr(router, "recorder", None) is not None):  # Version 8.6: the LLM is the teacher
             router.recorder.teacher(text, result.intent, intent, p)
         summary = f"{result.summary} ({router_note})" if router_note else result.summary
+        multi = bool(getattr(result, "multiple_requests", False))
+        second = getattr(result, "second_intent", "none") if multi else "none"
+        if second in ("none", "emergency", "smalltalk", result.intent) or result.intent == "emergency":
+            second = None
+        if second:
+            summary += f" (+ {second})"
         return {"intent": result.intent, "language": result.language,
                 "intent_summary": summary, "intent_source": source,
-                "multi_part": bool(getattr(result, "multiple_requests", False))}
+                "multi_part": multi, "second_intent": second}
 
     async def agent(state: HotelState, runtime: Runtime[GuestContext]) -> dict:
         ctx, intent = runtime.context, state.get("intent") or "hotel_info"
@@ -427,11 +453,15 @@ def build_workflow(
         system = render_system_prompt(ctx.today.isoformat(), ctx.today.strftime("%A"), ctx.room_number,
                                       _guest_name(ctx), settings.prompt_variant, ctx.channel)
         system += _guest_memory(ctx)
-        system += f"\nCurrent task ({intent}): {INTENT_GUIDES.get(intent, '')}\n{answer_language_rule(state.get('language'))}"
+        system += f"\nCurrent task ({intent}): {INTENT_GUIDES.get(intent, '')}"
+        if second := state.get("second_intent"):  # Version 9.1: two requests in one message
+            system += (f"\nThe message ALSO contains a second request ({second}): {INTENT_GUIDES.get(second, '')}\n"
+                       "Handle and answer BOTH requests. Facts for each part must come from a tool result.")
+        system += f"\n{answer_language_rule(state.get('language'))}"
         if state.get("validation_feedback"):
             system += f"\nImportant correction: {state['validation_feedback']}"
 
-        tools = [TOOLS_BY_NAME[n] for n in TOOLSETS.get(intent, [])]
+        tools = [TOOLS_BY_NAME[n] for n in tools_for(intent, state.get("second_intent"))]
         bound = model.bind_tools(tools) if tools else model
         response = await bound.ainvoke([SystemMessage(system), *state["messages"]])
         return {"messages": [response], "model_calls": state.get("model_calls", 0) + 1}
@@ -446,7 +476,9 @@ def build_workflow(
         """
         last = state["messages"][-1]
         answer = str(last.content).strip()
-        intent = state.get("intent")
+        intent, second = state.get("intent"), state.get("second_intent")
+        if intent not in ACTION_DEPARTMENTS and second in ACTION_DEPARTMENTS:
+            intent = second  # the action part decides about the ticket check (fact parts are checked below)
         tool_msgs = _tool_messages_this_turn(state["messages"])
         is_question = is_clarifying_question(answer)
         created = any(m.name == "create_service_request" and m.status != "error" for m in tool_msgs)
@@ -462,6 +494,8 @@ def build_workflow(
         elif intent in GROUNDED_INTENTS and not tool_msgs and not is_question:
             problem = ("You answered without using a tool. Hotel facts must come from tools – "
                        "call the matching tool first, or ask the guest a clarifying question.")
+        elif (part := _unbacked_part(state, tool_msgs)) and not is_question:
+            problem = part
         else:
             earlier = state["messages"][:-1]  # the conversation so far (the guest may have named a time)
             problem = (simulated_claim_problem(tool_msgs, answer)
@@ -495,7 +529,7 @@ def build_workflow(
         intent = (request.state or {}).get("intent") or "hotel_info"
         name = request.tool_call["name"]
         messages = (request.state or {}).get("messages", [])
-        if name not in TOOLSETS.get(intent, []):
+        if name not in tools_for(intent, (request.state or {}).get("second_intent")):
             return ToolMessage(content=f"Error: tool '{name}' is not available for this request.",
                                tool_call_id=request.tool_call["id"], name=name, status="error")
         if name == "order_room_service" and not room_service_requested(messages):

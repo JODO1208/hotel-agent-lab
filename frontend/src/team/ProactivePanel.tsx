@@ -109,7 +109,7 @@ export function ProactivePanel({ me, version, onError }: { me: StaffMember | nul
                   {m.source && <span className="chip bg-paper">{m.source === 'llm' ? 'KI' : 'Vorlage'}</span>}
                   {m.response && <span className="text-ok">{RESPONSE[m.response]}</span>}
                 </p>
-                {m.text && <p className="mt-0.5">{m.text}</p>}
+                {m.text && <p className="mt-0.5 whitespace-pre-line">{m.text.trim()}</p>}
                 {m.check_note && <p className="mt-0.5 text-xs text-muted">Hinweis: {m.check_note}</p>}
               </li>
             ))}
