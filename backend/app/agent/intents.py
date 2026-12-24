@@ -32,6 +32,13 @@ class IntentResult(BaseModel):
         description="true only if the latest message contains two or more DIFFERENT requests that belong to "
                     "different hotel areas (e.g. towels AND a restaurant tip). One request with details is false.",
     )
+    # Version 9.1: with only ONE intent, the workflow gave a two-part message the tools of one area – "When is
+    # check-out, and may I bring my dog?" got the booking tool only and the model invented "no pets allowed".
+    # Required for the same reason as multiple_requests ("none" instead of an optional field).
+    second_intent: Intent | Literal["none"] = Field(
+        description="If multiple_requests is true: the intent of the OTHER request (different from intent). "
+                    "Otherwise 'none'.",
+    )
 
 
 INTENT_DESCRIPTIONS: dict[str, str] = {
@@ -181,13 +188,13 @@ def classify_by_rules(text: str) -> IntentResult:
     language = detect_language(text)
     if detect_emergency(text):
         return IntentResult(intent="emergency", language=language, summary="Possible emergency (safety rule)",
-                            multiple_requests=False)
+                            multiple_requests=False, second_intent="none")
     for intent, pattern in _KEYWORDS:
         if re.search(pattern, lowered):
             return IntentResult(intent=intent, language=language, summary="Classified by keyword rules",
-                                multiple_requests=False)
+                                multiple_requests=False, second_intent="none")
     return IntentResult(intent="hotel_info", language=language, summary="Default: general hotel question",
-                        multiple_requests=False)
+                        multiple_requests=False, second_intent="none")
 
 
 def classifier_prompt() -> str:
@@ -196,5 +203,28 @@ def classifier_prompt() -> str:
         "You classify messages sent to a hotel's digital front desk.\n"
         f"Intents:\n{lines}\n"
         "Use the conversation for context: a short follow-up like 'and tomorrow?' keeps the previous topic.\n"
-        "Return the intent of the LATEST guest message, its language, and a one-sentence summary."
+        "Return the intent of the LATEST guest message, its language, and a one-sentence summary. If the message "
+        "contains two different requests, set multiple_requests and give the other request's intent as "
+        "second_intent (else 'none')."
     )
+
+
+# Version 9.1 – second request in one message: which tool results count as evidence for its answer
+SECOND_EVIDENCE: dict[str, set[str]] = {
+    "hotel_info": {"search_hotel_knowledge", "get_hotel_information", "get_weather_forecast", "convert_currency"},
+    "dining": {"get_restaurant_specials", "search_menu", "order_room_service"},
+    "my_stay": {"get_my_booking", "check_late_checkout", "book_late_checkout", "extend_stay"},
+    "availability": {"check_room_availability"},
+    "concierge": {"recommend_local_places", "list_concierge_offers", "search_hotel_knowledge"},
+}
+
+
+def tools_for(*intents: str | None) -> list[str]:
+    """Union of the tool allow-lists of the given intents (order kept, no duplicates)."""
+    names: list[str] = []
+    for intent in intents:
+        for name in TOOLSETS.get(intent or "", []):
+            if name not in names:
+                names.append(name)
+    return names
+

@@ -340,22 +340,30 @@ def search_hotel_knowledge(query: str, runtime: Runtime) -> str:
 
     Args:
         query: The guest's question as a short, self-contained search query IN GERMAN – the knowledge base
-            is written in German, so translate the question if the guest uses another language.
+            is written in German, so translate the question if the guest uses another language. Several
+            questions: write each as its own question ("Wann ist Check-out? Darf ich einen Hund mitbringen?"),
+            every question is searched separately.
     """
     kb = runtime.context.knowledge
     if kb is None or not kb.ready:
         raise ToolInputError("The knowledge base is currently unavailable.")
+    from app.rag.decompose import merge_round_robin, split_query
+
+    parts = split_query(query)  # Version 9.1: one search per question – a mixed query dilutes the hits
+    k, min_score = runtime.context.rag_top_k, runtime.context.rag_min_score
     try:
-        result = kb.search(query, k=runtime.context.rag_top_k, min_score=runtime.context.rag_min_score)
+        hits = merge_round_robin([kb.search(p, k=k, min_score=min_score).results for p in parts], k)
     except Exception as exc:  # embedding model down etc. – let the agent react instead of crashing
         raise ToolInputError("The knowledge search is temporarily unavailable.") from exc
-    if not result.results:
+    if not hits:
         return _json({"results": [], "note": "No relevant passage found. Do not guess – say you don't know."})
     from app.agent.prompts import day_context
 
-    return _json({"today": day_context(runtime.context.today),  # 7.8: next to the hours, where the model reads them
-                  "results": [{"source": r.source, "section": r.section, "score": r.score, "text": r.content}
-                              for r in result.results]})
+    out = {"today": day_context(runtime.context.today),  # 7.8: next to the hours, where the model reads them
+           "results": [{"source": r.source, "section": r.section, "score": r.score, "text": r.content} for r in hits]}
+    if len(parts) > 1:
+        out["searched"] = parts
+    return _json(out)
 
 
 def _current_booking(conn, runtime: Runtime):

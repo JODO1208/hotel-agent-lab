@@ -64,9 +64,9 @@ def answer(text: str) -> AIMessage:
 
 
 def scripted(*messages: AIMessage, intent: str | None = None, language: str = "de",
-             multi: bool = False) -> ScriptedToolModel:
+             multi: bool = False, second: str = "none") -> ScriptedToolModel:
     result = IntentResult(intent=intent, language=language, summary=f"test: {intent}",
-                          multiple_requests=multi) if intent else None
+                          multiple_requests=multi, second_intent=second) if intent else None
     return ScriptedToolModel(messages=iter(messages), intent=result)
 
 
@@ -99,5 +99,5 @@ def planned(*messages: AIMessage, tasks: list[tuple[str, str]], language: str = 
 
     plan = Plan(language=language, tasks=[Task(agent=a, request=r) for a, r in tasks], summary="test plan")
     result = IntentResult(intent=intent, language=language, summary=f"test: {intent}",
-                          multiple_requests=multi) if intent else None
+                          multiple_requests=multi, second_intent="none") if intent else None
     return ScriptedToolModel(messages=iter(messages), plan=plan, intent=result)

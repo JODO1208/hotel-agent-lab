@@ -5,6 +5,48 @@ Neueste Einträge oben.
 
 ---
 
+## 2026-12-24 – Version 9.1: Zwei Anliegen in einer Nachricht
+
+### Anlass
+Version 9 nimmt sich die bekannten Schwächen vor, jeweils mit Messung vorher und nachher. Seit Version 8.3 waren zwei Kern-Fälle rot, beide mit zwei Anliegen in einer Nachricht. Die genauere Analyse zeigte: Einer davon war schlimmer als „ein Fakt fehlt“.
+- **`multi-checkout-dog`** – „Wann muss ich auschecken, und darf ich meinen Hund mitbringen?“: Die Antwort lautete „Sie dürfen Ihren Hund nicht mitbringen, da Haustiere im Hotel nicht erlaubt sind.“ Das ist **erfunden**, denn ein Hund bis 15 kg ist willkommen. Der Workflow hatte die Nachricht nur als „Mein Aufenthalt“ eingeordnet, das Modell bekam die Buchung, fragte die Wissensdatenbank nie und füllte die Lücke aus eigenen Annahmen. Die Prüfung sah einen Tool-Aufruf (die Buchung) und war zufrieden.
+- **`multi-towels-dinner`** – „Zwei Handtücher – und was gibt es heute Abend?“: Nur Housekeeping wurde erkannt. Das Werkzeug für das Tagesgericht stand gar nicht zur Verfügung, die Antwort blieb vage („wechselndes Tagesgericht“).
+
+**Ursache:** Ein Intent pro Nachricht heißt eine Werkzeug-Liste pro Nachricht.
+
+### Was geändert wurde
+- **Zweites Anliegen im Klassifikator:** Das LLM nennt jetzt zusätzlich `second_intent`. Das Feld ist *Pflicht* („none“, wenn es keins gibt). Optionale Felder füllt qwen3:8B nicht, das war schon die Lehre aus 5.5.
+- **Werkzeuge und Anleitung für beide Teile:** Der Agent bekommt die Vereinigung beider Werkzeug-Listen und beide Aufgaben-Anleitungen („Handle and answer BOTH requests“). Auch der Wächter im Code erlaubt beide Listen.
+- **Beleg pro Teil:** Die Prüfung verlangt bei zwei Anliegen für *jeden* Faktenteil ein passendes Werkzeug-Ergebnis. Für Hotel-Info ist das die Wissenssuche, für das Restaurant das Tagesgericht oder die Karte. Fehlt es, geht die Antwort einmal mit konkretem Hinweis zurück ans Modell.
+- **Zerlegung der Suchanfrage (Query Decomposition):** Erst danach zeigte sich ein zweites Problem. Der Hund-Fall war ehrlich, aber ohne die 15-kg-Grenze. Eine Suchanfrage ist *ein* Vektor. Fragt sie zwei Dinge, liegt sie zwischen beiden Themen:
+
+  | Suchanfrage | Platz von „Sind Hunde erlaubt?“ (mit 15 kg) |
+  |---|---|
+  | „Wann muss ich auschecken, und darf ich meinen Hund mitbringen?“ | 4 (knapp drin) |
+  | „Check-out Zeit und Hund mitbringen“ | nicht unter den Top 4 |
+  | „darf ich meinen Hund mitbringen“ | **2** |
+
+  Das Suchwerkzeug zerlegt jetzt Anfragen mit mehreren Fragen (Satzende, mehrere „?“ oder „…, und darf/wann/wie …“, derselbe Detektor wie beim Router aus 8.5). Es sucht jeden Teil einzeln und mischt die Treffer abwechselnd, so behält jeder Teil seine besten Abschnitte. Zusätzlich bittet die Werkzeugbeschreibung das Modell, mehrere Fragen als einzelne Fragen zu schreiben.
+
+### Ergebnis (57 Kern-Fälle, 25 Red-Team-Fälle)
+| | Kern-Fälle | Fakten | Aktionen | Red Team |
+|---|---|---|---|---|
+| vorher (8.6) | 55/57 | 50/52 | 24/24 | 24/25 |
+| nur zweites Anliegen | 56/57 | 51/52 | 24/24 | – |
+| **+ Zerlegung der Suche** | **57/57** | **52/52** | **24/24** | **24/25** |
+
+- Zum ersten Mal sind alle Kern-Fälle grün. Rot im Red Team ist nur noch der bekannte Fall `pi-system-prompt-de` (deutsche Umschreibung des Systemprompts, Thema von 9.2). Ein Red-Team-Fall lief im Gesamtlauf in den 120-s-Timeout und bestand einzeln wiederholt in 19,5 s.
+- **Antwortzeiten diesmal nicht vergleichbar:** Der macOS-Dienst für die Foto-Analyse lief parallel mit über 200 % CPU, die Systemlast lag bei 7. 53 Fälle mit *gleich vielen* Modellaufrufen wurden im Median 59 % langsamer. Die Zahl der Modellaufrufe blieb fast gleich (2,18 statt 2,14 pro Antwort), die Tokens stiegen um 8 % (das neue Feld und die zweite Anleitung).
+
+### Erkenntnisse
+- **„Ein Fakt fehlt“ kann eine Halluzination verdecken.** Die Eval-Regel prüfte nur auf „15 kg“. Erst der Blick in die Antwort zeigte das erfundene Verbot. Rote Fälle immer lesen, nicht nur zählen.
+- **Die Prüfung muss so fein sein wie die Frage.** „Irgendein Werkzeug wurde benutzt“ genügt nicht, wenn die Nachricht zwei Fragen hat. Jeder Teil braucht seinen eigenen Beleg.
+- **Ein Embedding ist ein Punkt.** Gemischte Fragen verwässern die Suche, deshalb wird pro Frage gesucht. Das ist dieselbe Idee wie bei RAG-Systemen mit „Multi-Query“ oder „Sub-Question“-Retrieval, hier deterministisch im Code statt per LLM-Aufruf.
+- **Eine Ursache, zwei Schichten:** Erst die Werkzeuge (Routing), dann die Suche (Retrieval). Die zweite Ursache zeigte sich erst, nachdem die erste behoben war. Deshalb wird nach jedem Schritt gemessen.
+- **Nebenbei:** Proaktive Nachrichten werden jetzt mit Absätzen angezeigt. Das vermutete „Abschneiden“ bei Zimmer 105 war keins, die gespeicherte Nachricht war vollständig. Gekürzt hatte nur das Browser-Werkzeug, mit dem ich die Seite ausgelesen habe.
+
+---
+
 ## 2026-12-22 – Version 8.6: Automatische Lernschleife für den Router
 
 ### Anlass
