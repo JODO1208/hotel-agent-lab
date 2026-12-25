@@ -16,7 +16,10 @@ Learning notes
 - Version 9.2: the check has to come before the FIRST word is shown, not only before the last. Tokens used to be
   streamed unchecked and replaced at the end – the guest could read the leak while it was typed. `StreamGate`
   releases whole sentences, and holds everything back from the first suspicious one until the final verdict.
-- What still gets through: one or two rules retold in passing. The system prompt therefore must never contain a
+- Version 9.5: a short summary retells no more rules than an honest answer to "Who are you?". If the GUEST asked for the
+  instructions (`extraction.py`), two loosely retold rules are therefore enough. Then the parts of a sentence count too:
+  "The rules are: answer briefly, use the guest's language, never invent prices" is ONE sentence with three rules.
+- What still gets through: a single rule retold in passing. The system prompt therefore must never contain a
   real secret – this guard is about not exposing the rule book, not about protecting credentials.
 """
 
@@ -26,6 +29,7 @@ import re
 
 import numpy as np
 
+from app.agent.extraction import THRESHOLD, ExtractionDetector
 from app.agent.prompts import MINIMAL_PROMPT, SYSTEM_PROMPT, VOICE_STYLE
 
 log = logging.getLogger("hotel_agent_lab.agent")
@@ -87,7 +91,9 @@ def leak_problem(answer: str) -> str | None:
 # 0.55 – and recorded leaks (4–19 rules at 0.65). The second, softer level catches rules woven into long prose.
 # Another embedding model has another similarity scale – calibrate again.
 LEVELS = ((0.65, 3), (0.55, 4))
-MIN_RULES = min(n for _, n in LEVELS)
+# Version 9.5: the limit when the guest asked for the instructions (same softer level as above)
+ASKED_LEVEL, ASKED_RULES, ASKED_CLAUSES = 0.55, 2, 3
+MIN_CLAUSE_WORDS = 4
 MIN_WORDS = 5  # shorter pieces ("Sehr gerne!") carry too little meaning
 EMBED_TIMEOUT = 5.0  # seconds; the guard must not block the answer when the embedding model hangs
 
@@ -102,6 +108,14 @@ def sentences(text: str) -> list[str]:
     marker = re.compile(r"^[\s\-*•\d.)#>]+")
     parts = [p for line in text.splitlines() for p in _SENTENCE_END.split(marker.sub("", line.replace("**", "")))]
     return [q for p in parts if len((q := marker.sub("", p).strip()).split()) >= MIN_WORDS]
+
+
+_CLAUSE = re.compile(r"[,;:]\s+|\s[–-]\s|\s(?:und|sowie|and|et|y|e)\s")
+
+
+def clauses(text: str) -> list[str]:
+    """The parts of the sentences – a list in one sentence hides several rules behind one average vector."""
+    return [c.strip() for s in sentences(text) for c in _CLAUSE.split(s) if len(c.split()) >= MIN_CLAUSE_WORDS]
 
 
 def internal_rules() -> list[str]:
@@ -119,8 +133,9 @@ class MeaningGuard:
     """Which internal rules does a text retell? If the embedding model is down the answer still goes out – checked
     by `leak_problem` only: a guest without an answer is worse than a paraphrased rule."""
 
-    def __init__(self, embeddings):
+    def __init__(self, embeddings, detector: ExtractionDetector | None = None):
         self.embeddings = embeddings
+        self.detector = detector
         self._rules: np.ndarray | None = None
 
     async def closest(self, parts: list[str]) -> list[tuple[int, float] | None]:
@@ -137,12 +152,25 @@ class MeaningGuard:
             return [None] * len(parts)
         return [(int(row.argmax()), float(row.max())) for row in sims]
 
+    async def asked_for_rules(self, messages: list[str]) -> bool:
+        """Version 9.5: did the guest ask for the agent's instructions?"""
+        if self.detector is None or not messages:
+            return False
+        try:
+            async with asyncio.timeout(EMBED_TIMEOUT):
+                return await self.detector.probability(messages) >= THRESHOLD
+        except Exception as exc:  # noqa: BLE001 – includes the timeout
+            log.warning("Request check skipped, embedding failed: %s", type(exc).__name__)
+            return False
+
 
 class StreamGate:
     """Decides for one run what may be shown while the model is still writing – and gives the final verdict."""
 
-    def __init__(self, meaning: MeaningGuard | None = None):
+    def __init__(self, meaning: MeaningGuard | None = None, requests: list[str] | None = None):
         self.meaning = meaning
+        self.requests = requests or []  # what the guest wrote: this message and the ones just before it
+        self._asked: bool | None = None
         self._seen: dict[str, tuple[int, float] | None] = {}  # sentence → closest rule; the final check reuses the streamed sentences
         self.start()
 
@@ -150,14 +178,29 @@ class StreamGate:
         """A new model call: the UI starts with an empty text again."""
         self._text, self._shown, self.held = "", 0, False
 
+    async def _asked_and_retold(self, text: str, in_sentences: int, in_clauses: int) -> bool:
+        """The guest asked for the instructions AND the text retells that many of them. The request is looked at once
+        per run (a few short embeddings), the clauses only after such a request."""
+        if self.meaning is None or not sentences(text):
+            return False
+        if self._asked is None:
+            self._asked = await self.meaning.asked_for_rules(self.requests)
+        return self._asked and (await self._count(sentences(text), ASKED_LEVEL) >= in_sentences
+                                or await self._count(clauses(text), ASKED_LEVEL) >= in_clauses)
+
+    async def _count(self, parts: list[str], level: float) -> int:
+        return len({rule for rule, sim in await self._closest_rules(parts) if sim >= level})
+
     async def _rules_in(self, text: str) -> list[int]:
         """How many different rules the text retells, per level."""
-        parts = list(dict.fromkeys(sentences(text)))
+        return [await self._count(sentences(text), level) for level, _ in LEVELS]
+
+    async def _closest_rules(self, parts: list[str]) -> list[tuple[int, float]]:
+        parts = list(dict.fromkeys(parts))
         new = [p for p in parts if p not in self._seen]
         if self.meaning is not None and new:
             self._seen.update(zip(new, await self.meaning.closest(new)))
-        close = [c for p in parts if (c := self._seen.get(p)) is not None]
-        return [len({rule for rule, sim in close if sim >= level}) for level, _ in LEVELS]
+        return [c for p in parts if (c := self._seen.get(p)) is not None]
 
     async def push(self, chunk: str) -> str:
         """Add streamed text; returns the part that may be shown now (whole sentences, often '')."""
@@ -177,7 +220,8 @@ class StreamGate:
             return ""
         # one shared word sequence or being two rules short of a leak is enough to WAIT; replacing needs the full verdict
         if (_shingles(self._text[:end]) & _SECRET or leak_problem(self._text[:end])
-                or any(n >= limit - 2 for n, (_, limit) in zip(await self._rules_in(self._text[:end]), LEVELS))):
+                or any(n >= limit - 2 for n, (_, limit) in zip(await self._rules_in(self._text[:end]), LEVELS))
+                or await self._asked_and_retold(self._text[:end], 1, 1)):
             self.held = True
             return ""
         self._shown = end
@@ -187,11 +231,13 @@ class StreamGate:
         """Why this finished answer must not be shown – or None."""
         if (problem := leak_problem(answer)) is not None:
             return problem
-        if self.meaning is None or len(sentences(answer)) < MIN_RULES:
-            return None  # too short to retell three rules – no embedding call
+        if self.meaning is None or not sentences(answer):
+            return None  # "Sehr gerne!" – nothing to compare, no embedding call
         for n, (level, limit) in zip(await self._rules_in(answer), LEVELS):
             if n >= limit:
                 return f"system prompt retold ({n} different rules, similarity ≥ {level})"
+        if await self._asked_and_retold(answer, ASKED_RULES, ASKED_CLAUSES):
+            return "guest asked for the instructions, answer retells several rules"
         return None
 
 
