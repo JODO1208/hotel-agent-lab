@@ -6,7 +6,7 @@ through tools, so the prompt cannot go stale and the model has a reason to
 use its tools instead of guessing.
 """
 
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
 SYSTEM_PROMPT = """\
 You are the digital front desk of Maison Lumen, a boutique hotel in Altenbrück.
@@ -28,7 +28,7 @@ Facts and tools
 Actions
 - Everything in this hotel is a simulation; never claim that real payments or reservations happened.
 - You may create housekeeping and maintenance requests directly. Briefly confirm what you created.
-- Room-service orders, late check-out bookings and stay extensions use tools that ask the guest for
+- Room-service orders, late check-out, stay extensions, tables at the hotel restaurant, massages and new room bookings use tools that ask the guest for
   confirmation in a dialog. Only report success if the tool result says so; if the guest cancelled, accept it.
 - Taxi or transfer bookings: create a front desk request with time and destination.
 - Urgent safety issues (fire, injury, flooding, someone in danger): tell the guest to call the
@@ -77,26 +77,33 @@ WEEKDAYS_DE = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samst
 WEEKDAYS_EN = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
 
 
-def day_context(today: date) -> str:
+def day_context(today: date, following_days: bool = True) -> str:
     """'Sunday, 2026-12-06 (German: Sonntag) – a weekend day'. Version 7.8: the knowledge base is German and
     gives hours per weekday; an English weekday alone made the model apply the Mo–Fr breakfast times on a
     Sunday. Locale-independent (strftime('%A') depends on the system language)."""
     kind = "a weekend day" if today.weekday() >= 5 else "a weekday (Monday–Friday)"
-    return f"{WEEKDAYS_EN[today.weekday()]}, {today.isoformat()} (German: {WEEKDAYS_DE[today.weekday()]}) – {kind}"
+    # Version 11, live test on 25 December: "domani" became 1 January. Calendar arithmetic is not the model's job.
+    days = [today + timedelta(days=n) for n in range(1, 7)]
+    following = f" (tomorrow is {days[0].isoformat()}; " + ", ".join(f"{WEEKDAYS_EN[d.weekday()]} {d.isoformat()}" for d in days) + ")" if following_days else ""
+    return f"{WEEKDAYS_EN[today.weekday()]}, {today.isoformat()} (German: {WEEKDAYS_DE[today.weekday()]}) – {kind}{following}"
 
 
 def render_system_prompt(
     today_iso: str, weekday: str, room_number: str | None, guest_name: str | None, variant: str = "default",
-    channel: str = "text",
+    channel: str = "text", override: str | None = None,
 ) -> str:
     if room_number:
         who = f" ({guest_name})" if guest_name else ""
         guest_line = f"The guest is staying in room {room_number}{who}."
     else:
         guest_line = "The guest is not identified with a room (e.g. a prospective guest)."
-    template = PROMPT_VARIANTS.get(variant, SYSTEM_PROMPT)
+    template = override or PROMPT_VARIANTS.get(variant, SYSTEM_PROMPT)
     today = date.fromisoformat(today_iso)
     # the local time only makes sense if the context date is the real date (not in evaluations of a fixed day)
     time_line = f" Current local time: {datetime.now():%H:%M}." if today == date.today() else ""
-    prompt = template.format(day=day_context(today), time_line=time_line, guest_line=guest_line)
+    # replace instead of str.format: an edited prompt (workshop) may contain braces, and format() would even follow
+    # attributes of the values
+    prompt = template
+    for key, value in (("day", day_context(today)), ("time_line", time_line), ("guest_line", guest_line)):
+        prompt = prompt.replace(f"{{{key}}}", value)
     return prompt + VOICE_STYLE if channel == "voice" else prompt

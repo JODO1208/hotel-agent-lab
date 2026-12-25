@@ -2,6 +2,7 @@ import { ArrowRight, Check, FlaskConical, Info, Plus } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { api, type RoutingFeedback } from '../lib/api'
 import { AnswerRatings } from './AnswerRatings'
+import { ThumbCases } from './ThumbCases'
 
 const DEPT: Record<string, string> = { housekeeping: 'Housekeeping', maintenance: 'Technik', front_desk: 'Rezeption' }
 
@@ -49,7 +50,7 @@ export function FeedbackView() {
         <div className="card p-4">
           <p className="section-title">Fehlzuweisungsrate</p>
           <p className="mt-1 font-serif text-3xl">
-            {data.misrouting_rate == null ? '–' : `${(data.misrouting_rate * 100).toFixed(1)} %`}
+            {data.misrouting_rate == null ? '–' : `${(data.misrouting_rate * 100).toFixed(1).replace('.', ',')} %`}
           </p>
           <p className="text-xs text-muted">
             {data.misrouted} von {data.agent_requests} KI-Tickets korrigiert
@@ -137,6 +138,7 @@ export function FeedbackView() {
         </table>
       </section>
 
+      <ThumbCases />
       <AnswerRatings />
 
       <details className="card p-4 text-sm">

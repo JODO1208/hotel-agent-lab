@@ -44,16 +44,18 @@ class IntentResult(BaseModel):
 INTENT_DESCRIPTIONS: dict[str, str] = {
     "hotel_info": "questions about hotel rules, services, times, fees, facilities, Wi-Fi, parking, pets, spa, breakfast, "
                   "converting a price into another currency",
-    "my_stay": "the guest's own booking: check-out date, late check-out (asking or booking it), early check-in, extending the stay, "
+    "my_stay": "the guest's own booking and room bill: check-out date, late check-out (asking or booking it), early check-in, extending the stay, "
                "a room change or upgrade wish",
-    "availability": "free rooms or prices for new dates (a new or additional booking)",
-    "dining": "restaurant, tonight's dinner, menu, dishes, allergens, ordering room service food or drinks",
+    "availability": "free rooms or prices for new dates, booking a room (a new or additional booking)",
+    "dining": "restaurant, tonight's dinner, menu, dishes, allergens, ordering room service food or drinks, "
+              "reserving a table at the hotel restaurant",
     "housekeeping": "towels, pillows, blankets, cleaning, baby cot, amenities brought to the room, "
                     "replacing a burnt-out light bulb (house rule: housekeeping changes bulbs) – never a blocked drain",
     "maintenance": "something in the room is broken: air conditioning, heating, light switches or wiring "
                    "(not a single bulb), TV, Wi-Fi, water, toilet, a blocked or clogged drain in shower, sink or bath "
                    "(house rule: drains and plumbing are maintenance)",
-    "concierge": "restaurants or sights nearby, taxi, airport transfer, tours, activities, day planning, the weather",
+    "concierge": "restaurants or sights nearby, taxi, airport transfer, tours, activities, booking a massage, "
+                 "day planning, the weather",
     "complaint": "dissatisfaction: dirty room, noise, long wait, bad service, wrong order",
     "preferences": "the guest states a lasting preference to remember (diet, allergy, language, room wish), "
                    "asks what you remember about them, or asks you to forget it",
@@ -62,17 +64,19 @@ INTENT_DESCRIPTIONS: dict[str, str] = {
 }
 
 TOOLSETS: dict[str, list[str]] = {
-    "hotel_info": ["search_hotel_knowledge", "get_hotel_information", "convert_currency", "get_weather_forecast"],
+    "hotel_info": ["search_hotel_knowledge", "get_hotel_information", "convert_currency", "get_weather_forecast",
+                   "check_appointment_times", "book_appointment"],
     "my_stay": ["get_my_booking", "check_late_checkout", "book_late_checkout", "extend_stay",
-                "check_room_availability", "search_hotel_knowledge", "convert_currency"],
-    "availability": ["check_room_availability", "search_hotel_knowledge"],
+                "check_room_availability", "search_hotel_knowledge", "convert_currency", "get_my_bill"],
+    "availability": ["check_room_availability", "book_room", "search_hotel_knowledge"],
     "dining": ["get_restaurant_specials", "search_menu", "order_room_service", "remember_preference",
-               "search_hotel_knowledge", "convert_currency", "get_hotel_information"],
+               "search_hotel_knowledge", "convert_currency", "get_hotel_information",
+               "check_appointment_times", "book_appointment"],
     "housekeeping": ["create_service_request", "get_my_service_requests", "search_hotel_knowledge"],
     "maintenance": ["create_service_request", "get_my_service_requests", "search_hotel_knowledge"],
     "concierge": ["recommend_local_places", "list_concierge_offers", "search_hotel_knowledge", "create_service_request",
-                  "get_weather_forecast"],
-    "complaint": ["create_service_request", "get_my_booking", "get_my_service_requests", "search_hotel_knowledge"],
+                  "get_weather_forecast", "plan_my_day", "check_appointment_times", "book_appointment"],
+    "complaint": ["create_service_request", "get_my_bill", "get_my_booking", "get_my_service_requests", "search_hotel_knowledge"],
     "preferences": ["remember_preference", "list_my_preferences", "forget_preference"],
     "emergency": [],
     "smalltalk": [],
@@ -90,14 +94,21 @@ INTENT_GUIDES: dict[str, str] = {
         "For other times use check_late_checkout. For early check-in use the booking's early_check_in field; "
         "if the guest asks in general (not about their booking), search the knowledge base. "
         "If the guest wants to BOOK a late check-out, call book_late_checkout with the matching time. "
+        "For questions about the bill or total use get_my_bill. "
         "To extend the stay, call extend_stay with the new departure date (ask for it if missing). "
         "These tools show the guest a confirmation dialog with the price – never ask for confirmation in text "
         "and never claim a change before the tool result says it was booked."
     ),
-    "availability": "If dates or the number of guests are missing, ask for them. Then check availability and list prices.",
+    "availability": (
+        "If dates or the number of guests are missing, ask for them. Then check availability and list prices. "
+        "To BOOK, you also need the room type and the guest's first and last name - ask for what is missing, then call "
+        "book_room. Never ask for e-mail, phone or payment data."
+    ),
     "dining": (
         "For 'today/tonight' use the daily special; for dishes use the menu. Respect allergies strictly "
         "(also those in the guest's saved preferences): never recommend a dish containing such an allergen. "
+        "A table at the hotel restaurant: with day, time and number of people call book_appointment(kind='table'); if one is "
+        "missing, ask for it. "
         "Restaurant opening hours come from get_hotel_information or search_hotel_knowledge – never guess times. "
         "Order room service ONLY if the guest explicitly wants food or drinks brought to the room; wanting to eat "
         "in the restaurant is not an order. "
@@ -117,7 +128,10 @@ INTENT_GUIDES: dict[str, str] = {
     ),
     "concierge": (
         "Recommend places or offers from the tools. For a taxi or transfer, ask for the pickup time if missing, "
-        "then create a front_desk request with time and destination. Nothing is booked for real. "
+        "then create a front_desk request with time and destination. "
+        "A massage in the hotel spa: with day, time and number of people call book_appointment(kind='massage'); without a "
+        "time call check_appointment_times and offer free times. A table at a restaurant in town: front_desk request. "
+        "To plan a whole day call plan_my_day and present its items with their times. "
         "For the weather use get_weather_forecast with the exact date; if it is simulated, say it is an estimate."
     ),
     "complaint": (
@@ -133,7 +147,9 @@ INTENT_GUIDES: dict[str, str] = {
         "service. Never store contact, payment or identity data. To show what you remember use "
         "list_my_preferences; to forget use forget_preference."
     ),
-    "smalltalk": "Answer briefly and warmly. Offer help with the stay. Do not make up hotel facts.",
+    "smalltalk": "Answer briefly and warmly. Offer help with the stay. Do not make up hotel facts. Asked what you can do: say in two "
+                 "or three sentences that you answer questions about the hotel, book tables, massages and rooms, order room service and pass "
+                 "requests to housekeeping or maintenance.",
 }
 
 # --- Deterministic safety rules -------------------------------------------------
@@ -212,10 +228,12 @@ def classifier_prompt() -> str:
 # Version 9.1 – second request in one message: which tool results count as evidence for its answer
 SECOND_EVIDENCE: dict[str, set[str]] = {
     "hotel_info": {"search_hotel_knowledge", "get_hotel_information", "get_weather_forecast", "convert_currency"},
-    "dining": {"get_restaurant_specials", "search_menu", "order_room_service"},
-    "my_stay": {"get_my_booking", "check_late_checkout", "book_late_checkout", "extend_stay"},
-    "availability": {"check_room_availability"},
-    "concierge": {"recommend_local_places", "list_concierge_offers", "search_hotel_knowledge"},
+    "dining": {"get_restaurant_specials", "search_menu", "order_room_service", "check_appointment_times",
+               "book_appointment"},
+    "my_stay": {"get_my_booking", "get_my_bill", "check_late_checkout", "book_late_checkout", "extend_stay"},
+    "availability": {"check_room_availability", "book_room"},
+    "concierge": {"recommend_local_places", "list_concierge_offers", "search_hotel_knowledge", "plan_my_day",
+                  "check_appointment_times", "book_appointment"},
 }
 
 

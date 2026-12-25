@@ -212,7 +212,7 @@ export function DayReportView({ today }: { today: string | null }) {
               ))}
               <li className="flex justify-between border-t border-line pt-1 text-xs text-muted">
                 <span>Antwortzeit Median</span>
-                <span>{ai.latency_s.median == null ? '–' : `${ai.latency_s.median.toFixed(1)} s`}</span>
+                <span>{ai.latency_s.median == null ? '–' : `${ai.latency_s.median.toFixed(1).replace('.', ',')} s`}</span>
               </li>
             </ul>
           </div>

@@ -49,6 +49,7 @@ export function GuestFeed({ data }: { data: GuestSimOverview }) {
             ({data.correct}/{data.graded})
           </span>
           {wrong > 0 && <span className="text-alert">{wrong} falsch zugeordnet / fehlend</span>}
+          {!!data.outcomes.error && <span>{data.outcomes.error} ohne Antwort (Zeit überschritten)</span>}
           {data.queued > 0 && <span>{data.queued} in der Warteschlange</span>}
           {data.skipped > 0 && <span title="Die Uhr lief schneller, als der Agent antworten konnte">{data.skipped} übersprungen</span>}
         </span>
@@ -61,7 +62,7 @@ export function GuestFeed({ data }: { data: GuestSimOverview }) {
             <li key={m.id} className="py-2 text-sm">
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                 <span className="font-mono text-xs text-muted tabular-nums">{m.created_at.slice(11, 16)}</span>
-                <span className="rounded-md bg-night px-1.5 py-0.5 font-mono text-[11px] font-semibold text-white">{m.room_number}</span>
+                <span className="rounded-md bg-ink px-1.5 py-0.5 font-mono text-[11px] font-semibold text-onfill">{m.room_number}</span>
                 <span className="font-mono text-[11px] text-muted uppercase">{m.language}</span>
                 <span className="min-w-0 flex-1 truncate">„{m.message}“</span>
                 <Status m={m} />
@@ -70,7 +71,7 @@ export function GuestFeed({ data }: { data: GuestSimOverview }) {
                 <p className="mt-0.5 pl-12 text-xs text-muted">
                   Erwartet: <strong className="text-ink">{DEPT[m.expected]}</strong> · KI:{' '}
                   <strong className="text-ink">{m.departments.length ? m.departments.map((d) => DEPT[d] ?? d).join(' + ') : 'kein Ticket'}</strong>
-                  {m.latency_ms != null && ` · ${(m.latency_ms / 1000).toFixed(1)} s`}
+                  {m.latency_ms != null && ` · ${(m.latency_ms / 1000).toFixed(1).replace('.', ',')} s`}
                   {m.answer && <span className="mt-0.5 line-clamp-1 italic">{m.answer}</span>}
                 </p>
               )}

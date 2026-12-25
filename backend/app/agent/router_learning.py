@@ -284,13 +284,17 @@ def learn(settings, embeddings, conn=None, force: bool = False) -> dict:
     with _LOCK:
         data = store.load()
         new = [c for c in data["candidates"] if c["status"] == "accepted" and c.get("trained_in") is None]
-        if not force and len(new) < settings.router_learn_min_new:
+        # Version 11: an update of the app can bring new hand-written sentences (tables, massages, bills). A model that has
+        # already learned something keeps its version line and is retrained behind the same gate.
+        base = training_set()
+        base_id = hashlib.sha256(json.dumps(sorted(base), ensure_ascii=False).encode()).hexdigest()[:12]
+        base_new = data.get("live_version") is not None and data.get("base_id") != base_id
+        if not force and not base_new and len(new) < settings.router_learn_min_new:
             return {"status": "waiting", "new": len(new), "needed": settings.router_learn_min_new}
-        if not new:
+        if not new and not base_new:
             return {"status": "nothing_new", "new": 0}
         learned = [c for c in data["candidates"] if c["status"] == "accepted"]
 
-    base = training_set()
     texts = [t for t, _ in base] + [c["text"] for c in learned]
     labels = [i for _, i in base] + [c["label"] for c in learned]
     tests, holdout = test_set(), holdout_set()
@@ -315,8 +319,9 @@ def learn(settings, embeddings, conn=None, force: bool = False) -> dict:
 
     th = settings.router_threshold
     cur, cand = score(current, test_vectors, accepted, th), score(candidate, test_vectors, accepted, th)
-    new_vectors = cache.get(embeddings, [c["text"] for c in new])
-    knew = score(current, new_vectors, [[c["label"]] for c in new], th)  # did the old model already get them?
+    knew = {"correct": 0, "total": 0}  # did the old model already get the new ones?
+    if new:
+        knew = score(current, cache.get(embeddings, [c["text"] for c in new]), [[c["label"]] for c in new], th)
     cur_h = cand_h = None
     if holdout:
         h_accepted = [x["intents"] for x in holdout]
@@ -361,6 +366,7 @@ def learn(settings, embeddings, conn=None, force: bool = False) -> dict:
             for c in data["candidates"]:  # quarantine: a human looks at them before they are tried again
                 if c["id"] in ids:
                     c["status"], c["note"] = "held", f"Gate v{n}: {reason}"
+        data["base_id"] = base_id  # tried once – a rejected attempt is not repeated every 30 minutes
         data["history"].append(entry)
         store.save(data)
     log.info("Router learning v%d: %s (%s)", n, "promoted" if ok else "rejected", reason)

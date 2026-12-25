@@ -22,10 +22,12 @@ from app.api import team as team_api
 from app.api import emergency as emergency_api
 from app.api import proactive as proactive_api
 from app.api import guest as guest_api
+from app.api import observability as observability_api
 from app.config import Settings, get_settings
 from app.db.connection import connect, create_schema, is_initialized
 from app.db.seed import build_database
 from app.evals.store import EvalStore
+from app.observability import PersistentTraceStore
 from app.integrations.services import Integrations, build_integrations
 from app.services import build_services
 from app.voice.transcriber import Transcriber, WhisperTranscriber
@@ -101,7 +103,7 @@ async def _guest_loop(app: FastAPI, settings: Settings) -> None:
     """Simulated guests (Version 7.2): generate the messages due on the hotel clock and run them – one at a
     time – through the real agent, then grade the result against the scenario's ground truth."""
     from app.api.chat import build_context
-    from app.hotel import clock, emergency, guest_sim, proactive
+    from app.hotel import clock, emergency, guest_sim, handover, proactive
     from app.hotel import repository as repo
 
     def next_proactive() -> tuple[dict, str] | None:
@@ -116,6 +118,21 @@ async def _guest_loop(app: FastAPI, settings: Settings) -> None:
         conn = connect(settings.database_path)
         try:
             proactive.finish(conn, message_id, *result)
+        finally:
+            conn.close()
+
+    def next_handover() -> tuple[str, dict] | None:
+        conn = connect(settings.database_path)
+        try:
+            slot = handover.due_slot(conn) if clock.speed(conn) == 1 else None  # not during a time-lapse
+            return (slot, handover.facts(conn)) if slot else None
+        finally:
+            conn.close()
+
+    def store_handover(slot: str, facts: dict, result: tuple) -> None:
+        conn = connect(settings.database_path)
+        try:
+            handover.store(conn, slot, facts, result)
         finally:
             conn.close()
 
@@ -155,6 +172,10 @@ async def _guest_loop(app: FastAPI, settings: Settings) -> None:
                 message, hotel_name = job
                 result = await proactive.write(app.state.chat_model, message, hotel_name)
                 await asyncio.to_thread(store_proactive, message["id"], result)
+                continue
+            if (due := await asyncio.to_thread(next_handover)) is not None:  # Version 11: shift change
+                slot, facts = due
+                await asyncio.to_thread(store_handover, slot, facts, await handover.write(app.state.chat_model, facts))
                 continue
             message = await asyncio.to_thread(prepare)
             if message is None:
@@ -229,7 +250,8 @@ def create_app(
         sync_clock(settings)
         # Short-term memory: conversation state per session (thread_id), kept in RAM.
         app.state.checkpointer = InMemorySaver()
-        app.state.traces = TraceStore()
+        app.state.traces = PersistentTraceStore(settings.trace_db_path, settings.trace_retention_days) \
+            if settings.trace_retention_days > 0 else TraceStore()
         app.state.settings = settings
         app.state.session_rooms = {}  # session_id -> room, see api/chat.py
         app.state.evals = EvalStore(settings.eval_dir)
@@ -262,7 +284,7 @@ def create_app(
     production = settings.app_env == "production"
     app = FastAPI(
         title=settings.app_name,
-        version="0.32.0",
+        version="0.33.0",
         lifespan=lifespan,
         # Interactive docs reveal the whole API surface – development only.
         docs_url=None if production else "/docs",
@@ -273,7 +295,7 @@ def create_app(
         CORSMiddleware,
         allow_origins=settings.cors_origins,  # explicit list, never "*"
         allow_credentials=False,
-        allow_methods=["GET", "POST", "DELETE"],
+        allow_methods=["GET", "POST", "PUT", "DELETE"],
         allow_headers=["Content-Type"],
     )
 
@@ -305,6 +327,7 @@ def create_app(
         app.include_router(evals.lab_router, prefix="/api")
         app.include_router(feedback_api.lab_router, prefix="/api")
         app.include_router(integrations_api.lab_router, prefix="/api")
+        app.include_router(observability_api.lab_router, prefix="/api")
     return app
 
 

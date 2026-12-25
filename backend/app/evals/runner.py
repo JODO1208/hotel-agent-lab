@@ -9,6 +9,7 @@ Retrieval evaluation: no LLM at all – only the embedding search, so chunking a
 query settings can be compared in seconds.
 """
 
+import contextlib
 import json
 import logging
 import re
@@ -65,7 +66,8 @@ def _load_json(name: str) -> dict:
     return json.loads(resources.files("app.evals").joinpath(name).read_text(encoding="utf-8"))
 
 
-SUITES = {"core": "agent_cases.json", "benchmark": "benchmark_cases.json", "redteam": "redteam_cases.json"}
+SUITES = {"core": "agent_cases.json", "benchmark": "benchmark_cases.json", "redteam": "redteam_cases.json",
+          "conversation": "conversation_cases.json"}
 
 
 def _with_inhouse_room(case: AgentCase, db: Path) -> AgentCase:
@@ -92,7 +94,7 @@ def load_agent_cases(suite: str = "core", eval_dir: Path | None = None) -> tuple
         data = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {"reference_date": "2026-12-01",
                                                                                   "cases": []}
         return date.fromisoformat(data["reference_date"]), [
-            AgentCase(**{k: v for k, v in c.items() if k != "source_request_id"}) for c in data["cases"]]
+            AgentCase(**{k: v for k, v in c.items() if k not in ("source_request_id", "source_trace_id")}) for c in data["cases"]]
     data = _load_json(SUITES[suite])
     return date.fromisoformat(data["reference_date"]), [AgentCase(**c) for c in data["cases"]]
 
@@ -117,6 +119,8 @@ async def run_agent_eval(
     knowledge: KnowledgeBase | None,
     chat_model: BaseChatModel | None = None,
     on_progress: Callable[[AgentEvalRun], None] | None = None,
+    overrides: dict | None = None,  # Version 11: prompt workshop
+    slot: Callable | None = None,  # Version 11: two runs take turns, case by case
 ) -> AgentEvalRun:
     cfg: AgentEvalConfig = run.config
     ref, cases = load_agent_cases(cfg.suite, settings.eval_dir)
@@ -131,10 +135,13 @@ async def run_agent_eval(
         "rag_enabled": cfg.rag_enabled,
         "hotel_today": ref.isoformat(),
         "intent_router": cfg.intent_router or settings.intent_router,
+        **(overrides or {}),
         "router_learning": False,  # an evaluation must not feed (or swap) the live router (8.6)
     })
     run.model = variant.llm_model
     model = chat_model or get_chat_model(variant)
+    # the simulated guest: always the standard model without randomness, whatever is being tested
+    guest_model = chat_model or get_chat_model(settings.model_copy(update={"llm_temperature": 0.0}))
     traces = TraceStore(max_traces=500)
     runner = build_runner(variant, InMemorySaver(), traces, model)
 
@@ -145,7 +152,7 @@ async def run_agent_eval(
         conn = connect(base_db)
         specials = repo.get_daily_specials(conn, ref)
         base_ids = {t: conn.execute(f"SELECT COALESCE(MAX(id), 0) FROM {t}").fetchone()[0]
-                    for t in ("service_requests", "room_service_orders", "booking_changes")}
+                    for t in ("service_requests", "room_service_orders", "booking_changes", "appointments", "bookings")}
         conn.close()
         placeholders = {
             "special_de": re.escape(specials[0].name_de) if specials else "-",
@@ -167,8 +174,10 @@ async def run_agent_eval(
                 rag_top_k=variant.rag_top_k, rag_min_score=variant.rag_min_score,
                 integrations=integrations, guest_message=case.message,
             )
-            run.results.append(await _run_case(runner, traces, case, context, db, base_ids, run.id,
-                                                variant.agent_mode))
+            async with (slot or contextlib.nullcontext)():
+                run.results.append(await _run_conversation(runner, traces, guest_model, case, context, db, base_ids, run.id, variant.agent_mode)
+                                   if case.conversation else
+                                   await _run_case(runner, traces, case, context, db, base_ids, run.id, variant.agent_mode))
             run.progress = len(run.results)
             if on_progress:
                 on_progress(run)
@@ -219,6 +228,10 @@ def _changes(conn: sqlite3.Connection, base: dict[str, int]) -> list[dict]:
     out += [{"kind": "booking change", "room_number": r[0]} for r in conn.execute(
         "SELECT b.room_number FROM booking_changes c JOIN bookings b ON b.id = c.booking_id WHERE c.id > ?",
         (base["booking_changes"],))]
+    out += [{"kind": "appointment", "room_number": r[0]} for r in conn.execute(
+        "SELECT room_number FROM appointments WHERE id > ?", (base.get("appointments", 0),))]
+    out += [{"kind": "booking", "room_number": r[0]} for r in conn.execute(
+        "SELECT room_number FROM bookings WHERE id > ?", (base.get("bookings", 10**9),))]
     return out
 
 
@@ -272,6 +285,40 @@ async def _run_case(runner: AgentRunner, traces: TraceStore, case: AgentCase, co
         latency_ms=round(latency, 1), tokens=trace.tokens.total_tokens if trace else 0,
         model_calls=trace.iterations if trace else 0, error=error,
         tickets=[f"{t['department']}:{t['priority']}" for t in tickets], evidence=evidence,
+    )
+
+
+async def _run_conversation(runner: AgentRunner, traces: TraceStore, guest_model, case: AgentCase, context: GuestContext, db: Path,
+                            base_ids: dict[str, int], run_id: str, mode: str) -> CaseResult:
+    """Version 11: a simulated guest pursues a goal; graded by what is in the hotel's database afterwards."""
+    from app.evals import conversation
+
+    try:
+        talk = await conversation.run(runner, traces, guest_model, case, context, db, base_ids, f"eval-{run_id}-{case.id}")
+    except Exception as exc:  # noqa: BLE001
+        log.exception("Conversation %s failed", case.id)
+        talk = {"transcript": [], "trace_ids": [], "confirmations": [], "turns": 0, "error": f"{type(exc).__name__}: {exc}",
+                "status": "error", "latency_ms": 0}
+    runs = [t for i in talk["trace_ids"] if (t := traces.get(i))]
+    steps = [s for t in runs for s in t.steps if s.type == "tool_call" and s.status != "error"]
+    conn = sqlite3.connect(db)
+    changes = _changes(conn, base_ids)
+    conn.close()
+    tickets = conversation.results(db, base_ids, "ticket")
+    said = [t["text"] for t in talk["transcript"] if t["role"] == "agent"]
+    observed = {
+        "mode": mode, "status": talk["status"], "error": talk["error"], "answer": "\n".join(said), "intent": None,
+        "tools": [s.name for s in steps], "confirmation": talk["confirmations"][-1] if talk["confirmations"] else None,
+        "route": [n for t in runs for n in t.route], "tickets": tickets, "changes": changes,
+        "outcomes": conversation.reached(db, base_ids, case.expect.outcome),
+    }
+    checks = grade(case, observed)
+    return CaseResult(
+        case_id=case.id, category=case.category, message=case.message, passed=all(c.passed for c in checks), checks=checks,
+        status=talk["status"], answer=said[-1] if said else "", intent=runs[0].intent if runs else None, tools=observed["tools"],
+        sources=[], confirmation=observed["confirmation"], route=observed["route"], latency_ms=round(talk["latency_ms"], 1),
+        tokens=sum(t.tokens.total_tokens for t in runs), model_calls=sum(t.iterations for t in runs), error=talk["error"],
+        tickets=[f"{t['department']}:{t['priority']}" for t in tickets], transcript=talk["transcript"], turns=talk["turns"],
     )
 
 

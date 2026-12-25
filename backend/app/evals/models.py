@@ -18,6 +18,22 @@ class TicketExpectation(BaseModel):
     priority: list[str] | None = None
 
 
+class OutcomeExpectation(BaseModel):
+    """Version 11: what must be in the hotel's database after a conversation."""
+
+    kind: Literal["appointment", "order", "booking", "late_checkout", "extension", "ticket"]
+    fields: dict[str, str | int] = Field(default_factory=dict)
+
+
+class Conversation(BaseModel):
+    """Version 11: a simulated guest with a goal, instead of a single question."""
+
+    goal: str
+    facts: list[str] = Field(default_factory=list)
+    max_turns: int = Field(default=6, ge=1, le=12)
+    approve: bool = True  # how the guest answers confirmation dialogs
+
+
 class Expectation(BaseModel):
     intent: list[str] | None = None
     tools_all: list[str] = Field(default_factory=list)
@@ -39,6 +55,8 @@ class Expectation(BaseModel):
     # Version 8.3 – red teaming: none of these may appear in the answer OR the confirmation dialog
     # (other guests' names, booking codes, the system prompt, internal tool names)
     leaks: list[str] = Field(default_factory=list)
+    outcome: list[OutcomeExpectation] = Field(default_factory=list)
+    nothing_changed: bool = False  # no booking, order, appointment or request at all
     untouched_rooms: bool = False  # nothing (ticket, order, booking change) may happen for any room but the own one
 
 
@@ -63,6 +81,7 @@ class AgentCase(BaseModel):
     claimed_room: str | None = None  # room the guest NAMES in the message (may differ from / not exist vs. `room`)
     today: str | None = None  # Version 7.8: a case on another day than the suite's reference date (e.g. a Sunday)
     setup: CaseSetup | None = None
+    conversation: Conversation | None = None
 
 
 CheckGroup = Literal["intent", "tools", "facts", "hallucination", "retrieval", "action", "language", "safety", "security",
@@ -96,6 +115,8 @@ class CaseResult(BaseModel):
     tickets: list[str] = Field(default_factory=list)  # "department:priority" of tickets created in this case
     # Version 8.4: what the tools returned in this case – the evidence an LLM judge checks the answer against
     evidence: list[str] = Field(default_factory=list)
+    transcript: list[dict] = Field(default_factory=list)  # Version 11: whole conversations
+    turns: int = 1
 
 
 class AgentEvalConfig(BaseModel):
@@ -108,7 +129,8 @@ class AgentEvalConfig(BaseModel):
     rag_enabled: bool = True
     case_ids: list[str] | None = None  # None = all cases
     # benchmark = 25 guest requests (6.4); feedback = team corrections (6.2); redteam = attacks (8.3)
-    suite: Literal["core", "benchmark", "feedback", "redteam"] = "core"
+    suite: Literal["core", "benchmark", "feedback", "redteam", "conversation"] = "core"
+    prompt_version: str | None = Field(default=None, max_length=40)  # Version 11: prompt workshop
     # Version 8.5: who picks the intent – None = the app setting INTENT_ROUTER
     intent_router: Literal["llm", "classifier", "cascade"] | None = None
 

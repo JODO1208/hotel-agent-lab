@@ -19,7 +19,7 @@ const LABEL: Record<Lang, { title: string; accept: string; decline: string; acce
 const POLL_MS = 8000
 const SHOW = 3
 
-export function HotelMessages({ room, lang, onMoved }: { room: string | null; lang: Lang; onMoved?: (room: string) => void }) {
+export function HotelMessages({ room, lang, onMoved, show = SHOW }: { room: string | null; lang: Lang; onMoved?: (room: string) => void; show?: number }) {
   // kept together with the room they belong to: after switching rooms the old list is never shown
   const [loaded, setLoaded] = useState<{ room: string; list: GuestHotelMessage[] } | null>(null)
   const [busy, setBusy] = useState(false)
@@ -60,9 +60,9 @@ export function HotelMessages({ room, lang, onMoved }: { room: string | null; la
   }
 
   return (
-    <div className="mx-4 mt-3 space-y-2" aria-label={l.title}>
-      {messages.slice(0, SHOW).map((m) => (
-        <div key={m.id} className="rounded-xl border border-line bg-card px-4 py-3 text-sm" role="status">
+    <div className="space-y-2" aria-label={l.title}>
+      {messages.slice(0, show).map((m) => (
+        <div key={m.id} className="rounded-2xl border border-brass/40 bg-brass-soft/60 px-5 py-3.5 text-sm" role="status">
           <p className="flex items-center gap-1.5 text-xs text-muted">
             <BellRing className="size-3.5 text-brass" aria-hidden /> {l.title}
             <span className="ml-auto">{new Date(m.sent_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
@@ -83,7 +83,7 @@ export function HotelMessages({ room, lang, onMoved }: { room: string | null; la
               <p className="mt-2 text-xs text-muted">{m.response === 'accepted' ? l.accepted : l.declined}</p>
             ) : (
               <div className="mt-2 flex gap-2">
-                <button type="button" disabled={busy} onClick={() => void answer(m, true)} className="rounded-lg bg-ink px-3 py-1 text-sm text-onfill disabled:opacity-50">
+                <button type="button" disabled={busy} onClick={() => void answer(m, true)} className="rounded-lg bg-river px-3 py-1 text-sm text-onfill disabled:opacity-50">
                   {l.accept}
                 </button>
                 <button type="button" disabled={busy} onClick={() => void answer(m, false)} className="rounded-lg border border-line px-3 py-1 text-sm disabled:opacity-50">

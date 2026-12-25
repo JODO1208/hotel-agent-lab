@@ -13,6 +13,7 @@ const TRIGGER: Record<string, string> = {
   request_delayed: 'Anfrage dauert',
   room_change: 'Zimmerwechsel',
   moved: 'Umgezogen',
+  appointment: 'Termin beginnt bald',
 }
 const STATUS: Record<ProactiveMessage['status'], string> = {
   pending_approval: 'wartet auf Freigabe',

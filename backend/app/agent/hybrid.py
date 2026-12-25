@@ -70,7 +70,7 @@ def build_hybrid(model: BaseChatModel, settings: Settings, checkpointer: BaseChe
     # workflow path
     graph.add_conditional_edges("agent", wf["after_agent"], ["tools", "validate"])
     graph.add_edge("tools", "agent")
-    graph.add_conditional_edges("validate", wf["after_validate"], ["agent", END])
+    graph.add_conditional_edges("validate", wf["after_validate"], ["agent", "tools", END])
     # multi-agent path
     graph.add_edge("supervisor", "specialist")
     graph.add_conditional_edges("specialist", ma["after_specialist"], ["specialist_tools", "specialist_check"])

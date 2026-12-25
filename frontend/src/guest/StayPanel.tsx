@@ -1,10 +1,11 @@
-import { BedDouble, Brain, Clock, Coffee, Trash2, UtensilsCrossed } from 'lucide-react'
+import { Brain, Trash2, UtensilsCrossed } from 'lucide-react'
 import { useState } from 'react'
 import { ExplainButton } from '../components/ExplainDrawer'
 import { api, type Facility, type StayOverview } from '../lib/api'
 import type { ExplainTopic } from '../lib/explain'
 import { ServiceProgress } from './ServiceProgress'
-import { formatDate, type Lang, localeOf, t } from '../lib/i18n'
+import { intentLabel, type Lang, localeOf, t } from '../lib/i18n'
+import { st } from '../lib/stayText'
 
 const FACILITY_ORDER = ['RESTAURANT', 'BAR', 'SPA', 'ROOM_SERVICE']
 
@@ -42,14 +43,13 @@ const CATEGORY: Record<string, Record<Lang, string>> = {
 
 interface Props {
   stay: StayOverview | null
-  facilities: Facility[]
   lang: Lang
   learning?: boolean
   onExplain?: (topic: ExplainTopic) => void
   onChanged?: () => void
 }
 
-export function StayPanel({ stay, facilities, lang, learning, onExplain, onChanged }: Props) {
+export function StayPanel({ stay, lang, learning, onExplain, onChanged }: Props) {
   const s = t(lang)
   const [deleting, setDeleting] = useState(false)
 
@@ -60,47 +60,20 @@ export function StayPanel({ stay, facilities, lang, learning, onExplain, onChang
     setDeleting(false)
     onChanged?.()
   }
-  const requests = stay?.service_requests.slice(0, 6) ?? []
-  const shown = FACILITY_ORDER.map((code) => facilities.find((f) => f.code === code)).filter(Boolean) as Facility[]
+  // Everything still running, then the newest finished ones; a long stay must not bury what is open
+  const running = (stay?.service_requests ?? []).filter((r) => r.status === 'open' || r.status === 'in_progress')
+  const finished = (stay?.service_requests ?? []).filter((r) => r.status === 'done' || r.status === 'cancelled')
+  const [all, setAll] = useState(false)
+  const requests = [...running, ...(all ? finished : finished.slice(0, Math.max(0, 3 - running.length)))]
+  const hidden = running.length + finished.length > 3
 
   return (
     <div className="space-y-4">
-      {stay && (
-        <section aria-labelledby="stay-heading" className="card p-5">
-          <h2 id="stay-heading" className="mb-3 font-serif text-lg font-medium">{s.yourStay}</h2>
-          <dl className="space-y-2.5 text-sm">
-            <div className="flex items-center gap-2.5">
-              <BedDouble className="size-4 text-brass" aria-hidden />
-              <dt className="sr-only">{s.room}</dt>
-              <dd>
-                {s.room} {stay.room_number} · {stay.room_type}
-              </dd>
-            </div>
-            <div className="flex items-center gap-2.5">
-              <Clock className="size-4 text-brass" aria-hidden />
-              <dt className="sr-only">{s.checkout}</dt>
-              <dd>
-                {s.checkout}: {formatDate(stay.check_out, lang)}, {stay.check_out_time} · {stay.nights} {s.nights}
-                {stay.booking_changes.some((c) => c.change === 'late_checkout') && (
-                  <span className="mt-0.5 block text-xs text-river">{s.lateCheckout}</span>
-                )}
-              </dd>
-            </div>
-            {stay.breakfast_included && (
-              <div className="flex items-center gap-2.5">
-                <Coffee className="size-4 text-brass" aria-hidden />
-                <dd>{s.breakfast}</dd>
-              </div>
-            )}
-          </dl>
-        </section>
-      )}
-
       {stay && stay.orders.length > 0 && (
         <section aria-labelledby="orders-heading" className="card p-5">
           <h2 id="orders-heading" className="mb-3 font-serif text-lg font-medium">{s.orders}</h2>
           <ul className="space-y-4 text-sm">
-            {stay.orders.slice(0, 4).map((o) => (
+            {stay.orders.slice(0, 3).map((o) => (
               <li key={o.id} className="animate-in flex items-start gap-2.5">
                 <UtensilsCrossed className="mt-0.5 size-4 shrink-0 text-brass" aria-hidden />
                 <span className="min-w-0 flex-1">
@@ -171,7 +144,7 @@ export function StayPanel({ stay, facilities, lang, learning, onExplain, onChang
                   <span className="block min-w-0">
                     <span className="block truncate">{r.description}</span>
                     <span className="text-xs text-muted capitalize">
-                      {r.department.replace('_', ' ')}
+                      {intentLabel(r.department === 'room_service' ? 'dining' : r.department, lang)}
                       {r.status === 'in_progress' && r.assigned_to && ` · ${s.handledBy} ${r.assigned_to}`}
                     </span>
                   </span>
@@ -184,27 +157,36 @@ export function StayPanel({ stay, facilities, lang, learning, onExplain, onChang
               ))}
             </ul>
           )}
-        </section>
-      )}
-
-      {shown.length > 0 && (
-        <section aria-labelledby="hours-heading" className="card p-5">
-          <h2 id="hours-heading" className="mb-3 font-serif text-lg font-medium">{s.hotelHours}</h2>
-          <ul className="space-y-3 text-sm">
-            {shown.map((f) => (
-              <li key={f.code}>
-                <span className="font-medium">{f.name}</span>
-                {Object.entries(f.opening_hours).map(([k, v]) => (
-                  <span key={k} className="flex justify-between text-muted">
-                    <span>{hoursLabel(k, lang)}</span>
-                    <span className="tabular-nums">{v}</span>
-                  </span>
-                ))}
-              </li>
-            ))}
-          </ul>
+          {hidden && finished.length > 0 && (
+            <button type="button" onClick={() => setAll(!all)} aria-expanded={all} className="mt-4 text-xs text-river underline underline-offset-2">
+              {st(lang, all ? 'showLess' : 'showAll')} ({running.length + finished.length})
+            </button>
+          )}
         </section>
       )}
     </div>
+  )
+}
+
+export function Hours({ facilities, lang }: { facilities: Facility[]; lang: Lang }) {
+  const shown = FACILITY_ORDER.flatMap((code) => facilities.filter((f) => f.code === code))
+  if (shown.length === 0) return null
+  return (
+    <section aria-labelledby="hours-heading" className="card p-5 sm:p-6">
+      <h2 id="hours-heading" className="mb-4 font-serif text-xl">{t(lang).hotelHours}</h2>
+      <ul className="grid gap-x-8 gap-y-4 text-sm sm:grid-cols-2">
+        {shown.map((f) => (
+          <li key={f.code}>
+            <span className="font-medium">{f.name}</span>
+            {Object.entries(f.opening_hours).map(([k, v]) => (
+              <span key={k} className="flex justify-between gap-3 text-muted">
+                <span>{hoursLabel(k, lang)}</span>
+                <span className="whitespace-nowrap tabular-nums">{v.replace('-', '–')}</span>
+              </span>
+            ))}
+          </li>
+        ))}
+      </ul>
+    </section>
   )
 }

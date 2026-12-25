@@ -5,7 +5,7 @@ import { INTENT_DE } from './intentLabels'
 import { RouterLearning } from './RouterLearning'
 
 const pct = (v: number | null | undefined) => (v == null ? '–' : `${Math.round(v * 100)} %`)
-const ms = (v: number | undefined) => (v == null ? '–' : v >= 1000 ? `${(v / 1000).toFixed(1)} s` : `${Math.round(v)} ms`)
+const ms = (v: number | undefined) => (v == null ? '–' : v >= 1000 ? `${(v / 1000).toFixed(1).replace('.', ',')} s` : `${Math.round(v)} ms`)
 const MODE_DE = { llm: 'nur LLM', classifier: 'nur eigener Router', cascade: 'Kaskade (Router, wenn sicher – sonst LLM)' }
 
 /**
@@ -29,7 +29,7 @@ export function RouterView() {
   return (
     <div className="space-y-5 py-6">
       <div>
-        <h2 className="font-serif text-xl">Eigener Routing-Klassifikator</h2>
+        <h1 className="page-title">Eigener Routing-Klassifikator</h1>
         <p className="mt-1 max-w-3xl text-sm text-muted">
           Welche Abteilung, welche Werkzeuge? Statt jedes Mal das Sprachmodell zu fragen, entscheidet ein kleines, selbst trainiertes
           Modell: Satz-Embeddings plus logistische Regression, trainiert auf rund 200 Beispielsätzen in fünf Sprachen. Aktiv:{' '}
@@ -73,7 +73,7 @@ export function RouterView() {
               <tbody>
                 {r.cascade.map((c) => (
                   <tr key={c.threshold} className={`border-t border-line ${c.threshold === data.threshold ? 'bg-river-soft' : ''}`}>
-                    <td className="p-3 font-mono">p ≥ {c.threshold.toFixed(1)}</td>
+                    <td className="p-3 font-mono">p ≥ {c.threshold.toFixed(1).replace('.', ',')}</td>
                     <td className="p-3">{pct(c.router_share)}</td>
                     <td className="p-3">{pct(c.router_accuracy_when_sure)}</td>
                     <td className="p-3 font-medium">{pct(c.accuracy)}</td>

@@ -13,7 +13,7 @@ from fastapi import APIRouter, Depends, HTTPException, Path
 from pydantic import BaseModel
 
 from app.api.deps import get_db
-from app.hotel import guest_service
+from app.hotel import appointments, guest_service
 from app.hotel import repository as repo
 from app.hotel.models import BookingChange, GuestPreference, RoomServiceOrder, ServiceRequest
 
@@ -47,6 +47,8 @@ class StayOverview(BaseModel):
     orders: list[RoomServiceOrder]
     booking_changes: list[BookingChange]
     preferences: list[GuestPreference]  # long-term memory, visible to the guest
+    appointments: list[dict] = []  # Version 11: tables and massages
+    room_type_code: str = ""
     ratings: dict[str, int] = {}  # Version 10.3: 'request:12' → stars the guest already gave
 
 
@@ -72,10 +74,12 @@ def stay_overview(conn: Db, room_number: Room):
         room_type=room_type.name_en, check_in=booking.check_in, check_out=booking.check_out,
         nights=booking.nights, breakfast_included=booking.breakfast_included,
         check_out_time=booking.late_checkout_until or repo.get_hotel_info(conn).check_out_until,
-        service_requests=repo.list_service_requests(conn, room_number=room_number),
-        orders=repo.list_room_service_orders(conn, room_number),
+        service_requests=repo.list_service_requests(conn, booking_id=booking.id),
+        orders=repo.list_room_service_orders(conn, booking.id),
         booking_changes=repo.list_booking_changes(conn, booking.id),
         preferences=repo.list_preferences(conn, booking.guest.id),
+        appointments=appointments.for_booking(conn, booking.id),
+        room_type_code=booking.room_type_code,
         ratings=guest_service.ratings_for_booking(conn, booking.id),
     )
 

@@ -385,6 +385,11 @@ export function t(lang: Lang): Strings {
 type Labels = { de: string; en: string } & Partial<Record<Lang, string>>
 
 const toolLabels: Record<string, Labels> = {
+  check_appointment_times: { de: 'Freie Zeiten geprüft', en: 'Checked free times', fr: 'Créneaux vérifiés', es: 'Horas libres consultadas', it: 'Orari liberi verificati' },
+  book_appointment: { de: 'Termin reservieren', en: 'Reserve an appointment', fr: 'Réserver un rendez-vous', es: 'Reservar una cita', it: 'Prenotare un appuntamento' },
+  get_my_bill: { de: 'Rechnung abgerufen', en: 'Checked the bill', fr: 'Note consultée', es: 'Cuenta consultada', it: 'Conto consultato' },
+  plan_my_day: { de: 'Tag geplant', en: 'Planned the day', fr: 'Journée planifiée', es: 'Día planificado', it: 'Giornata pianificata' },
+  book_room: { de: 'Zimmer buchen', en: 'Book a room', fr: 'Réserver une chambre', es: 'Reservar una habitación', it: 'Prenotare una camera' },
   search_hotel_knowledge: {
     de: 'Wissensdatenbank durchsucht',
     en: 'Searched the knowledge base',

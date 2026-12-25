@@ -1,15 +1,13 @@
 import { ArrowDown, ArrowUp, LoaderCircle, Mic, RotateCcw, Square, UtensilsCrossed, Volume2, VolumeX, X } from 'lucide-react'
 import { type FormEvent, type KeyboardEvent, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
-import type { Facility, StayOverview, Transcription, VoiceMeta } from '../lib/api'
+import type { StayOverview, Transcription, VoiceMeta } from '../lib/api'
 import type { ExplainTopic } from '../lib/explain'
 import { GUEST_TEXT } from '../lib/guestText'
-import { greeting, type Lang, t } from '../lib/i18n'
-import { speak, stopSpeaking, ttsSupported } from '../lib/speech'
-import { EmergencyBanner } from './EmergencyBanner'
+import { type Lang, t } from '../lib/i18n'
+import { SpeechQueue, stopSpeaking, ttsSupported } from '../lib/speech'
+import { st } from '../lib/stayText'
 import { HotelMessages } from './HotelMessages'
 import { MessageBubble } from './MessageBubble'
-import { RoomMenu } from './RoomMenu'
-import { StayPanel } from './StayPanel'
 import { useChat } from './useChat'
 import { useVoice } from './useVoice'
 
@@ -17,7 +15,6 @@ interface Props {
   lang: Lang
   room: string | null
   stay: StayOverview | null
-  facilities: Facility[]
   refreshStay: () => void
   onOpenTrace: (traceId: string) => void
   learning: boolean
@@ -27,13 +24,18 @@ interface Props {
   resetSignal?: number
   /** Version 8.2: after an accepted room change the guest view follows the guest to the new room */
   onRoom?: (room: string) => void
+  /** the chat stays mounted behind the other pages */
+  visible: boolean
+  /** a question typed on the start page */
+  ask: { id: number; text: string } | null
+  onAsked: () => void
+  onMenu: () => void
 }
 
 export function GuestView({
   lang,
   room,
   stay,
-  facilities,
   refreshStay,
   onOpenTrace,
   learning,
@@ -41,10 +43,13 @@ export function GuestView({
   onSession,
   resetSignal = 0,
   onRoom,
+  visible,
+  ask,
+  onAsked,
+  onMenu,
 }: Props) {
   const s = t(lang)
   const g = GUEST_TEXT[lang]
-  const [menuOpen, setMenuOpen] = useState(false)
   // Short hints above the input (voice review, architecture switch, lost history)
   const [notice, setNotice] = useState<string | null>(null)
   // The server no longer knows the earlier messages (e.g. after a restart): say so instead of pretending.
@@ -62,7 +67,8 @@ export function GuestView({
   const [readAloud, setReadAloud] = useState(true)
   // A transcript the guest is checking in the input field (low confidence): sent as voice on submit.
   const voiceDraft = useRef<{ meta: VoiceMeta; original: string } | null>(null)
-  const spokenIds = useRef(new Set<string>())
+
+  const speech = useRef<{ id: string; queue: SpeechQueue } | null>(null)
 
   const onTranscript = (r: Transcription) => {
     const meta: VoiceMeta = {
@@ -95,18 +101,34 @@ export function GuestView({
     void voice.start()
   }
 
-  // Read answers to spoken messages aloud once they are complete (or waiting for a confirmation).
+  // Version 11: answers to spoken messages are read aloud sentence by sentence while the rest is still being written.
+  // Restored messages (from before this page was opened) are never read: only answers seen while they were written.
   useEffect(() => {
     const last = messages.at(-1)
-    if (!readAloud || !last || last.role !== 'agent' || last.channel !== 'voice') return
-    if (last.status !== 'done' && last.status !== 'awaiting') return
-    if (spokenIds.current.has(last.id) || !last.text) return
-    spokenIds.current.add(last.id)
-    const guest = [...messages].reverse().find((m) => m.role === 'guest' && m.voice)
-    void speak(last.text, guest?.voice?.language ?? lang)
+    if (!last || last.role !== 'agent' || last.channel !== 'voice') return
+    if (speech.current?.id !== last.id) {
+      if (last.status !== 'streaming') return
+      const guest = [...messages].reverse().find((m) => m.role === 'guest' && m.voice)
+      speech.current = { id: last.id, queue: new SpeechQueue(guest?.voice?.language ?? lang) }
+    }
+    if (readAloud && last.status !== 'error') speech.current.queue.update(last.text, last.status !== 'streaming')
   }, [messages, readAloud, lang])
 
   useEffect(() => () => stopSpeaking(), [])
+
+  // A question from the start page is sent like a typed one – or waits in the input while an answer is running.
+  const takeQuestion = useEffectEvent((text: string) => {
+    if (busy || pending) setDraft(text)
+    else void send(text)
+    onAsked()
+  })
+  useEffect(() => {
+    if (ask) takeQuestion(ask.text)
+  }, [ask])
+  // Hidden pages cannot scroll: when the chat comes back, go to where the conversation is.
+  useEffect(() => {
+    if (visible && listRef.current) listRef.current.scrollTop = listRef.current.scrollHeight
+  }, [visible])
 
   // Switching the guest starts a fresh conversation.
   const onRoomChange = useEffectEvent(() => void reset())
@@ -162,15 +184,13 @@ export function GuestView({
     if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) submit(e)
   }
 
-  const name = stay ? `, ${stay.guest_first_name}` : ''
-
   return (
-    <div className="mx-auto grid h-full max-w-7xl grid-cols-1 gap-6 px-4 py-5 sm:px-6 lg:grid-cols-[minmax(0,1fr)_340px]">
-      <section className="card flex min-h-0 flex-col overflow-hidden" aria-label="Chat">
+    <div className="mx-auto h-full max-w-4xl sm:px-6 sm:py-5">
+      <section className="flex h-full min-h-0 flex-col overflow-hidden border-line bg-card/80 sm:rounded-3xl sm:border sm:shadow-[var(--shadow-card)]" aria-label="Chat">
         <div className="flex items-center gap-3 border-b border-line px-5 py-3">
-          <span className="relative flex size-9 shrink-0 items-center justify-center rounded-full bg-night font-serif text-sm text-[#f3e7d3] ring-2 ring-brass/60">
+          <span className="relative flex size-9 shrink-0 items-center justify-center rounded-full bg-brass-soft font-serif text-sm text-brass ring-1 ring-brass/60">
             L
-            <span className="absolute -right-0.5 -bottom-0.5 size-2.5 rounded-full bg-emerald-500 ring-2 ring-card" aria-hidden />
+            <span className="absolute -right-0.5 -bottom-0.5 size-2.5 rounded-full bg-ok ring-2 ring-card" aria-hidden />
           </span>
           <span className="min-w-0 leading-tight">
             <span className="block text-sm font-semibold">Maison Lumen</span>
@@ -182,40 +202,18 @@ export function GuestView({
             </span>
           )}
           {stay && (
-            <button type="button" onClick={() => setMenuOpen(true)} aria-label={g.menuOpen} className="btn ml-auto shrink-0 sm:ml-0">
+            <button type="button" onClick={onMenu} aria-label={g.menuOpen} className="btn ml-auto shrink-0 sm:ml-0">
               <UtensilsCrossed className="size-4" aria-hidden /> {g.menu}
             </button>
           )}
         </div>
-        <EmergencyBanner room={room} lang={lang} />
-        <HotelMessages room={room} lang={lang} onMoved={onRoom} />
-        {stay && (
-          <details className="mx-4 mt-3 rounded-xl border border-line bg-card px-4 py-2 text-sm lg:hidden">
-            <summary className="cursor-pointer font-serif">
-              {s.yourStay} · {s.room} {stay.room_number}
-            </summary>
-            <div className="py-3">
-              <StayPanel
-                stay={stay}
-                facilities={[]}
-                lang={lang}
-                learning={learning}
-                onExplain={onExplain}
-                onChanged={refreshStay}
-              />
-            </div>
-          </details>
-        )}
         <div className="relative flex min-h-0 flex-1 flex-col">
         <div ref={listRef} onScroll={onScroll} className="min-h-0 flex-1 space-y-5 overflow-y-auto px-4 py-6 sm:px-6" aria-live="polite">
+          <HotelMessages room={room} lang={lang} onMoved={onRoom} show={1} />
           {messages.length === 0 ? (
             <div className="animate-in mx-auto max-w-xl pt-6 text-center sm:pt-14">
-              <p className="text-xs tracking-[0.3em] text-brass uppercase">Maison Lumen · Altenbrück</p>
-              <div className="mx-auto mt-3 h-px w-16 bg-brass/50" aria-hidden />
-              <h1 className="mt-4 font-serif text-4xl font-light sm:text-5xl">
-                {greeting(lang)}
-                {name}
-              </h1>
+              <span className="mx-auto grid size-16 place-items-center rounded-full bg-brass-soft font-serif text-2xl text-brass ring-1 ring-brass/50" aria-hidden>L</span>
+              <h1 className="page-title mt-5">{st(lang, 'askTitle')}</h1>
               <p className="mt-3 text-muted">{s.welcomeText}</p>
               <div className="mt-8 flex flex-wrap justify-center gap-2">
                 {s.quick.map((q) => (
@@ -398,19 +396,6 @@ export function GuestView({
         </form>
         <p className="pb-3 text-center text-[11px] text-muted">{s.simulation}</p>
       </section>
-
-      {menuOpen && room && <RoomMenu room={room} lang={lang} onClose={() => setMenuOpen(false)} onOrdered={refreshStay} />}
-
-      <aside className="hidden min-h-0 overflow-y-auto pb-2 lg:block">
-        <StayPanel
-          stay={stay}
-          facilities={facilities}
-          lang={lang}
-          learning={learning}
-          onExplain={onExplain}
-          onChanged={refreshStay}
-        />
-      </aside>
     </div>
   )
 }

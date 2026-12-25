@@ -307,9 +307,14 @@ def get_daily_specials(conn: sqlite3.Connection, day: date) -> list[DailySpecial
 # --- Service requests -------------------------------------------------------
 
 def list_service_requests(
-    conn: sqlite3.Connection, room_number: str | None = None, open_only: bool = False
+    conn: sqlite3.Connection, room_number: str | None = None, open_only: bool = False, booking_id: int | None = None
 ) -> list[ServiceRequest]:
+    """`booking_id`: only this stay. Whoever shows requests to a GUEST must pass it – by room alone, the guest would
+    also read what earlier guests of the room had reported (found in Version 11)."""
     clauses, params = [], []
+    if booking_id is not None:
+        clauses.append("booking_id = ?")
+        params.append(booking_id)
     if room_number:
         clauses.append("room_number = ?")
         params.append(room_number)
@@ -318,7 +323,7 @@ def list_service_requests(
     where = f" WHERE {' AND '.join(clauses)}" if clauses else ""
     rows = conn.execute(
         "SELECT r.*, s.first_name AS assigned_to FROM service_requests r LEFT JOIN staff s ON s.id = r.assigned_staff_id"
-        f"{where.replace('room_number', 'r.room_number').replace('status', 'r.status')} ORDER BY r.created_at DESC",
+        f"{where.replace('room_number', 'r.room_number').replace('booking_id', 'r.booking_id').replace('status', 'r.status')} ORDER BY r.created_at DESC",
         params)
     return [ServiceRequest(**_row(r)) for r in rows]
 
@@ -424,10 +429,11 @@ def create_room_service_order(
                             special_requests=special_requests, total=quote.total, created_at=now, lines=quote.lines)
 
 
-def list_room_service_orders(conn: sqlite3.Connection, room_number: str) -> list[RoomServiceOrder]:
+def list_room_service_orders(conn: sqlite3.Connection, booking_id: int) -> list[RoomServiceOrder]:
+    """Orders of one stay (not of the room: earlier guests are none of this guest's business)."""
     orders = []
-    for row in conn.execute("SELECT * FROM room_service_orders WHERE room_number = ? ORDER BY created_at DESC",
-                            (room_number,)):
+    for row in conn.execute("SELECT * FROM room_service_orders WHERE booking_id = ? ORDER BY created_at DESC",
+                            (booking_id,)):
         lines = [
             QuotedLine(menu_item_id=r["menu_item_id"], name_de=r["name_de"], name_en=r["name_en"],
                        quantity=r["quantity"], unit_price=r["unit_price"],

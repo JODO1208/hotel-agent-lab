@@ -83,9 +83,12 @@ def add_case(conn: sqlite3.Connection, eval_dir: Path, request_id: int) -> dict:
                 + (f" – {c['reason']}" if c["reason"] else "") + (f" ({c['staff']})" if c["staff"] else ""),
         "source_request_id": request_id,
     }
-    cases.append(case)
+    write_cases(eval_dir, [*cases, case])
+    return case
+
+
+def write_cases(eval_dir: Path, cases: list[dict]) -> None:
     eval_dir.mkdir(parents=True, exist_ok=True)
     (eval_dir / FEEDBACK_FILE).write_text(json.dumps(
         {"reference_date": "2026-12-01", "notes": "Created from team corrections (AI Lab → Team-Feedback).",
          "cases": cases}, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
-    return case

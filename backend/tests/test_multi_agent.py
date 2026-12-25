@@ -161,3 +161,36 @@ def test_tasks_of_the_same_specialist_are_merged(make_multi_client):
     trace = _trace(client, events)
     assert len(trace["plan"]) == 1 and "WLAN" in trace["plan"][0]["request"] and "Frühstück" in trace["plan"][0]["request"]
     assert events[-1]["answer"].count("Lumen-Guest") == 1
+
+
+def test_finished_parts_survive_the_time_limit(settings):
+    """Version 11: the second specialist hangs – the guest still hears that the towels are ordered."""
+    import asyncio
+    from typing import Any
+
+    from tests.fake_model import ScriptedToolModel
+
+    class HangsAfterTwoCalls(ScriptedToolModel):
+        calls: Any = 0
+
+        async def _astream(self, messages, stop=None, run_manager=None, **kwargs):
+            self.calls += 1
+            if self.calls > 2:
+                await asyncio.sleep(30)
+            async for chunk in super()._astream(messages, stop=stop, run_manager=run_manager, **kwargs):
+                yield chunk
+
+    base = planned(tasks=[("housekeeping", "Zwei Handtücher"), ("dining", "Was gibt es heute Abend?")])
+    model = HangsAfterTwoCalls(plan=base.plan, messages=iter([
+        tool_call("create_service_request", {"department": "housekeeping", "category": "towels",
+                                             "description": "2 Handtücher", "priority": "normal"}),
+        answer("Zwei Handtücher sind unterwegs.")]))
+    multi = settings.model_copy(update={"agent_mode": "multi", "agent_timeout_seconds": 2.0})
+    app = create_app(multi, chat_model=model, embeddings=HashingEmbeddings())
+    app.dependency_overrides[get_settings] = lambda: multi
+    with TestClient(app) as client:
+        events = _chat(client, "Zwei Handtücher bitte – und was gibt es heute Abend?")
+        assert events[-1]["type"] == "final"
+        assert events[-1]["answer"].startswith("Zwei Handtücher sind unterwegs.\n\nFür den Rest")
+        trace = _trace(client, events)
+        assert trace["status"] == "timeout" and "1 finished part" in trace["validation"]

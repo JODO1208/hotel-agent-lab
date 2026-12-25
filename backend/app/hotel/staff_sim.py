@@ -17,7 +17,7 @@ import sqlite3
 from collections import deque
 from datetime import date, datetime, time
 
-from app.hotel import clock, downtime, emergency, guest_sim, proactive, shifts, simulation, team
+from app.hotel import appointments, clock, downtime, emergency, guest_sim, proactive, shift_plan, shifts, simulation, team
 from app.hotel.repository import NotFoundError
 
 # Shifts are stored per person since Version 7.4 (staff table, from app/db/staff_data.py) – including the night
@@ -125,8 +125,14 @@ def tick(conn: sqlite3.Connection) -> int:
     # 1) Shifts and breaks – nobody leaves in the middle of a task (they finish it first)
     for s in staff:
         shift = shift_of(s)
-        if shift is None:
-            continue  # no shift plan: leave this person alone
+        if shift is None:  # no shift plan: leave this person alone – unless today is their day off (Version 11)
+            if s.presence != "off" and s.id not in work and shift_plan.day_off(conn, s.id):
+                for a in conn.execute("SELECT id FROM alerts WHERE staff_id = ? AND status = 'pending'", (s.id,)).fetchall():
+                    _safe(team.respond_alert, conn, a["id"], s.id, False)
+                team.set_presence(conn, s.id, "off")
+                _say(conn, f"{s.first_name} hat heute frei")
+                actions += 1
+            continue
         on_shift = shift.minutes_in(now) is not None
         busy = s.id in work
         row = conn.execute("SELECT break_started_at, break_taken_on FROM staff WHERE id = ?", (s.id,)).fetchone()
@@ -294,6 +300,7 @@ def hotel_tick(conn: sqlite3.Connection, escalation_minutes: float, detect_pause
             _say(conn, "Feuerwehr: Feuer gelöscht (Übung) – Entwarnung durch die Rezeption möglich")
         return 2.0
     autopilot = advance(conn, escalation_minutes)
+    appointments.remind_due(conn)  # Version 11
     proactive.tick(conn)  # Version 8.2: occasions for a message on the hotel's own initiative
     if speed >= 300:
         return 0.5
@@ -303,6 +310,7 @@ def hotel_tick(conn: sqlite3.Connection, escalation_minutes: float, detect_pause
 def advance(conn: sqlite3.Connection, escalation_minutes: float, staff: bool | None = None) -> bool:
     """Everything due at the current hotel time: day events, simulated staff (if on), escalation.
     Also used step by step by the day simulation (Version 7.3). Returns whether the staff autopilot ran."""
+    shift_plan.apply(conn)  # Version 11: today's shifts from the plan
     done = simulation.run_due(conn)
     for day in done["days"]:
         _say(conn, f"Neuer Hoteltag: {date.fromisoformat(day):%d.%m.%Y}")

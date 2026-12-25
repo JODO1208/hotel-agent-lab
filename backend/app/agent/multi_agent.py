@@ -63,6 +63,7 @@ from app.agent.workflow import (
     unsupported_time_problem,
     ROOM_SERVICE_BLOCKED,
 )
+from app.agent.stated import missing_detail, wrong_day
 from app.config import Settings
 
 log = logging.getLogger("hotel_agent_lab.multi_agent")
@@ -201,7 +202,7 @@ def build_multi_agent(model: BaseChatModel, settings: Settings, checkpointer: Ba
         else:
             problem = (simulated_claim_problem(tool_msgs, answer)
                        or wrong_language_problem(answer, state.get("language"))
-                       or unbacked_claim_problem(answer)
+                       or unbacked_claim_problem(answer, tool_msgs)
                        or unbacked_order_problem(answer, tool_msgs)
                        or unsupported_time_problem(answer, tool_msgs, state.get("messages", [])))
 
@@ -253,12 +254,15 @@ def build_multi_agent(model: BaseChatModel, settings: Settings, checkpointer: Ba
         if name not in allowed:
             return ToolMessage(content=f"Error: tool '{name}' is not available for this specialist.",
                                tool_call_id=request.tool_call["id"], name=name, status="error")
-        if name in ("book_late_checkout", "extend_stay") and not stay_action_requested(name, state.get("messages", [])):
+        if not stay_action_requested(name, state.get("messages", [])):
             return ToolMessage(content=STAY_ACTION_BLOCKED, tool_call_id=request.tool_call["id"], name=name,
                                status="error")
         if name == "order_room_service" and not room_service_requested(state.get("messages", [])):
             return ToolMessage(content=ROOM_SERVICE_BLOCKED, tool_call_id=request.tool_call["id"], name=name,
                                status="error")
+        if (missing := wrong_day(name, request.tool_call["args"], state.get("messages", []), request.runtime.context.today)
+                or missing_detail(name, request.tool_call["args"], state.get("messages", []), _guest_name(request.runtime.context))):
+            return ToolMessage(content=missing, tool_call_id=request.tool_call["id"], name=name, status="error")
         if name in CONFIRMATION_TOOLS:
             last_ai = next((m for m in reversed(scratch) if isinstance(m, AIMessage)), None)
             gated = [tc["id"] for tc in (last_ai.tool_calls if last_ai else []) if tc["name"] in CONFIRMATION_TOOLS]

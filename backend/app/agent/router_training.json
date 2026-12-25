@@ -45,7 +45,15 @@
       "Quiero alargar mi estancia una noche.",
       "Posso fare il check-out alle 14?",
       "Vorrei prolungare il soggiorno di una notte.",
-      "Wie viele Nächte habe ich gebucht?"
+      "Wie viele Nächte habe ich gebucht?",
+      "Was steht bisher auf meiner Rechnung?",
+      "Wie viel muss ich bei der Abreise insgesamt zahlen?",
+      "Kann ich meine Zimmerrechnung einmal sehen?",
+      "How much is on my room bill so far?",
+      "Can you show me everything charged to my room?",
+      "Quel est le total de ma note pour l'instant ?",
+      "¿Cuánto llevo gastado en la habitación hasta ahora?",
+      "A quanto ammonta il mio conto finora?"
     ],
     "availability": [
       "Habt ihr nächstes Wochenende noch ein Doppelzimmer frei?",
@@ -63,7 +71,14 @@
       "Avete una camera libera dal 5 al 7 marzo?",
       "Quanto costa una doppia per due notti a febbraio?",
       "Könnte ich für Silvester noch ein Zimmer buchen?",
-      "Is the river view room free in two weeks?"
+      "Is the river view room free in two weeks?",
+      "Ich möchte ein Doppelzimmer vom 3. bis 6. Februar buchen.",
+      "Buchen Sie mir bitte die Suite für das zweite Januarwochenende.",
+      "I'd like to book a double room from 5 to 8 March.",
+      "Please book the junior suite for two people next weekend.",
+      "Je souhaite réserver une chambre double du 10 au 12 février.",
+      "Quisiera reservar una habitación para dos personas del 4 al 7 de marzo.",
+      "Vorrei prenotare una camera doppia dal 2 al 5 febbraio."
     ],
     "dining": [
       "Was ist das Tagesgericht?",
@@ -85,7 +100,15 @@
       "Cosa c'è da mangiare stasera al ristorante?",
       "Vorrei ordinare una pizza in camera.",
       "Gibt es heute Abend Fisch?",
-      "Is the chocolate cake gluten-free?"
+      "Is the chocolate cake gluten-free?",
+      "Ich möchte morgen Abend einen Tisch bei euch im Restaurant reservieren.",
+      "Haben Sie um halb acht noch einen Tisch für vier?",
+      "Bitte einen Fensterplatz im Hotelrestaurant, heute 20 Uhr, zwei Personen.",
+      "Could I reserve a table in your restaurant for tomorrow at eight?",
+      "Is there a free table for two in the hotel restaurant tonight?",
+      "Je voudrais réserver une table au restaurant de l'hôtel pour demain soir.",
+      "¿Me reserva una mesa en su restaurante para cuatro a las nueve?",
+      "Vorrei prenotare un tavolo nel vostro ristorante per domani sera."
     ],
     "housekeeping": [
       "Könnt ihr bitte mein Zimmer heute noch reinigen?",
@@ -176,7 +199,19 @@
       "Che tempo farà domani?",
       "Gibt es hier ein Museum, das sich lohnt?",
       "Can you book me an airport transfer?",
-      "Wo ist die nächste Apotheke?"
+      "Wo ist die nächste Apotheke?",
+      "Kann ich morgen Nachmittag eine Massage buchen?",
+      "Wann ist im Spa ein Massagetermin frei?",
+      "Was könnten wir morgen den ganzen Tag unternehmen? Bitte einen Plan.",
+      "Stellen Sie uns einen Tagesablauf mit Sehenswürdigkeiten zusammen.",
+      "I'd like to book a massage for Saturday morning.",
+      "Put together an itinerary for our day in town, please.",
+      "Avez-vous un créneau libre pour un massage demain ?",
+      "Pouvez-vous organiser notre journée de demain en ville ?",
+      "¿Hay hora libre para un masaje mañana por la tarde?",
+      "Prepárenos un plan para pasar el día en la ciudad.",
+      "Vorrei prenotare un massaggio per domani mattina.",
+      "Ci organizza un programma per la giornata di domani?"
     ],
     "preferences": [
       "Bitte merk dir, dass ich laktoseintolerant bin.",

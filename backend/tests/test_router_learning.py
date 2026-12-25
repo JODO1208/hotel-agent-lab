@@ -233,3 +233,18 @@ def test_holdout_is_disjoint_from_training_and_test():
 def test_holdout_messages_are_never_learned(learning):
     _, store = learning
     assert store.add("what is on the menu 1", "dining", "teacher", status="pending") == "test_set"
+
+
+def test_new_hand_written_sentences_trigger_one_retraining(settings, monkeypatch):
+    """Version 11: after an update with new base sentences a model that has learned before is retrained – once."""
+    from app.agent import router_learning as rl
+    from tests.conftest import HashingEmbeddings
+
+    store = rl.LearningStore(settings.router_model_path.parent)
+    assert rl.learn(settings, HashingEmbeddings())["status"] == "waiting"  # nothing learned yet: no reason
+    data = store.load()
+    data["live_version"] = 0
+    store.save(data)
+    first = rl.learn(settings, HashingEmbeddings())
+    assert first["status"] in ("promoted", "rejected") and first["new"] == 0
+    assert rl.learn(settings, HashingEmbeddings())["status"] == "waiting"

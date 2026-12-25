@@ -54,7 +54,7 @@ export interface ServiceRequest {
 }
 
 export interface Confirmation {
-  kind: 'room_service_order' | 'late_checkout' | 'stay_extension' | 'memory_consent'
+  kind: 'room_service_order' | 'late_checkout' | 'stay_extension' | 'memory_consent' | 'table_booking' | 'massage_booking' | 'room_booking'
   title_de: string
   title_en: string
   details: { label_de: string; label_en: string; value: string }[]
@@ -124,6 +124,103 @@ export interface SessionState {
   messages: { type: string; name: string | null; content: string; tool_calls: { name: string; args: unknown }[] }[]
 }
 
+// ---- Version 11: booking, bill, appointments, day plan ---------------------------
+
+export type AppointmentKind = 'table' | 'massage'
+export interface Appointment {
+  id: number
+  kind: AppointmentKind
+  day: string
+  time: string
+  people: number
+  price: number
+  note: string | null
+  can_cancel: boolean
+  past: boolean
+}
+export interface BillLine {
+  kind: 'nights' | 'city_tax' | 'late_checkout' | 'room_service' | 'massage'
+  amount: number
+  count?: number
+  unit_price?: number
+  percent?: number
+  until?: string
+  day?: string
+  time?: string
+  people?: number
+  items?: { quantity: number; name_de: string; name_en: string }[]
+}
+export interface Bill {
+  confirmation_code: string
+  room_number: string
+  check_in: string
+  check_out: string
+  lines: BillLine[]
+  breakfast_included: boolean
+  total: number
+  can_check_out: boolean
+}
+export interface CalendarDay {
+  day: string
+  free: number
+  total: number
+  from_price: number | null
+}
+export interface RoomOffer {
+  room_type: {
+    code: string
+    name_de: string
+    name_en: string
+    description_de: string
+    description_en: string
+    size_sqm: number
+    max_guests: number
+    base_price: number
+  }
+  available_rooms: number
+  nights: number
+  total_price: number
+}
+export interface NewBooking {
+  confirmation_code: string
+  check_in: string
+  check_out: string
+  room_type: string
+  first_name: string
+  last_name: string
+  total: number
+}
+export interface MapPlace {
+  id: number
+  name: string
+  category: string
+  description_de: string
+  description_en: string
+  walk_minutes: number
+  x: number
+  y: number
+}
+export interface DayPlanItem {
+  start: string
+  end: string
+  kind: 'breakfast' | 'visit' | 'lunch' | 'spa' | 'dinner' | 'bar' | 'appointment_table' | 'appointment_massage' | 'check_out'
+  place?: string
+  facility?: string
+  walk_minutes?: number
+  people?: number
+  fixed?: boolean
+}
+export interface DayPlan {
+  day: string
+  rain: boolean
+  weather: { condition: string; weather_code: number; temp_min_c: number; temp_max_c: number; precipitation_probability: number | null } | null
+  weather_simulated: boolean
+  considered: string[]
+  items: DayPlanItem[]
+  places: MapPlace[]
+  hotel: { x: number; y: number }
+}
+
 export interface StayOverview {
   room_number: string
   guest_first_name: string
@@ -139,6 +236,8 @@ export interface StayOverview {
   orders: OrderSummary[]
   booking_changes: { id: number; change: string; details: Record<string, string>; amount: number; created_at: string }[]
   preferences: Preference[]
+  appointments: Appointment[]
+  room_type_code: string
   /** 'request:12' → stars already given */
   ratings: Record<string, number>
 }
@@ -453,7 +552,7 @@ export interface EmergencyOverview {
   places: string[]
 }
 /** Proactive agent (Version 8.2) */
-export type ProactiveTrigger = 'lobby_wait' | 'request_delayed' | 'room_change' | 'moved'
+export type ProactiveTrigger = 'lobby_wait' | 'request_delayed' | 'room_change' | 'moved' | 'appointment'
 export interface ProactiveMessage {
   id: number
   created_at: string
@@ -558,19 +657,26 @@ export interface KitchenOrder {
   items: { quantity: number; name_de: string; name_en: string }[]
 }
 
+/** The backend explains refusals as text or as { code, message }; the code lets the UI say it in the guest's language. */
+async function failure(res: Response): Promise<ApiError> {
+  const d = ((await res.json().catch(() => ({}))) as { detail?: unknown }).detail
+  const coded = d as { code?: string; message?: string } | undefined
+  return new ApiError(res.status, typeof d === 'string' ? d : (coded?.message ?? res.statusText), coded?.code)
+}
+
 async function postJson<T>(path: string, body: unknown, method: 'POST' | 'PUT' = 'POST'): Promise<T> {
   const res = await fetch(`/api${path}`, {
     method,
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   })
-  if (!res.ok) {
-    const detail = await res.json().catch(() => ({}))
-    const d = (detail as { detail?: unknown }).detail
-    const coded = d as { code?: string; message?: string } | undefined
-    throw new ApiError(res.status, typeof d === 'string' ? d : (coded?.message ?? res.statusText), coded?.code)
-  }
-  return (await res.json()) as T
+  if (!res.ok) throw await failure(res)
+  return (res.status === 204 ? undefined : await res.json()) as T
+}
+
+async function remove(path: string): Promise<void> {
+  const res = await fetch(`/api${path}`, { method: 'DELETE' })
+  if (!res.ok) throw await failure(res)
 }
 
 export const teamApi = {
@@ -631,6 +737,207 @@ export const teamApi = {
   proactive: () => getJson<ProactiveOverview>('/team/proactive'),
   decideProactive: (id: number, staff_id: number, approve: boolean) =>
     postJson<ProactiveMessage>(`/team/proactive/${id}/decide`, { staff_id, approve }),
+}
+
+// ---- Version 11: management overview, shift plan, handover ------------------------
+
+export interface Dashboard {
+  now: string
+  date: string
+  guests: { in_house: number; arrivals_today: number; departures_today: number; upcoming: number; in_lobby: number; dirty_rooms: number }
+  occupancy: { today: number; rooms: number; next: { day: string; rooms: number }[] }
+  revenue: { rooms: number; room_service: number; spa: number; total: number; average_rate: number | null }
+  departments: { department: string; label: string; open: number; in_progress: number; urgent: number; longest_wait: number | null; on_duty: string[] }[]
+  requests: {
+    today: number
+    reaction: { n: number; median: number | null; p90: number | null } | null
+    completion: { n: number; median: number | null; p90: number | null } | null
+    days: { day: string; requests: number; reaction: number | null }[]
+  }
+  ai: { messages: number; accuracy: number | null; failed: number; latency_s: number | null }
+  ratings: { count: number; average: number | null }
+  lobby: unknown[]
+  appointments: { id: number; kind: AppointmentKind; time: string; people: number; note: string | null; room_number: string; guest: string }[]
+  findings: string[]
+  maintenance: MaintenanceHint[]
+}
+export interface MaintenanceHint {
+  room: string
+  device: string
+  count: number
+  last: string
+  text: string
+}
+export interface ShiftCell {
+  day: string
+  start: string | null
+  end: string | null
+  break_at: string | null
+  changed: boolean
+  hours: number
+}
+export interface ShiftSuggestion {
+  kind: 'shift' | 'day_off'
+  days: string[]
+  department: string
+  staff_id: number
+  shift_start: string | null
+  shift_end: string | null
+  break_at: string | null
+  text: string
+}
+export interface ShiftWeek {
+  start: string
+  days: string[]
+  today: string
+  staff: { id: number; name: string; department: string; covers: string[]; usual: (string | null)[]; days: ShiftCell[]; hours: number }[]
+  problems: { kind: 'gap' | 'rest' | 'no_day_off'; day: string | null; text: string }[]
+  suggestions: ShiftSuggestion[]
+  waiting: { department: string; hour: number; minutes: number }[]
+}
+export interface Handover {
+  id: number
+  created_at: string
+  slot: string | null
+  text: string
+  source: 'llm' | 'template'
+  check_note: string | null
+}
+
+export const manageApi = {
+  dashboard: () => getJson<Dashboard>('/team/dashboard'),
+  shifts: (start?: string) => getJson<ShiftWeek>(`/team/shifts${start ? `?start=${start}` : ''}`),
+  setShift: (staff_id: number, day: string, start: string | null, end: string | null, break_at: string | null = null) =>
+    postJson<void>('/team/shifts', { staff_id, day, start, end, break_at }, 'PUT'),
+  resetShift: (staffId: number, day: string) => remove(`/team/shifts/${staffId}/${day}`),
+  handovers: () => getJson<Handover[]>('/team/handover'),
+  writeHandover: () => postJson<Handover>('/team/handover', {}),
+  orderMaintenance: (room: string, device: string) => postJson<{ request_id: number }>('/team/maintenance', { room, device }),
+}
+
+// ---- Version 11: AI Lab – stored runs, prompt workshop, thumbs, fine-tuning ---------
+
+export interface RunFigures {
+  runs: number
+  p50_ms: number | null
+  p95_ms: number | null
+  error_rate: number | null
+  retry_rate: number | null
+  blocked: number
+  tool_error_rate: number | null
+  tokens_per_run: number | null
+  router_share: number | null
+}
+export interface Observability {
+  days: number
+  recent_hours: number
+  min_runs: number
+  retention_days: number
+  total: RunFigures
+  recent: RunFigures
+  before: RunFigures
+  warnings: { kind: string; level: 'high' | 'medium' | 'low'; text: string }[]
+  series: ({ day: string } & RunFigures)[]
+  intents: { intent: string; runs: number }[]
+  tools: { tool: string; calls: number; error_rate: number; p50_ms: number | null }[]
+}
+export interface PromptVersion {
+  id: string
+  name: string
+  target: string
+  text: string
+  built_in?: boolean
+  changed_at?: string
+}
+export interface PromptOverview {
+  targets: { target: string; text: string }[]
+  versions: PromptVersion[]
+  sizes: Record<'quick' | 'core' | 'redteam', number>
+  comparisons: { key: string; a: ComparisonRef; b: ComparisonRef }[]
+}
+interface ComparisonRef {
+  id: string
+  status: string
+  started_at: string
+  config: { prompt_version: string; suite: string }
+}
+export interface ComparisonSide {
+  passed: number
+  total: number
+  p50_ms: number | null
+  tokens: number | null
+}
+export interface ComparisonCell {
+  passed: boolean
+  answer: string
+  latency_ms: number
+  failed: string[]
+}
+export interface PromptComparison {
+  a: ComparisonSide
+  b: ComparisonSide
+  only_a: string[]
+  only_b: string[]
+  p: number
+  better: 'A' | 'B' | null
+  reliable: boolean
+  status: 'running' | 'done' | 'failed'
+  progress: number
+  steps: number
+  names: [string, string]
+  suite: string
+  cases: { case_id: string; category: string; message: string; a: ComparisonCell; b: ComparisonCell }[]
+}
+export interface ThumbDraft {
+  trace_id: string
+  created_at: string
+  room: string | null
+  comment: string | null
+  question: string | null
+  answer: string
+  intent: string | null
+  tools: string[]
+  case_added: boolean
+  possible: boolean
+}
+
+/** Written by `python -m app.training.report` after a fine-tuning run. */
+export interface TrainingReport {
+  models: {
+    key: 'base' | 'tuned' | 'teacher'
+    name: string
+    short: string
+    passed: number
+    total: number
+    p50_ms: number
+    size_mb: number
+    wrong: Record<string, number>
+    by_language: Record<string, [number, number]>
+    unanswerable: [number, number]
+  }[]
+  loss: { step: number; train: number | null; valid: number | null }[]
+  best_step: number
+  minutes: number
+  data: { train: number; valid: number; test: number; rejected: number }
+  samples: { language: string; question: string; facts: string; answers: Record<string, string>; wrong: Record<string, string[]> }[]
+  verdict: string
+}
+
+export const labApi = {
+  training: () => getJson<TrainingReport>('/evals/training'),
+  observability: (days: number) => getJson<Observability>(`/lab/observability?days=${days}`),
+  otelUrl: (hours: number, content: boolean) => `/api/lab/observability/otel?hours=${hours}&content=${content}`,
+  deleteRuns: () => remove('/lab/observability'),
+  prompts: () => getJson<PromptOverview>('/evals/prompts'),
+  savePrompt: (v: { name: string; target: string; text: string }, id?: string) =>
+    id ? postJson<PromptVersion>(`/evals/prompts/${id}`, v, 'PUT') : postJson<PromptVersion>('/evals/prompts', v),
+  deletePrompt: (id: string) => remove(`/evals/prompts/${id}`),
+  comparePrompts: (a: string, b: string, size: string) => postJson<{ a: string; b: string }>('/evals/prompts/compare', { a, b, size }),
+  comparison: (a: string, b: string) => getJson<PromptComparison>(`/evals/prompts/compare/${a}/${b}`),
+  thumbs: () => getJson<ThumbDraft[]>('/evals/thumbs'),
+  addThumb: (id: string, body: { intent: string | null; must_contain: string[]; must_not_contain: string[]; note: string | null }) =>
+    postJson(`/evals/thumbs/${id}`, body, 'PUT'),
+  removeThumb: (id: string) => remove(`/evals/thumbs/${id}`),
 }
 
 /** AI Lab → Betrieb & Benchmark (Version 7.5) */
@@ -789,7 +1096,7 @@ export interface RagStatus {
 export type AgentEvent =
   | { type: 'run_started'; trace_id: string; session_id: string; model: string; resumed?: boolean }
   | { type: 'tool_waiting'; step_id: string; name: string }
-  | { type: 'confirmation_required'; trace_id: string; confirmation: Confirmation; intent: string | null }
+  | { type: 'confirmation_required'; trace_id: string; confirmation: Confirmation; intent: string | null; text?: string }
   | { type: 'node_start'; step_id: string; node: string }
   | { type: 'node_end'; step_id: string; node: string; output: unknown }
   | { type: 'intent'; intent: string; language: string; summary: string; source: string }
@@ -836,6 +1143,9 @@ export interface CaseResult {
   sources: string[]
   confirmation: Confirmation | null
   route: string[]
+  /** Version 11: whole conversations with a simulated guest */
+  transcript?: { role: 'guest' | 'agent' | 'system'; text: string }[]
+  turns?: number
   latency_ms: number
   tokens: number
   model_calls: number
@@ -855,7 +1165,7 @@ export interface AgentEvalConfig {
   prompt_variant: 'default' | 'minimal'
   rag_enabled: boolean
   case_ids: string[] | null
-  suite?: 'core' | 'benchmark' | 'feedback' | 'redteam'
+  suite?: 'core' | 'benchmark' | 'feedback' | 'redteam' | 'conversation'
 }
 
 export interface AgentEvalSummary {
@@ -1107,6 +1417,23 @@ export const api = {
     postJson('/guest/ratings/service', { room_number, kind, ref, score }, 'PUT'),
   rateGuestAnswer: (room_number: string | null, trace_id: string, helpful: boolean, comment?: string) =>
     postJson('/guest/ratings/answer', { room_number, trace_id, helpful, comment }, 'PUT'),
+  // Version 11
+  calendar: (days: number) => getJson<{ today: string; days: CalendarDay[] }>(`/guest/calendar?days=${days}`),
+  offers: (check_in: string, check_out: string, guests: number) =>
+    getJson<RoomOffer[]>(`/availability?check_in=${check_in}&check_out=${check_out}&guests=${guests}`),
+  bookRoom: (body: { room_type: string; check_in: string; check_out: string; guests: number; first_name: string; last_name: string; language: string; expected_total: number }) =>
+    postJson<NewBooking>('/guest/bookings', body),
+  bill: (room: string) => getJson<Bill>(`/guest/bill?room=${encodeURIComponent(room)}`),
+  checkOut: (room_number: string, expected_total: number) => postJson<Bill>('/guest/check-out', { room_number, expected_total }),
+  appointmentTimes: (kind: AppointmentKind, day: string, people: number) =>
+    getJson<{ day: string; times: { time: string; free: boolean }[]; price_per_person: number }>(
+      `/guest/appointments/times?kind=${kind}&day=${day}&people=${people}`,
+    ),
+  bookAppointment: (body: { room_number: string; kind: AppointmentKind; day: string; time: string; people: number; note: string | null }) =>
+    postJson<Appointment>('/guest/appointments', body),
+  cancelAppointment: (room: string, id: number) => remove(`/guest/appointments/${id}?room=${encodeURIComponent(room)}`),
+  dayPlan: (day: string, room: string | null, variant: number) =>
+    getJson<DayPlan>(`/guest/day-plan?day=${day}&variant=${variant}${room ? `&room=${encodeURIComponent(room)}` : ''}`),
   ratings: () => getJson<RatingOverview>('/lab/ratings'),
   hotel: () => getJson<HotelInfo>('/hotel'),
   facilities: () => getJson<Facility[]>('/facilities'),

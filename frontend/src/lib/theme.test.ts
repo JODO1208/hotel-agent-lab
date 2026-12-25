@@ -6,7 +6,7 @@ const css = readFileSync(new URL('../index.css', import.meta.url), 'utf8')
 const tokens = (block: string) =>
   Object.fromEntries([...block.matchAll(/--color-([\w-]+):\s*(#[0-9a-f]{6})/g)].map((m) => [m[1], m[2]]))
 const light = tokens(css.slice(css.indexOf('@theme'), css.indexOf(':root[data-theme')))
-const dark = { ...light, ...tokens(css.slice(css.indexOf(':root[data-theme'), css.indexOf('html,'))) }
+const dark = { ...light, ...tokens(css.slice(css.indexOf(':root[data-theme'), css.indexOf(':root {'))) }
 
 function luminance(hex: string): number {
   const [r, g, b] = [1, 3, 5]

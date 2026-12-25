@@ -9,6 +9,7 @@ import json
 import logging
 import re
 from datetime import datetime, timezone
+from pathlib import Path as FilePath
 from typing import Annotated, Literal
 
 import httpx
@@ -22,6 +23,7 @@ from app.evals.store import EvalStore
 log = logging.getLogger("hotel_agent_lab.evals")
 lab_router = APIRouter(prefix="/evals", tags=["lab"])
 RunId = Annotated[str, Path(pattern=r"^[0-9]{8}-[0-9]{6}-[a-f0-9]{4}$")]
+TRAINING_REPORT = FilePath(__file__).parent.parent / "training" / "report.json"
 _MODEL_NAME = re.compile(r"^[A-Za-z0-9._:/-]{1,80}$")
 
 
@@ -281,3 +283,160 @@ def router_learning_rollback(request: Request):
         return router_learning.rollback(request.app.state.settings)
     except ValueError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from None
+
+
+# --- Thumbs down → test case (Version 11) -------------------------------------------------------------------------
+
+from app.agent.intents import TOOLSETS  # noqa: E402
+from app.api.hotel import Db  # noqa: E402
+from app.evals import thumbs, workshop  # noqa: E402
+
+TraceId = Annotated[str, Path(pattern=r"^[a-f0-9]{12}$")]
+Words = Annotated[list[Annotated[str, Field(max_length=120)]], Field(max_length=6)]
+
+
+class ThumbCase(BaseModel):
+    intent: str | None = Field(default=None, max_length=30)
+    must_contain: Words = []
+    must_not_contain: Words = []
+    note: str | None = Field(default=None, max_length=300)
+
+
+@lab_router.get("/thumbs")
+def thumb_drafts(request: Request, conn: Db):
+    return thumbs.drafts(conn, request.app.state.settings.eval_dir, request.app.state.traces.get)
+
+
+@lab_router.put("/thumbs/{trace_id}")
+def add_thumb_case(request: Request, conn: Db, trace_id: TraceId, body: ThumbCase):
+    if body.intent and body.intent not in TOOLSETS:
+        raise HTTPException(status_code=422, detail="Unknown topic")
+    try:
+        return thumbs.add_case(conn, request.app.state.settings.eval_dir, trace_id, body.intent, body.must_contain,
+                               body.must_not_contain, body.note)
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from None
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+
+
+@lab_router.delete("/thumbs/{trace_id}", status_code=204)
+def remove_thumb_case(request: Request, trace_id: TraceId):
+    if not thumbs.remove_case(request.app.state.settings.eval_dir, trace_id):
+        raise HTTPException(status_code=404, detail="No test case for this answer")
+
+
+# --- Prompt workshop (Version 11) ---------------------------------------------------------------------------------
+
+VersionId = Annotated[str, Field(pattern=r"^[a-z0-9]{1,30}$")]
+
+
+class PromptVersion(BaseModel):
+    name: str = Field(max_length=60)
+    target: str = Field(max_length=30)
+    text: str = Field(max_length=workshop.MAX_CHARS)
+
+
+class Comparison(BaseModel):
+    a: VersionId
+    b: VersionId
+    size: Literal["quick", "core", "redteam"] = "quick"
+
+
+def _workshop(action, *args):
+    try:
+        return action(*args)
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from None
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+
+
+@lab_router.get("/prompts")
+def prompt_versions(request: Request):
+    folder = request.app.state.settings.eval_dir
+    pairs: dict[str, dict] = {}
+    for r in _store(request).list():  # both runs of a comparison carry the same label
+        if (r["config"] or {}).get("prompt_version") and r["config"]["label"].startswith("Werkstatt "):
+            side = "b" if r["config"]["label"].endswith(" B") else "a"
+            pairs.setdefault(r["config"]["label"][:-2], {})[side] = {k: r[k] for k in ("id", "status", "progress", "total", "started_at", "config")}
+    return {"targets": workshop.targets(), "versions": workshop.load(folder),
+            "sizes": {s: len(workshop.pick_cases(s, "system", folder)[1]) for s in ("quick", "core", "redteam")},
+            "comparisons": [{"key": k, **p} for k, p in pairs.items() if {"a", "b"} <= set(p)][:12]}
+
+
+@lab_router.post("/prompts", status_code=201)
+def create_prompt(request: Request, body: PromptVersion):
+    return _workshop(workshop.save, request.app.state.settings.eval_dir, body.name, body.target, body.text)
+
+
+@lab_router.put("/prompts/{version_id}")
+def change_prompt(request: Request, version_id: Annotated[str, Path(pattern=r"^[a-z0-9]{1,30}$")], body: PromptVersion):
+    return _workshop(workshop.save, request.app.state.settings.eval_dir, body.name, body.target, body.text, version_id)
+
+
+@lab_router.delete("/prompts/{version_id}", status_code=204)
+def delete_prompt(request: Request, version_id: Annotated[str, Path(pattern=r"^[a-z0-9]{1,30}$")]):
+    if not workshop.delete(request.app.state.settings.eval_dir, version_id):
+        raise HTTPException(status_code=404, detail="Unknown or built-in version")
+
+
+@lab_router.post("/prompts/compare", status_code=202)
+async def compare_prompts(request: Request, body: Comparison):
+    state, folder = request.app.state, request.app.state.settings.eval_dir
+    if body.a == body.b:
+        raise HTTPException(status_code=422, detail="Choose two different versions")
+    if state.eval_task is not None and not state.eval_task.done():
+        raise HTTPException(status_code=409, detail="An evaluation is already running. Please wait for it to finish.")
+    versions = [_workshop(workshop.get, folder, v) for v in (body.a, body.b)]
+    target = next((v["target"] for v in versions if v["target"] != "system"), "system")
+    suite, ids = workshop.pick_cases(body.size, target, folder)
+    first = new_run_id()
+    runs = [AgentEvalRun(id=i, model=state.settings.llm_model, started_at=_now(), total=len(ids), config=AgentEvalConfig(
+        label=f"Werkstatt {first} {side}", suite=suite, case_ids=ids, prompt_version=v["id"]))
+        for i, side, v in zip((first, new_run_id()), "AB", versions)]
+    store, turns = _store(request), workshop.Turns()
+    knowledge = state.knowledge if state.knowledge.ready else None
+    chat_model = getattr(state, "eval_chat_model", None)
+
+    async def one(i: int) -> None:
+        try:
+            await run_agent_eval(runs[i], state.settings, knowledge, chat_model, overrides=workshop.overrides(versions[i]),
+                                 slot=lambda: turns.slot(i))
+        finally:
+            await turns.finish(i)
+
+    async def job() -> None:
+        try:
+            await asyncio.gather(one(0), one(1))
+        finally:
+            for r in runs:
+                store.save(r)
+                store.live.pop(r.id, None)
+
+    for r in runs:
+        store.live[r.id] = r
+    state.eval_task = asyncio.create_task(job())
+    return {"a": runs[0].id, "b": runs[1].id}
+
+
+@lab_router.get("/prompts/compare/{a}/{b}")
+def comparison(request: Request, a: RunId, b: RunId):
+    runs = [_store(request).get(i) for i in (a, b)]
+    if any(r is None or r.kind != "agent" for r in runs):
+        raise HTTPException(status_code=404, detail="Unknown run")
+    names = {v["id"]: v["name"] for v in workshop.load(request.app.state.settings.eval_dir)}
+    out = workshop.compare(*(r.model_dump(mode="json") for r in runs))
+    return {**out, "status": "running" if any(r.status == "running" for r in runs) else "failed" if any(r.status == "failed" for r in runs) else "done",
+            "progress": sum(r.progress for r in runs), "steps": sum(r.total for r in runs),
+            "names": [names.get(r.config.prompt_version, "gelöschte Fassung") for r in runs], "suite": runs[0].config.suite}
+
+
+# --- Fine-tuned small model (Version 11): measured in the terminal, shown in the AI Lab ------------------------------
+
+@lab_router.get("/training")
+def training_report():
+    path = TRAINING_REPORT
+    if not path.exists():
+        raise HTTPException(status_code=404, detail="No fine-tuning has been measured yet")
+    return json.loads(path.read_text(encoding="utf-8"))

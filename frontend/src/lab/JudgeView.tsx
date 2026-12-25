@@ -84,7 +84,7 @@ export function JudgeView() {
     <div className="space-y-5 py-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 className="font-serif text-xl">KI-Prüfer (LLM as a Judge)</h2>
+          <h1 className="page-title">KI-Prüfer (LLM as a Judge)</h1>
           <p className="mt-1 max-w-3xl text-sm text-muted">
             Ein Sprachmodell bewertet die Antworten der Rezeption nach einem festen Raster – hilfreich, belegt, Ton, sicher – und
             prüft Fakten gegen die Werkzeug-Ergebnisse. Du bewertest dieselben Antworten blind. Erst dann zeigt sich, ob man dem

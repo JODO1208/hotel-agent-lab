@@ -26,3 +26,11 @@ def test_round_robin_keeps_the_best_of_every_part():
     assert [r.id for r in merge_round_robin([a, b], 4)] == ["a1", "b1", "a2", "x"]
     assert [r.id for r in merge_round_robin([a], 2)] == ["a1", "a2"]
     assert merge_round_robin([[], []], 4) == []
+
+
+def test_a_list_of_topics_is_searched_topic_by_topic():
+    """Version 11: one question about three topics missed the breakfast passage."""
+    assert split_query("Was sollte ich über das Frühstück, das Parken und den Spa wissen?") == ["das Frühstück", "das Parken", "den Spa"]
+    assert split_query("What should I know about breakfast, parking and the pool?") == ["breakfast", "parking", "the pool"]
+    for one in ("Gibt es Handtücher und einen Bademantel?", "Wann ist Check-in und Check-out?", "Ich reise am Montag, dem 28., mit zwei Kindern und einem Hund an, der sehr groß ist"):
+        assert split_query(one) == [one]

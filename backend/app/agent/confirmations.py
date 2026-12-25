@@ -20,7 +20,8 @@ from typing import Literal
 from langgraph.types import interrupt
 from pydantic import BaseModel
 
-ConfirmationKind = Literal["room_service_order", "late_checkout", "stay_extension", "memory_consent"]
+ConfirmationKind = Literal["room_service_order", "late_checkout", "stay_extension", "memory_consent",
+                           "table_booking", "massage_booking", "room_booking"]
 
 
 class Detail(BaseModel):

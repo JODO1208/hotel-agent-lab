@@ -26,6 +26,14 @@ Wir akzeptieren alle gängigen Kredit- und Debitkarten sowie Apple Pay und Googl
 
 Sprechen Sie uns jederzeit an – die digitale Rezeption nimmt Ihr Anliegen auf und leitet es an die Verantwortlichen weiter. Bei Problemen, die Ihren Aufenthalt stark beeinträchtigen, meldet sich die Duty-Managerin persönlich bei Ihnen.
 
+## Wie buche ich ein Zimmer?
+
+In der App unter „Zimmer buchen“ oder direkt im Chat. Sie wählen Zeitraum, Zimmer und Personenzahl und nennen Ihren Namen. E-Mail-Adresse, Telefonnummer und Kartendaten fragen wir dabei nicht ab.
+
+## Wie reserviere ich einen Tisch im Restaurant Lene?
+
+In der App unter „Termine“ oder im Chat. Reservierungen sind bis zu 21 Tage im Voraus möglich und kostenlos, für höchstens 8 Personen. Eine Stunde vorher erinnern wir Sie.
+
 ## Muss ich Bestellungen und Buchungen bestätigen?
 
 Ja. Room-Service-Bestellungen, ein kostenpflichtiger später Check-out und eine Verlängerung werden erst ausgeführt, wenn Sie sie auf dem Bildschirm **selbst bestätigen**. Vorher sehen Sie alle Positionen und den Gesamtpreis. Ohne Ihre Bestätigung wird nichts bestellt und nichts auf die Zimmerrechnung gesetzt.

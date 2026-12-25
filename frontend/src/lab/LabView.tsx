@@ -1,16 +1,20 @@
-import { Activity, BarChart3, BookOpen, Brain, Gauge, Gavel, MessageSquareWarning, Plug, RefreshCw, Route, Workflow } from 'lucide-react'
+import { RefreshCw, Workflow } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { type AgentMode, api, type Trace } from '../lib/api'
 import type { ExplainTopic } from '../lib/explain'
+import type { LabPage } from '../lib/nav'
 import { AnalyticsView } from './AnalyticsView'
 import { EvalView } from './EvalView'
 import { FeedbackView } from './FeedbackView'
 import { JudgeView } from './JudgeView'
+import { MonitoringView } from './MonitoringView'
+import { PromptWorkshop } from './PromptWorkshop'
 import { RouterView } from './RouterView'
 import { IntegrationsView } from './IntegrationsView'
 import { RagView } from './RagView'
 import { StateView } from './StateView'
 import { TraceDetail } from './TraceDetail'
+import { TrainingView } from './TrainingView'
 
 const statusDot: Record<Trace['status'], string> = {
   running: 'bg-brass animate-pulse',
@@ -20,9 +24,8 @@ const statusDot: Record<Trace['status'], string> = {
   waiting: 'bg-brass',
 }
 
-type LabTab = 'runs' | 'analytics' | 'state' | 'rag' | 'evals' | 'feedback' | 'judge' | 'router' | 'integrations'
-
 interface Props {
+  page: LabPage
   selectedId: string | null
   onSelect: (id: string) => void
   sessionId: string | null
@@ -51,7 +54,7 @@ function ArchitectureSwitch({ onChanged }: { onChanged?: () => void }) {
   if (!mode) return null
   return (
     <label
-      className="ml-auto flex shrink-0 items-center gap-2 pb-2 text-xs text-muted"
+      className="flex items-center gap-2 text-xs text-muted"
       title="Wechseln beendet alle laufenden Gespräche – der Gast-Chat startet neu"
     >
       Architektur
@@ -67,7 +70,7 @@ function ArchitectureSwitch({ onChanged }: { onChanged?: () => void }) {
           }
           setBusy(false)
         }}
-        className="rounded-lg border border-line bg-card px-2 py-1 text-xs text-ink"
+        className="rounded-lg border border-line bg-card px-2 py-1.5 text-xs text-ink"
       >
         {MODES.map((m) => (
           <option key={m.id} value={m.id}>
@@ -79,59 +82,46 @@ function ArchitectureSwitch({ onChanged }: { onChanged?: () => void }) {
   )
 }
 
-export function LabView({ selectedId, onSelect, sessionId, room, learning, onExplain, onArchitectureChange }: Props) {
-  const [tab, setTab] = useState<LabTab>('runs')
-  const tabButton = (id: LabTab, label: string, Icon: typeof Activity) => (
-    <button
-      type="button"
-      onClick={() => setTab(id)}
-      aria-current={tab === id ? 'page' : undefined}
-      className={`inline-flex shrink-0 items-center gap-1.5 border-b-2 px-1 pb-2 text-sm whitespace-nowrap ${
-        tab === id ? 'border-river text-ink' : 'border-transparent text-muted hover:text-ink'
-      }`}
-    >
-      <Icon className="size-4" aria-hidden />
-      {label}
-    </button>
-  )
+/** Pages that begin with their own content; the others bring their own headline. */
+const TITLE: Partial<Record<LabPage, string>> = { evals: 'Evaluation', state: 'State & Gedächtnis', rag: 'Wissen (RAG)', feedback: 'Feedback', integrations: 'Integrationen' }
 
+export function LabView({ page, selectedId, onSelect, sessionId, room, learning, onExplain, onArchitectureChange }: Props) {
   return (
-    <div className="mx-auto flex h-full max-w-7xl flex-col px-4 sm:px-6">
-      <nav className="flex gap-5 overflow-x-auto border-b border-line pt-4" aria-label="AI Lab">
-        {tabButton('runs', 'Agent-Läufe', Activity)}
-        {tabButton('analytics', 'Betrieb & Benchmark', BarChart3)}
-        {tabButton('state', 'State & Gedächtnis', Brain)}
-        {tabButton('rag', 'Wissen (RAG)', BookOpen)}
-        {tabButton('evals', 'Evaluation', Gauge)}
-        {tabButton('feedback', 'Team-Feedback', MessageSquareWarning)}
-        {tabButton('judge', 'KI-Prüfer', Gavel)}
-        {tabButton('router', 'Routing', Route)}
-        {tabButton('integrations', 'Integrationen', Plug)}
-        <ArchitectureSwitch onChanged={onArchitectureChange} />
-      </nav>
-      <div className="min-h-0 flex-1 overflow-y-auto">
-        {tab === 'runs' ? (
-          <RunsPanel selectedId={selectedId} onSelect={onSelect} onExplain={learning ? onExplain : undefined} />
-        ) : tab === 'analytics' ? (
-          <AnalyticsView />
-        ) : tab === 'evals' ? (
-          <EvalView />
-        ) : tab === 'feedback' ? (
-          <FeedbackView />
-        ) : tab === 'judge' ? (
-          <JudgeView />
-        ) : tab === 'router' ? (
-          <RouterView />
-        ) : tab === 'integrations' ? (
-          <IntegrationsView />
-        ) : tab === 'state' ? (
-          <StateView sessionId={sessionId} room={room} learning={learning} onExplain={onExplain} />
-        ) : (
-          <div className="py-6">
-            <RagView />
+    <div className={`mx-auto max-w-6xl px-4 sm:px-8 ${page === 'runs' ? 'flex min-h-full flex-col lg:h-full' : 'pb-8'}`}>
+      {TITLE[page] && <h1 className="page-title pt-6">{TITLE[page]}</h1>}
+      {page === 'runs' ? (
+        <>
+          <div className="flex flex-wrap items-center gap-3 pt-6">
+            <h1 className="page-title flex-1">Agent-Läufe</h1>
+            <ArchitectureSwitch onChanged={onArchitectureChange} />
           </div>
-        )}
-      </div>
+          <RunsPanel selectedId={selectedId} onSelect={onSelect} onExplain={learning ? onExplain : undefined} />
+        </>
+      ) : page === 'monitoring' ? (
+        <MonitoringView />
+      ) : page === 'analytics' ? (
+        <AnalyticsView />
+      ) : page === 'evals' ? (
+        <EvalView />
+      ) : page === 'prompts' ? (
+        <PromptWorkshop />
+      ) : page === 'training' ? (
+        <TrainingView />
+      ) : page === 'feedback' ? (
+        <FeedbackView />
+      ) : page === 'judge' ? (
+        <JudgeView />
+      ) : page === 'router' ? (
+        <RouterView />
+      ) : page === 'integrations' ? (
+        <IntegrationsView />
+      ) : page === 'state' ? (
+        <StateView sessionId={sessionId} room={room} learning={learning} onExplain={onExplain} />
+      ) : (
+        <div className="py-6">
+          <RagView />
+        </div>
+      )}
     </div>
   )
 }
@@ -173,7 +163,7 @@ function RunsPanel({
   const selected = traces.find((tr) => tr.id === selectedId) ?? traces[0] ?? null
 
   return (
-    <div className="grid h-full grid-cols-1 gap-6 py-6 lg:grid-cols-[300px_minmax(0,1fr)]">
+    <div className="grid min-h-0 flex-1 grid-cols-1 gap-6 py-6 lg:grid-cols-[300px_minmax(0,1fr)]">
       <section className="flex min-h-0 flex-col" aria-labelledby="runs-heading">
         <div className="mb-3 flex items-center justify-between">
           <h2 id="runs-heading" className="font-serif text-lg">Letzte Läufe</h2>
@@ -200,7 +190,7 @@ function RunsPanel({
                 </span>
                 <span className="mt-0.5 block pl-4 font-mono text-[11px] text-muted">
                   {new Date(tr.started_at).toLocaleTimeString()} · {tr.room_number ? `#${tr.room_number}` : '—'} ·{' '}
-                  {tr.duration_ms != null ? `${(tr.duration_ms / 1000).toFixed(1)} s` : '…'} · {tr.intent ?? '—'} ·{' '}
+                  {tr.duration_ms != null ? `${(tr.duration_ms / 1000).toFixed(1).replace('.', ',')} s` : '…'} · {tr.intent ?? '—'} ·{' '}
                   {tr.steps.filter((st) => st.type === 'tool_call').length} tools
                 </span>
               </button>
