@@ -5,7 +5,7 @@ import { api, type RagSearch, type RagStatus, type RetrievedChunk } from '../lib
 const EXAMPLES = ['Darf ich meinen Hund mitbringen?', 'Is there a pool?', 'Wo kann ich mein E-Auto laden?', 'Was kostet ein Flug nach Paris?']
 
 function ms(v: number) {
-  return v < 1000 ? `${v.toFixed(v < 10 ? 1 : 0)} ms` : `${(v / 1000).toFixed(1)} s`
+  return v < 1000 ? `${v.toFixed(v < 10 ? 1 : 0).replace('.', ',')} ms` : `${(v / 1000).toFixed(1).replace('.', ',')} s`
 }
 
 function Stage({ label, value, hint }: { label: string; value: string; hint: string }) {

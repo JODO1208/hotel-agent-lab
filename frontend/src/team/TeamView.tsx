@@ -29,11 +29,15 @@ import {
 import { formatHotelTime, HotelClockContext, useHotelClockSource, useHotelNow } from '../lib/hotelClock'
 import { isTyping, matchesFilter, neighbour } from '../lib/teamFilter'
 import { useTeamEvents } from '../lib/teamEvents'
+import { PAGES, type TeamPage } from '../lib/nav'
 import { DayReportView } from './DayReportView'
+import { DashboardView } from './DashboardView'
 import { EmergencyPanel } from './EmergencyPanel'
 import { ProactivePanel } from './ProactivePanel'
+import { HandoverView } from './HandoverView'
 import { HotelPlan } from './HotelPlan'
 import { LobbyPanel } from './LobbyPanel'
+import { ShiftPlanView } from './ShiftPlanView'
 import { figureState } from './figureState'
 import { StaffAvatar } from './StaffFigure'
 
@@ -79,7 +83,12 @@ function readStaffId(): number | null {
   }
 }
 
-export function TeamView() {
+const TITLE: Record<TeamPage, string> = {
+  overview: 'Leitstand', tasks: 'Aufgaben', plan: 'Hotelplan', shifts: 'Schichtplan', handover: 'Übergabe & Wartung', report: 'Tagesbericht',
+}
+const SHOW_DONE_HOURS = 24
+
+export function TeamView({ page: tab, onPage: setTab }: { page: TeamPage; onPage: (p: TeamPage) => void }) {
   const [staff, setStaff] = useState<StaffMember[]>([])
   const [meId, setMeId] = useState<number | null>(readStaffId)
   const [requests, setRequests] = useState<TeamRequest[]>([])
@@ -91,7 +100,6 @@ export function TeamView() {
   const [selected, setSelected] = useState<TeamRequest | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
-  const [tab, setTab] = useState<'tasks' | 'plan' | 'report'>('tasks')
   const [myAlerts, setMyAlerts] = useState<MyAlert[]>([])
   const [lobby, setLobby] = useState<LobbyGuest[]>([])
   const [changes, setChanges] = useState(0) // bumps on every live update (fire alarm panel reloads)
@@ -208,7 +216,7 @@ export function TeamView() {
   const columns: { key: string; title: string; items: TeamRequest[] }[] = [
     { key: 'open', title: 'Offen', items: visible.filter((r) => r.status === 'open') },
     { key: 'in_progress', title: 'In Arbeit', items: visible.filter((r) => r.status === 'in_progress') },
-    { key: 'done', title: 'Erledigt', items: visible.filter((r) => r.status === 'done').slice(0, 8) },
+    { key: 'done', title: 'Erledigt', items: visible.filter((r) => r.status === 'done' && hotelClock.now - new Date(r.completed_at ?? r.created_at).getTime() < SHOW_DONE_HOURS * 3_600_000).slice(0, 8) },
   ]
 
   // Shortcuts (Version 10.6): / search · j k next/previous ticket · 1–3 areas · Esc close
@@ -221,9 +229,7 @@ export function TeamView() {
     if (e.key === '/' && searchRef.current) {
       e.preventDefault()
       searchRef.current.focus()
-    } else if (e.key === '1') setTab('tasks')
-    else if (e.key === '2') setTab('plan')
-    else if (e.key === '3') setTab('report')
+    } else if (/^[1-6]$/.test(e.key)) setTab(PAGES.team[Number(e.key) - 1])
     else if (tab === 'tasks' && me?.department !== 'room_service') {
       if (e.key === 'j') go(1)
       else if (e.key === 'k') go(-1)
@@ -241,28 +247,9 @@ export function TeamView() {
 
   return (
     <HotelClockContext.Provider value={hotelClock}>
-    <div className="mx-auto flex min-h-full max-w-7xl flex-col px-4 pb-8 sm:px-6">
+    <div className="mx-auto flex min-h-full max-w-6xl flex-col px-4 pb-8 sm:px-8">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-3 pt-5 pb-3">
-        <h1 className="font-serif text-2xl">Team</h1>
-        <nav className="flex rounded-full border border-line bg-card p-0.5 text-sm shadow-sm" aria-label="Team-Bereich">
-          {(
-            [
-              ['tasks', 'Aufgaben'],
-              ['plan', 'Hotelplan'],
-              ['report', 'Tagesbericht'],
-            ] as const
-          ).map(([k, label]) => (
-            <button
-              key={k}
-              type="button"
-              onClick={() => setTab(k)}
-              aria-current={tab === k ? 'page' : undefined}
-              className={`rounded-full px-3.5 py-1 transition-colors ${tab === k ? 'bg-ink text-onfill' : 'text-muted hover:text-ink'}`}
-            >
-              {label}
-            </button>
-          ))}
-        </nav>
+        <h1 className="page-title">{TITLE[tab]}</h1>
         <span className="ml-auto flex items-center gap-1.5">
           {clock && (
             <span
@@ -288,7 +275,7 @@ export function TeamView() {
       </div>
 
       {/* Who am I – simulated staff login, presence and filter in one bar */}
-      <div className="card flex flex-wrap items-center gap-x-5 gap-y-3 px-4 py-2.5">
+      <div className={`card flex-wrap items-center gap-x-5 gap-y-3 px-4 py-2.5 ${tab === 'tasks' || tab === 'plan' ? 'flex' : 'hidden'}`}>
         <div className="flex min-w-0 items-center gap-3">
           {me && <StaffAvatar department={me.department} seed={me.id} size={38} state={figureState(me.presence, myBusy)} />}
           <label className="min-w-0">
@@ -375,11 +362,17 @@ export function TeamView() {
       )}
 
       <EmergencyPanel me={me} version={changes} onError={setError} />
-      <ProactivePanel me={me} version={changes} onError={setError} />
+      {(tab === 'tasks' || tab === 'plan') && <ProactivePanel me={me} version={changes} onError={setError} />}
 
-      {myAlerts.length > 0 && <AlertInbox alerts={myAlerts} onRespond={respond} onOpen={refreshSelected} />}
+      {(tab === 'tasks' || tab === 'plan') && myAlerts.length > 0 && <AlertInbox alerts={myAlerts} onRespond={respond} onOpen={refreshSelected} />}
 
-      {tab === 'report' ? (
+      {tab === 'overview' ? (
+        <DashboardView version={changes} onPage={setTab} />
+      ) : tab === 'shifts' ? (
+        <ShiftPlanView version={changes} />
+      ) : tab === 'handover' ? (
+        <HandoverView version={changes} />
+      ) : tab === 'report' ? (
         <DayReportView today={clock?.date ?? null} />
       ) : tab === 'plan' ? (
         <HotelPlan
@@ -425,7 +418,7 @@ export function TeamView() {
                 <span role="status" className="text-xs text-muted">{visible.length} von {requests.length} Aufgaben</span>
               )}
               <span className="ml-auto hidden text-[11px] text-muted lg:inline">
-                <kbd className="font-mono">/</kbd> suchen · <kbd className="font-mono">j</kbd> <kbd className="font-mono">k</kbd> blättern · <kbd className="font-mono">1</kbd>–<kbd className="font-mono">3</kbd> Bereiche
+                <kbd className="font-mono">/</kbd> suchen · <kbd className="font-mono">j</kbd> <kbd className="font-mono">k</kbd> blättern · <kbd className="font-mono">1</kbd>–<kbd className="font-mono">6</kbd> Seiten
               </span>
             </div>
             <div className={`grid gap-3 ${questions.length ? 'md:grid-cols-4' : 'md:grid-cols-3'}`}>
@@ -475,7 +468,7 @@ function AlertInbox({
       <ul className="divide-y divide-line">
         {shown.map(({ alert, request, only_one }) => (
           <li key={alert.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2 text-sm">
-            <span className="rounded-md bg-night px-1.5 py-0.5 font-mono text-[11px] font-semibold text-white">{request.room_number}</span>
+            <span className="rounded-md bg-ink px-1.5 py-0.5 font-mono text-[11px] font-semibold text-onfill">{request.room_number}</span>
             <span className={`chip ${PRIORITY[request.priority].cls}`}>{PRIORITY[request.priority].label}</span>
             <button type="button" onClick={() => onOpen(request.id)} className="order-last w-full min-w-0 text-left hover:text-river sm:order-none sm:w-auto sm:flex-1">
               <span className="line-clamp-1">{request.description}</span>
@@ -564,7 +557,7 @@ function Column({
                 }`}
               >
                 <span className="flex items-center gap-1.5 text-xs">
-                  <span className="rounded-md bg-night px-1.5 py-0.5 font-mono text-[11px] font-semibold text-white">{r.room_number}</span>
+                  <span className="rounded-md bg-ink px-1.5 py-0.5 font-mono text-[11px] font-semibold text-onfill">{r.room_number}</span>
                   {r.priority !== 'normal' && r.priority !== 'low' && (
                     <span className={`chip ${PRIORITY[r.priority].cls}`}>{PRIORITY[r.priority].label}</span>
                   )}

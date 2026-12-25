@@ -103,6 +103,7 @@ export function useChat(roomNumber: string | null, onSettled?: () => void, onCon
         updateAgent(agentId, (m) => ({
           ...m,
           status: 'awaiting',
+          text: ev.text ?? '',
           confirmation: ev.confirmation,
           intent: ev.intent ?? m.intent,
           traceId: ev.trace_id,

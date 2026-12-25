@@ -62,7 +62,7 @@ export function MessageBubble({ message, lang, busy, learning, onOpenTrace, onDe
   }
 
   const waiting = message.status === 'streaming' && !message.text
-  const showBubble = message.status !== 'awaiting' && !(message.confirmation && !message.text)
+  const showBubble = !(message.confirmation && !message.text)
   return (
     <div className="animate-in flex gap-3">
       <div
@@ -194,7 +194,7 @@ export function MessageBubble({ message, lang, busy, learning, onOpenTrace, onDe
         {message.status === 'done' && message.text && ttsSupported() && (
           <button
             type="button"
-            onClick={() => void speak(message.text, lang)}
+            onClick={() => speak(message.text, lang)}
             className="inline-flex items-center gap-1 text-xs text-muted hover:text-river focus-visible:outline-2 focus-visible:outline-river"
           >
             <Volume2 className="size-3" aria-hidden />

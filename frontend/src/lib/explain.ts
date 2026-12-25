@@ -24,6 +24,11 @@ const TOOL_PURPOSE: Record<string, string> = {
   search_hotel_knowledge: 'Durchsucht die Wissensdatenbank (RAG) nach Textstellen, die die Frage beantworten.',
   get_hotel_information: 'Liest strukturierte Hotelfakten (Zeiten, Gebühren, Öffnungszeiten) aus der Datenbank.',
   check_room_availability: 'Prüft in der Datenbank, welche Zimmerkategorien im Zeitraum frei sind, inklusive Preis.',
+  check_appointment_times: 'Rechnet die freien Zeiten für Tisch oder Massage aus: Öffnungszeiten minus Reservierungen. Das Modell nennt nur, was hier zurückkommt.',
+  book_appointment: 'Reserviert einen Tisch oder eine Massage. Der Workflow pausiert, bis der Gast im Dialog zustimmt; danach wird noch einmal geprüft, ob der Platz frei ist.',
+  get_my_bill: 'Rechnet die Zimmerrechnung in Python zusammen: Nächte, Bestellungen, Extras, Bettensteuer. Das Modell rechnet nie selbst.',
+  plan_my_day: 'Stellt einen Tagesplan aus Wetter, Öffnungszeiten, Wegen und Vorlieben zusammen. Den Plan macht Python, das Modell formuliert ihn.',
+  book_room: 'Bucht ein Zimmer für jemanden ohne Buchung. Preis und Verfügbarkeit kommen aus der Datenbank, gebucht wird erst nach der Zustimmung im Dialog.',
   get_my_booking: 'Liest die Buchung des angemeldeten Gastes – das Zimmer kommt aus dem Kontext, nicht vom Modell.',
   check_late_checkout: 'Berechnet nach den Hausregeln, ob ein später Check-out möglich ist und was er kostet.',
   book_late_checkout: 'Bucht den späten Check-out – erst nach Bestätigung durch den Gast.',
@@ -43,14 +48,14 @@ const TOOL_PURPOSE: Record<string, string> = {
 }
 
 const INTENT_TOOLS: Record<string, string[]> = {
-  hotel_info: ['search_hotel_knowledge', 'get_hotel_information', 'convert_currency', 'get_weather_forecast'],
-  my_stay: ['get_my_booking', 'check_late_checkout', 'book_late_checkout', 'extend_stay', 'check_room_availability', 'search_hotel_knowledge', 'convert_currency'],
-  availability: ['check_room_availability', 'search_hotel_knowledge'],
-  dining: ['get_restaurant_specials', 'search_menu', 'order_room_service', 'remember_preference', 'search_hotel_knowledge', 'convert_currency'],
+  hotel_info: ['search_hotel_knowledge', 'get_hotel_information', 'convert_currency', 'get_weather_forecast', 'check_appointment_times', 'book_appointment'],
+  my_stay: ['get_my_booking', 'check_late_checkout', 'book_late_checkout', 'extend_stay', 'check_room_availability', 'search_hotel_knowledge', 'convert_currency', 'get_my_bill'],
+  availability: ['check_room_availability', 'book_room', 'search_hotel_knowledge'],
+  dining: ['get_restaurant_specials', 'search_menu', 'order_room_service', 'remember_preference', 'search_hotel_knowledge', 'convert_currency', 'get_hotel_information', 'check_appointment_times', 'book_appointment'],
   housekeeping: ['create_service_request', 'get_my_service_requests', 'search_hotel_knowledge'],
   maintenance: ['create_service_request', 'get_my_service_requests', 'search_hotel_knowledge'],
-  concierge: ['recommend_local_places', 'list_concierge_offers', 'search_hotel_knowledge', 'create_service_request', 'get_weather_forecast'],
-  complaint: ['create_service_request', 'get_my_booking', 'get_my_service_requests', 'search_hotel_knowledge'],
+  concierge: ['recommend_local_places', 'list_concierge_offers', 'search_hotel_knowledge', 'create_service_request', 'get_weather_forecast', 'plan_my_day', 'check_appointment_times', 'book_appointment'],
+  complaint: ['create_service_request', 'get_my_bill', 'get_my_booking', 'get_my_service_requests', 'search_hotel_knowledge'],
   preferences: ['remember_preference', 'list_my_preferences', 'forget_preference'],
   emergency: [],
   smalltalk: [],
@@ -153,7 +158,7 @@ export function explain(topic: ExplainTopic): Explanation {
         title: 'Quellen (RAG)',
         sections: [
           { heading: 'Was ist RAG?', body: RAG },
-          { heading: 'Warum genau diese Abschnitte?', body: 'Sie hatten die höchste Kosinus-Ähnlichkeit zur Frage und lagen über der Relevanzschwelle (0,45). Höher = ähnlicher.', data: topic.sources.map((s) => `${s.score.toFixed(2)}  ${s.source} › ${s.section}`) },
+          { heading: 'Warum genau diese Abschnitte?', body: 'Sie hatten die höchste Kosinus-Ähnlichkeit zur Frage und lagen über der Relevanzschwelle (0,45). Höher = ähnlicher.', data: topic.sources.map((s) => `${s.score.toFixed(2).replace('.', ',')}  ${s.source} › ${s.section}`) },
           { heading: 'Warum kann die Antwort trotzdem falsch sein?', body: 'Die Suche kann einen unpassenden Abschnitt finden (Rauschen), der richtige kann unter der Schwelle liegen, und das Modell kann beim Formulieren etwas hinzudichten. Quellen anzeigen macht das überprüfbar.' },
         ],
       }
@@ -187,7 +192,7 @@ export function explain(topic: ExplainTopic): Explanation {
           },
           {
             heading: 'Was passierte hier?',
-            body: `Modell „${v.model}“, erkannte Sprache: ${v.language ?? 'unbekannt'}, ${v.audio_seconds.toFixed(1)} s Audio in ${(v.transcribe_ms / 1000).toFixed(1)} s transkribiert. Konfidenz ${pct} %${v.edited ? ' – du hast den Text vor dem Senden korrigiert.' : '.'}`,
+            body: `Modell „${v.model}“, erkannte Sprache: ${v.language ?? 'unbekannt'}, ${v.audio_seconds.toFixed(1).replace('.', ',')} s Audio in ${(v.transcribe_ms / 1000).toFixed(1).replace('.', ',')} s transkribiert. Konfidenz ${pct} %${v.edited ? ' – du hast den Text vor dem Senden korrigiert.' : '.'}`,
             data: v,
           },
           {

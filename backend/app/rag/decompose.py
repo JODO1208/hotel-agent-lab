@@ -15,6 +15,22 @@ from app.agent.router import _JOINED_QUESTION
 _SENTENCE = re.compile(r"(?<=[^\d.][.!?])\s+")
 
 
+# Version 11: "What should I know about breakfast, parking and the spa?" is ONE question about three topics. The breakfast
+# passage was not among the four hits, and the model filled the gap ("daily from 07:00"). Only lists of three or more:
+# "towels and a bathrobe" or "check-in and check-out" belong together.
+_LIST = re.compile(r"([^,?.!:;]+(?:,[^,?.!:;]+)+),?\s+(?:und|and|et|y|e|sowie|oder|or|ou|o)\s+([^,?.!:;]+)", re.IGNORECASE)
+_LEAD = re.compile(r"^.*\b(über|about|zu|zum|zur|sur|sobre|su|sul|sulla|für|for|ist|sind|kosten?|is|are)\s+", re.IGNORECASE)
+
+
+def _topics(query: str) -> list[str]:
+    m = _LIST.search(query)
+    if not m:
+        return []
+    items = [i.strip() for i in m[1].split(",")] + [re.split(r"\s+(?:wissen|beachten|know|savoir|saber|sapere|kosten)\b", m[2].strip(), flags=re.I)[0]]
+    items[0] = _LEAD.sub("", items[0])
+    return items if len(items) >= 3 and all(i and len(i.split()) <= 4 for i in items) else []
+
+
 def split_query(query: str) -> list[str]:
     """The parts of a multi-part query (each ≥ 2 words), or [query] if it asks one thing."""
     parts = [p.strip(" ,;–-") for p in _SENTENCE.split(query.strip())]
@@ -26,7 +42,7 @@ def split_query(query: str) -> list[str]:
         else:
             out.append(part)
     out = [p for p in out if len(p.split()) >= 2]
-    return out if len(out) >= 2 else [query]
+    return out if len(out) >= 2 else _topics(query) or [query]
 
 
 def merge_round_robin(result_lists: list[list], k: int) -> list:

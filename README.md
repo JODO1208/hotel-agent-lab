@@ -43,7 +43,8 @@ hotel-agent-lab/
 │   ├── app/
 │   │   ├── agent/      # workflow + multi-agent (LangGraph), specialists, intents, tools, confirmations, runner, traces
 │   │   ├── rag/        # chunking, FAISS vector store, knowledge base (ingest + search)
-│   │   ├── evals/      # test cases (JSON), grading, eval runner, results store, CLI
+│   │   ├── evals/      # test cases (JSON), grading, eval runner, prompt workshop, results store, CLI
+│   │   ├── training/   # fine-tuning a small model: data, checks, comparison
 │   │   ├── api/        # REST endpoints (health, hotel data, chat, traces)
 │   │   ├── llm/        # model providers (Ollama)
 │   │   ├── db/         # schema.sql, connection, demo seed
@@ -54,8 +55,9 @@ hotel-agent-lab/
 │   └── tests/
 ├── frontend/           # React + Vite + Tailwind: Guest Experience & AI Lab
 │   └── src/
-│       ├── components/ # header, Learning-Mode drawer
-│       ├── guest/      # chat, confirmation card, stay & memory panel, useChat (SSE + resume)
+│       ├── components/ # header, sidebar, illustrations, Learning-Mode drawer
+│       ├── guest/      # hotel app: start, chat (SSE + resume), reservations, day plan, bill
+│       ├── team/       # overview, tasks, hotel plan, shifts, handover, report
 │       ├── lab/        # traces, live workflow graph, state & memory, RAG playground, evaluation
 │       └── lib/        # API client, SSE parser, i18n
 ├── data/
@@ -144,6 +146,18 @@ hotel-agent-lab/
   - [x] 10.5 Phone layout with bottom navigation and guest selection
   - [x] 10.6 Team board: search, urgent filter, keyboard shortcuts (`/`, `j`/`k`, `1`–`3`, `Esc`)
 
+- [x] **Version 11 – A complete hotel app in beige**
+  - [x] 11.1 New interface: flowing beige tones in a light and a dark theme, own illustrations, a guest area like a hotel app (start, front desk, reservations, day plan, stay), team and AI Lab with a sidebar instead of nine tabs, every page with its own address
+  - [x] 11.2 Guests book rooms online: calendar with free rooms and prices, by click or in the chat. Running bill (nights, orders, extras, city tax) and express check-out. Payment is only simulated; the app never asks for payment or contact data
+  - [x] 11.3 Table and massage reservations with free times, a dialog in the chat and a reminder one hour before
+  - [x] 11.4 Day planner from weather, opening hours, walking distances and saved preferences, shown as a timeline and on a drawn map of the fictional town. Python makes the plan, the model only words it
+  - [x] 11.5 Management: overview page (occupancy, waiting times, revenue, findings), weekly shift plan with drag and drop (warns about gaps, short rest and missing days off, suggests changes), AI-written shift handover whose numbers are checked against the database, preventive maintenance for devices that keep failing
+  - [x] 11.6 Monitoring: runs are stored (contact data masked), the last 24 hours are compared with the days before, export as OpenTelemetry
+  - [x] 11.7 Prompt workshop: two versions of an instruction on the same test cases, alternating case by case, with a significance test. A thumbs-down can become a test case once a person has said what would have been right
+  - [x] 11.8 Conversation tests: a simulated guest with a goal talks to the agent over several turns; the database decides whether the goal was reached. They found invented names and head counts in bookings; the code now checks that both came from the guest
+  - [x] 11.9 Own small model: LoRA fine-tuning of Qwen3 1.7B on checked answers of the large model, fully local (see below)
+  - [x] 11.10 Answers are read aloud sentence by sentence while they are still being written; a confirmation dialog comes with a sentence; if the model twice answers without looking anything up, the workflow does the lookup itself. A plain "yes" continues the last offer, the booked day is compared with the day the guest named, and a false "it is booked" never reaches the guest
+
 ## Principles
 
 - Modular, testable, runnable after every phase
@@ -179,7 +193,7 @@ npm ci
 npm run dev                                # http://127.0.0.1:5180
 ```
 
-The web app has two areas: **Rezeption** (guest chat – pick a fictional in-house guest at the top) and
+The web app has three areas: **Gast** (the hotel app – pick a fictional in-house guest at the top, or „Ohne Zimmer“ to book one), **Team** (overview, tasks, hotel plan, shifts, handover, report) and
 **AI Lab** (every agent run as a trace with a live workflow graph, intent, model and tool calls with
 inputs/outputs, timings, tokens and sources · the agent state and memory of the current session · a RAG
 playground). Switch on **Learning** in the header for explain buttons throughout the app.
@@ -219,6 +233,7 @@ Evaluations (real model, results appear in AI Lab → Evaluation; `benchmark` wr
 ```bash
 .venv/bin/python -m app.evals.cli agent --label baseline         # 30 cases, a few minutes
 .venv/bin/python -m app.evals.cli agent --mode simple --label mvp # compare with the MVP loop
+.venv/bin/python -m app.evals.cli agent --suite conversation      # whole conversations with a simulated guest
 .venv/bin/python -m app.evals.cli retrieval --chunk-size 400      # retrieval only, seconds
 .venv/bin/python -m app.evals.cli benchmark --modes workflow,hybrid,multi   # 25 guest requests, ~20 min
 .venv/bin/python -m app.evals.cli day --modes workflow,hybrid             # a simulated hotel day per architecture (7.3)
@@ -229,6 +244,17 @@ downloads the Whisper model to `data/models/` (git-ignored). Speech-to-text benc
 
 ```bash
 .venv/bin/python -m app.voice.bench --models base,small
+```
+
+Own small model (optional, Apple silicon only; about 1 GB, everything stays in the git-ignored `data/models/lora/`).
+The large model writes the examples, code checks them, the small model learns from the rest:
+
+```bash
+python3.12 -m venv data/models/lora/venv && data/models/lora/venv/bin/pip install 'mlx-lm[train]==0.32.2'
+data/models/lora/venv/bin/hf download mlx-community/Qwen3-1.7B-4bit --local-dir data/models/lora/base
+(cd backend && .venv/bin/python -m app.training.build data)     # ~40 min with qwen3:8B, can be interrupted
+backend/app/training/train.sh                                   # training + answers of the small model
+(cd backend && .venv/bin/python -m app.training.report)         # result → AI Lab → Eigenes Modell
 ```
 
 Tests: `.venv/bin/pytest` (backend) and `npm test` (frontend). CI runs both plus a gitleaks secret scan on every push.

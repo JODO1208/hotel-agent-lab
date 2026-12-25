@@ -97,28 +97,34 @@ def start_day(conn: sqlite3.Connection, day: date) -> list[dict]:
     return new_bookings
 
 
-def process_departures(conn: sqlite3.Connection, day: date) -> tuple[list[dict], list[int]]:
-    """Check-out time: everyone whose stay ends today leaves; each room gets a departure cleaning."""
+def order_departure_cleaning(conn: sqlite3.Connection, room: str, guest: str) -> int:
     from app.hotel import repository as repo  # local: repository imports team, team imports repository
 
+    return repo.create_service_request(conn, ServiceRequestCreate(
+        room_number=room, department="housekeeping", category="departure_cleaning",
+        description=f"Abreise-Reinigung Zimmer {room} (Gast {guest} ist abgereist)")).id
+
+
+def process_departures(conn: sqlite3.Connection, day: date, at: time | None = None) -> tuple[list[dict], list[int]]:
+    """Check-out time: everyone whose stay ends today leaves; each room gets a departure cleaning.
+    With `at`, guests who booked a late check-out stay until their time (Version 11 – before, the guest had paid for
+    12:00 and was checked out at 11:00 all the same)."""
+    from app.hotel import stay  # local: stay imports repository, repository imports team
+
     departures = []
-    for b in conn.execute("""SELECT b.id, b.room_number, g.first_name || ' ' || g.last_name AS name FROM bookings b
+    for b in conn.execute("""SELECT b.id, b.room_number, b.check_out, b.late_checkout_until,
+                             g.first_name || ' ' || g.last_name AS name FROM bookings b
                              JOIN guests g ON g.id = b.guest_id
                              WHERE b.status = 'checked_in' AND b.check_out <= ?""", (day.isoformat(),)).fetchall():
-        conn.execute("UPDATE bookings SET status = 'checked_out' WHERE id = ?", (b["id"],))
-        conn.execute("UPDATE rooms SET cleaning_status = 'dirty' WHERE number = ?", (b["room_number"],))
-        # Requests of a guest who left are closed – nobody should knock on an empty room
-        conn.execute("UPDATE service_requests SET status = 'cancelled', updated_at = ? WHERE booking_id = ? "
-                     "AND status IN ('open', 'in_progress')", (clock.iso(conn), b["id"]))
+        if (at is not None and b["check_out"] == day.isoformat() and b["late_checkout_until"]
+                and time.fromisoformat(b["late_checkout_until"]) > at):
+            continue
+        stay.leave(conn, b["id"], b["room_number"])
         departures.append({"guest": b["name"], "room": b["room_number"]})
     conn.execute("UPDATE simulation SET departures_done_on = ? WHERE id = 1", (day.isoformat(),))
     conn.commit()
-    cleanings = []
-    for d in departures:  # every departed room must be cleaned before the next guest
-        req = repo.create_service_request(conn, ServiceRequestCreate(
-            room_number=d["room"], department="housekeeping", category="departure_cleaning",
-            description=f"Abreise-Reinigung Zimmer {d['room']} (Gast {d['guest']} ist abgereist)"))
-        cleanings.append(req.id)
+    # every departed room must be cleaned before the next guest
+    cleanings = [order_departure_cleaning(conn, d["room"], d["guest"]) for d in departures]
     if cleanings:
         prioritise_lobby(conn)
     return departures, cleanings
@@ -185,8 +191,10 @@ def run_due(conn: sqlite3.Connection) -> dict:
         start_day(conn, day)
         done["days"].append(day.isoformat())
     day, state = current_date(conn), _state(conn)
-    if now.time() >= CHECK_OUT and state["departures_done_on"] != day.isoformat():
-        done["departures"] = process_departures(conn, day)[0]
+    late_due = conn.execute("SELECT 1 FROM bookings WHERE status = 'checked_in' AND check_out = ? "
+                            "AND late_checkout_until <= ? LIMIT 1", (day.isoformat(), f"{now:%H:%M}")).fetchone()
+    if now.time() >= CHECK_OUT and (state["departures_done_on"] != day.isoformat() or late_due):
+        done["departures"] = process_departures(conn, day, now.time())[0]
     if now.time() >= CHECK_IN and state["arrivals_done_on"] != day.isoformat():
         done["arrivals"] = process_arrivals(conn, day)
     if any(done.values()):

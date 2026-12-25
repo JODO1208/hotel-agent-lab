@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { pickBrowserVoice, toSpeakable } from './speech'
+import { pickBrowserVoice, takeSentences, toSpeakable } from './speech'
 
 describe('toSpeakable', () => {
   it('removes Markdown formatting and turns list items into sentences', () => {
@@ -33,5 +33,19 @@ describe('pickBrowserVoice', () => {
     const voices = [v('Anna', 'de-DE'), v('Anna (Premium)', 'de-DE'), v('Google Deutsch', 'de-DE', { localService: false })]
     expect(pickBrowserVoice(voices, 'de')?.name).toBe('Anna (Premium)')
     expect(pickBrowserVoice([v('Bubbles', 'en-US')], 'en')).toBeUndefined()
+  })
+})
+
+describe('takeSentences', () => {
+  it('returns only finished sentences while the text grows', () => {
+    const first = takeSentences('Das Frühstück beginnt um 06:30 Uhr. Am Wochen', 0, false)
+    expect(first.parts).toEqual(['Das Frühstück beginnt um 06:30 Uhr. '])
+    expect(takeSentences('Das Frühstück beginnt um 06:30 Uhr. Am Wochenende um 7.', first.upTo, true).parts).toEqual(['Am Wochenende um 7.'])
+  })
+  it('does not stop at dates and abbreviations', () => {
+    expect(takeSentences('Sie reisen am 26. Dezember ab, z. B. mit dem Taxi Nr. 4 vom Bahnhof. Gute Reise!', 0, true).parts).toHaveLength(2)
+  })
+  it('does not split prices', () => {
+    expect(takeSentences('Das kostet 24.50 EUR und ist frisch. ', 0, true).parts).toHaveLength(1)
   })
 })

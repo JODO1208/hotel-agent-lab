@@ -28,6 +28,18 @@
     {"text": "Der Wasserhahn tropft die ganze Nacht.", "intent": "maintenance"},
     {"text": "La porta del bagno non si chiude.", "intent": "maintenance"},
     {"text": "Wir warten schon ewig auf das Housekeeping, das ist ärgerlich.", "intent": "complaint"},
-    {"text": "The staff at breakfast were rude to us.", "intent": "complaint"}
+    {"text": "The staff at breakfast were rude to us.", "intent": "complaint"},
+    {"text": "Für heute Abend bräuchten wir einen Tisch bei Ihnen, sechs Personen.", "intent": "dining"},
+    {"text": "We'd love a table in your restaurant on Sunday at seven.", "intent": "dining"},
+    {"text": "Una mesa para dos esta noche en el restaurante del hotel, por favor.", "intent": "dining"},
+    {"text": "Ist heute noch eine Rückenmassage möglich?", "intent": "concierge"},
+    {"text": "Do you have a massage slot after lunch?", "intent": "concierge"},
+    {"text": "Mach uns bitte einen schönen Plan für Sonntag in der Stadt.", "intent": "concierge"},
+    {"text": "Un massage à quinze heures, c'est possible ?", "intent": "concierge"},
+    {"text": "Zeigen Sie mir bitte, was ich bisher schulde.", "intent": "my_stay"},
+    {"text": "What's my current balance for the room?", "intent": "my_stay"},
+    {"text": "Posso vedere il conto della camera?", "intent": "my_stay"},
+    {"text": "Einmal das Classic Zimmer vom 12. bis 15. Januar, bitte fest buchen.", "intent": "availability"},
+    {"text": "Book me a room for one night on 20 January, please.", "intent": "availability"}
   ]
 }

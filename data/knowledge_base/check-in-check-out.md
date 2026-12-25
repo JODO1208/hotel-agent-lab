@@ -14,6 +14,10 @@ Ein früher Check-in ist ab **12:00 Uhr** möglich, sofern das Zimmer bereits ge
 
 Der reguläre Check-out ist bis **11:00 Uhr**. Die Zimmerkarte geben Sie an der Rezeption ab oder werfen sie in die Box neben dem Eingang (Express-Check-out). Die Rechnung senden wir auf Wunsch per E-Mail.
 
+## Express-Check-out in der App
+
+Am Abreisetag prüfen Sie Ihre Rechnung in der App unter „Mein Aufenthalt“ und checken dort mit einem Klick aus. Die Rechnung zeigt Übernachtungen, City Tax, Room Service, Massagen und einen späten Check-out einzeln an. Stimmt etwas nicht, hilft die Rezeption vor dem Check-out.
+
 ## Später Check-out (Late Check-out)
 
 Ein später Check-out ist bis spätestens **14:00 Uhr** möglich, sofern das Zimmer am Abreisetag nicht direkt wieder belegt ist. Wir berechnen **20 EUR pro angefangener Stunde** nach 11:00 Uhr. Gold-Mitglieder unseres Treueprogramms checken bis **13:00 Uhr** kostenfrei aus. Ein später Check-out nach 14:00 Uhr ist nur als zusätzliche Übernachtung buchbar.

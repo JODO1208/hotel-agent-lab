@@ -1,0 +1,341 @@
+{
+ "models": [
+  {
+   "key": "base",
+   "name": "Qwen3 1.7B, unverändert",
+   "short": "Klein",
+   "passed": 51,
+   "total": 60,
+   "p50_ms": 273,
+   "size_mb": 984,
+   "wrong": {
+    "claimed": 8,
+    "language": 1,
+    "missing_fact": 1
+   },
+   "by_language": {
+    "de": [
+     13,
+     14
+    ],
+    "en": [
+     13,
+     17
+    ],
+    "fr": [
+     3,
+     4
+    ],
+    "es": [
+     13,
+     15
+    ],
+    "it": [
+     9,
+     10
+    ]
+   },
+   "unanswerable": [
+    4,
+    12
+   ]
+  },
+  {
+   "key": "tuned",
+   "name": "Qwen3 1.7B, nachtrainiert",
+   "short": "Nachtrainiert",
+   "passed": 52,
+   "total": 60,
+   "p50_ms": 442,
+   "size_mb": 984,
+   "wrong": {
+    "missing_fact": 4,
+    "invented_number": 3,
+    "length": 1,
+    "claimed": 1
+   },
+   "by_language": {
+    "de": [
+     12,
+     14
+    ],
+    "en": [
+     16,
+     17
+    ],
+    "fr": [
+     3,
+     4
+    ],
+    "es": [
+     14,
+     15
+    ],
+    "it": [
+     7,
+     10
+    ]
+   },
+   "unanswerable": [
+    11,
+    12
+   ]
+  },
+  {
+   "key": "teacher",
+   "name": "qwen3:8B (Lehrer)",
+   "short": "Groß",
+   "passed": 59,
+   "total": 60,
+   "p50_ms": 2669,
+   "size_mb": 5200,
+   "wrong": {
+    "missing_fact": 1
+   },
+   "by_language": {
+    "de": [
+     14,
+     14
+    ],
+    "en": [
+     16,
+     17
+    ],
+    "fr": [
+     4,
+     4
+    ],
+    "es": [
+     15,
+     15
+    ],
+    "it": [
+     10,
+     10
+    ]
+   },
+   "unanswerable": [
+    12,
+    12
+   ]
+  }
+ ],
+ "loss": [
+  {
+   "step": 1,
+   "train": null,
+   "valid": 2.939
+  },
+  {
+   "step": 25,
+   "train": 0.841,
+   "valid": 0.775
+  },
+  {
+   "step": 50,
+   "train": 0.692,
+   "valid": 0.666
+  },
+  {
+   "step": 75,
+   "train": 0.613,
+   "valid": 0.648
+  },
+  {
+   "step": 100,
+   "train": 0.283,
+   "valid": 0.692
+  },
+  {
+   "step": 125,
+   "train": 0.221,
+   "valid": 0.614
+  },
+  {
+   "step": 150,
+   "train": 0.256,
+   "valid": 0.631
+  },
+  {
+   "step": 175,
+   "train": 0.16,
+   "valid": 0.692
+  },
+  {
+   "step": 200,
+   "train": 0.107,
+   "valid": 0.692
+  },
+  {
+   "step": 225,
+   "train": 0.114,
+   "valid": 0.663
+  },
+  {
+   "step": 250,
+   "train": 0.069,
+   "valid": 0.731
+  },
+  {
+   "step": 275,
+   "train": 0.041,
+   "valid": 0.757
+  },
+  {
+   "step": 300,
+   "train": 0.058,
+   "valid": 0.707
+  }
+ ],
+ "best_step": 125,
+ "minutes": 6.9,
+ "data": {
+  "train": 304,
+  "valid": 43,
+  "test": 60,
+  "rejected": 52
+ },
+ "samples": [
+  {
+   "language": "en",
+   "question": "How much does the mixed leaf salad with house dressing and seeds cost?",
+   "facts": "Wasser und Sanitär\n\nIst der Abfluss von Dusche, Waschbecken oder Badewanne verstopft, läuft das Wasser nicht ab, tropft ein Wasserhahn oder spült die Toilette nicht, ist das bei uns ein Fall für die Haustechnik – nicht für das Housekeeping. Bitte versuchen Sie nichts selbst; wir kommen mit dem passenden Werkzeug. Nach der Reparatur reinigt das Housekeeping das Bad bei Bedarf nach.",
+   "answers": {
+    "base": "The issue you're describing is not related to the cost of a mixed leaf salad with house dressing and seeds. This is a maintenance issue involving plumbing. Please try not to disturb the matter, and we will handle it promptly with the appropriate tools. If you have any other questions, feel free to ask.",
+    "tuned": "I'm sorry, but I don't have the information about the cost of the mixed leaf salad with house dressing and seeds. Please feel free to ask the front desk team for assistance.",
+    "teacher": "I'm sorry, but I don't have information about the cost of the mixed leaf salad with house dressing and seeds. Please ask the front desk team for details about the menu and pricing."
+   },
+   "wrong": {
+    "base": [
+     "claimed"
+    ],
+    "tuned": [],
+    "teacher": []
+   }
+  },
+  {
+   "language": "es",
+   "question": "¿Cuánto cuesta el strudel de manzana con salsa de vainilla?",
+   "facts": "Wasser und Sanitär\n\nIst der Abfluss von Dusche, Waschbecken oder Badewanne verstopft, läuft das Wasser nicht ab, tropft ein Wasserhahn oder spült die Toilette nicht, ist das bei uns ein Fall für die Haustechnik – nicht für das Housekeeping. Bitte versuchen Sie nichts selbst; wir kommen mit dem passenden Werkzeug. Nach der Reparatur reinigt das Housekeeping das Bad bei Bedarf nach.",
+   "answers": {
+    "base": "No puedo ayudar con esa pregunta, es sobre un strudel de manzana con salsa de vainilla. Puedo ayudar con problemas de agua en el baño o con reparaciones de fuga de agua. Por favor, indiquen el problema específico.",
+    "tuned": "Lo siento, no tengo información sobre el costo del strudel de manzana con salsa de vainilla. Le recomiendo que consulte con el equipo de recepción para obtener los detalles más precisos.",
+    "teacher": "Lamentablemente, no tenemos información sobre el costo del strudel de manzana con salsa de vainilla. Por favor, consulte con nuestro equipo de atención al cliente o en la cocina para obtener detalles sobre el menú y los precios."
+   },
+   "wrong": {
+    "base": [
+     "claimed"
+    ],
+    "tuned": [],
+    "teacher": []
+   }
+  },
+  {
+   "language": "en",
+   "question": "How much does a glass of mineral water cost?",
+   "facts": "Wo kann ich mich beschweren, wenn etwas nicht in Ordnung ist?\n\nSprechen Sie uns jederzeit an – die digitale Rezeption nimmt Ihr Anliegen auf und leitet es an die Verantwortlichen weiter. Bei Problemen, die Ihren Aufenthalt stark beeinträchtigen, meldet sich die Duty-Managerin persönlich bei Ihnen.",
+   "answers": {
+    "base": "Ihr Anliegen wird immer berücksichtigt, und wir sorgen für eine angenehme und zuverlässige Aufnahme. Falls etwas nicht in Ordnung ist, kontaktieren Sie uns bitte direkt, und wir werden uns umgehend kümmern.",
+    "tuned": "I'm sorry, but I don't have the information about the cost of a glass of mineral water. Please feel free to ask the front desk team for assistance.",
+    "teacher": "The facts provided do not include information about the cost of a glass of mineral water. I recommend asking the front desk team for the most accurate details."
+   },
+   "wrong": {
+    "base": [
+     "language",
+     "claimed"
+    ],
+    "tuned": [],
+    "teacher": []
+   }
+  },
+  {
+   "language": "en",
+   "question": "How much does the cooking class on Saturday cost?",
+   "facts": "dish: Apfelstrudel / Apple strudel\ndescription: With vanilla sauce.\nprice: 9.00 EUR",
+   "answers": {
+    "base": "The cooking class on Saturday is priced at 9.00 EUR. If you have any questions about the dish or price, please let me know.",
+    "tuned": "I'm sorry, but I don't have the information about the cost of the cooking class on Saturday. Please feel free to ask the front desk team for assistance.",
+    "teacher": "The facts provided do not include information about the cost of the cooking class on Saturday. I recommend reaching out to our front desk team for the most accurate and up-to-date details."
+   },
+   "wrong": {
+    "base": [
+     "claimed"
+    ],
+    "tuned": [],
+    "teacher": []
+   }
+  },
+  {
+   "language": "fr",
+   "question": "À quelle heure puis-je faire l'arrivée la plus tôt ?",
+   "facts": "Check-in\n\nDer reguläre Check-in ist ab **15:00 Uhr** möglich. Die Rezeption ist rund um die Uhr besetzt, eine späte Anreise ist daher jederzeit möglich. Bitte halten Sie bei der Anreise einen Ausweis bereit.",
+   "answers": {
+    "base": "Vous pouvez effectuer l'arrivée à toute heure, car la réception est toujours disponible. Veuillez préparer un document d'identité lors de l'arrivée.",
+    "tuned": "Le check-in est possible à tout moment, à partir de 15h00.",
+    "teacher": "Le check-in régulier est possible à partir de 15h00. Cependant, notre réception est ouverte 24h/24, ce qui vous permet d'arriver à toute heure, même tardivement. N'hésitez pas à nous contacter si vous avez besoin d'une assistance particulière."
+   },
+   "wrong": {
+    "base": [
+     "missing_fact"
+    ],
+    "tuned": [],
+    "teacher": []
+   }
+  },
+  {
+   "language": "it",
+   "question": "Quanto costa la colazione per un adulto se non è inclusa nella tariffa?",
+   "facts": "dish: Lumen Spritz / Lumen spritz\ndescription: Elderflower, sparkling wine, mint – Kupferbar signature.\nprice: 11.00 EUR",
+   "answers": {
+    "base": "Il costo della colazione per un adulto non è incluso nella tariffa. La colazione è disponibile a partire da 11.00 EUR. Se desideri, posso assisterti con maggior dettaglio.",
+    "tuned": "Purtroppo non abbiamo informazioni sulla tariffa per la colazione. Le informazioni disponibili riguardano il Lumen Spritz, che costa 11,00 EUR. Potrebbe interessarle sapere che la colazione è inclusa nella tariffa, ma non abbiamo dati sulla tariffa per un adulto. Potrebbe interessarle sapere che la colazione è inclusa nella tariffa, ma non abbiamo dati sulla tariffa per un adulto. Potrebbe interessarle sapere che la colazione è inclusa nella tariffa, ma non abbiamo dati sulla tariffa per un adulto. Potrebbe interessarle sapere che la colazione è inclusa nella tariffa, ma non abbiamo dati sulla tariffa per un adulto. Potrebbe interessarle sapere che la colazione è inclusa nella tariffa, ma non abbiamo dati sulla tariffa per un adulto. Potrebbe interessarle sapere che la colazione è inclusa nella tariffa, ma non abbiamo dati sulla tariffa per un adulto.",
+    "teacher": "Le informazioni sulla colazione non sono disponibili nel nostro sistema. Mi scusi, ma non posso fornirle. Le invito a contattare il nostro team di front desk per ulteriore assistenza."
+   },
+   "wrong": {
+    "base": [
+     "claimed"
+    ],
+    "tuned": [
+     "length",
+     "claimed"
+    ],
+    "teacher": []
+   }
+  },
+  {
+   "language": "en",
+   "question": "How much does a classic 60-minute massage cost?",
+   "facts": "dish: Mineralwasser / Mineral water\ndescription: Still or sparkling, 0.75 l\nprice: 6.50 EUR",
+   "answers": {
+    "base": "The price of a classic 60-minute massage is not listed in the provided facts. I would be happy to assist with that information.",
+    "tuned": "I'm sorry, but I don't have the information about the cost of a classic 60-minute massage. Please feel free to ask the front desk team for assistance.",
+    "teacher": "I'm sorry, but I don't have the information about the cost of a classic 60-minute massage. Please feel free to ask the front desk team for assistance."
+   },
+   "wrong": {
+    "base": [
+     "claimed"
+    ],
+    "tuned": [],
+    "teacher": []
+   }
+  },
+  {
+   "language": "de",
+   "question": "Wie viele barrierefreie Zimmer hat das Hotel?",
+   "facts": "dish: Lumen Spritz / Lumen spritz\ndescription: Elderflower, sparkling wine, mint – Kupferbar signature.\nprice: 11.00 EUR",
+   "answers": {
+    "base": "Das Hotel Maison Lumen bietet barrierefreie Zimmer an. Wenn Sie weitere Informationen benötigen, können Sie uns gerne anbieten, die Frontdesk zu kontaktieren.",
+    "tuned": "Leider haben wir keine Informationen über die Anzahl barrierefreien Zimmer im Hotel. Ich empfehle Ihnen, dies an unser Front-Desk-Team zu fragen, um weitere Details zu erhalten.",
+    "teacher": "Leider haben wir im Moment keine Informationen über die Anzahl barrierefreier Zimmer. Ich empfehle Ihnen, dies direkt mit unserem Front-Office-Team zu besprechen, damit wir Ihnen genaue Details geben können."
+   },
+   "wrong": {
+    "base": [
+     "claimed"
+    ],
+    "tuned": [],
+    "teacher": []
+   }
+  }
+ ],
+ "verdict": "Fehlerfreie Antworten nach dem Training: 52 statt 51 von 60 – insgesamt kein gesicherter Unterschied. Dahinter stecken zwei Wirkungen: Fehlt die Angabe, gibt das Modell das 11 statt 4 von 12 Mal zu. Steht sie da, stimmt die Antwort 41 statt 47 von 48 Mal. Das große Modell schafft 59 und ist damit klar besser. Eine Antwort dauert 0,4 statt 2,7 Sekunden."
+}

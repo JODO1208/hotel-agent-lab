@@ -39,11 +39,11 @@ export const GROUP_HINTS: Record<string, string> = {
 }
 
 export function pct(v: number | null | undefined, digits = 0): string {
-  return v == null ? '—' : `${(v * 100).toFixed(digits)} %`
+  return v == null ? '—' : `${(v * 100).toFixed(digits).replace('.', ',')} %`
 }
 
 export function seconds(ms: number): string {
-  return `${(ms / 1000).toFixed(1)} s`
+  return `${(ms / 1000).toFixed(1).replace('.', ',')} s`
 }
 
 export function runLabel(run: AgentEvalRun): string {
@@ -53,5 +53,5 @@ export function runLabel(run: AgentEvalRun): string {
 
 export function configChips(run: AgentEvalRun): string[] {
   const c = run.config
-  return [...(c.suite === 'benchmark' ? ['Benchmark'] : c.suite === 'feedback' ? ['Team-Feedback'] : c.suite === 'redteam' ? ['Red Team'] : []), run.model, c.agent_mode === 'workflow' ? 'Workflow' : c.agent_mode === 'multi' ? 'Multi-Agent' : c.agent_mode === 'hybrid' ? 'Hybrid' : 'Einfache Schleife', `Prompt ${c.prompt_variant}`, `RAG ${c.rag_enabled ? 'an' : 'aus'}`]
+  return [...(c.suite === 'benchmark' ? ['Benchmark'] : c.suite === 'feedback' ? ['Team-Feedback'] : c.suite === 'redteam' ? ['Red Team'] : c.suite === 'conversation' ? ['Gespräche'] : []), run.model, c.agent_mode === 'workflow' ? 'Workflow' : c.agent_mode === 'multi' ? 'Multi-Agent' : c.agent_mode === 'hybrid' ? 'Hybrid' : 'Einfache Schleife', `Prompt ${c.prompt_variant}`, `RAG ${c.rag_enabled ? 'an' : 'aus'}`]
 }

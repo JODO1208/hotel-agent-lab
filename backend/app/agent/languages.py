@@ -30,7 +30,7 @@ _STOPWORDS: dict[str, set[str]] = {
            "wer", "bist", "dein", "deine", "deinen", "gib", "zeig", "kannst"},
     "en": {"the", "is", "are", "my", "i", "you", "your", "can", "could", "please", "what", "where", "when", "how",
            "there", "have", "has", "and", "for", "with", "room", "thanks", "thank", "hello", "hi", "to", "of", "do",
-           "does", "would", "like", "it", "we", "our", "tomorrow", "today", "tonight", "be", "an", "any", "need"},
+           "does", "would", "like", "it", "we", "our", "tomorrow", "today", "tonight", "be", "an", "any", "need", "costs", "day", "night", "from", "until"},
     "fr": {"je", "j'", "est", "les", "des", "une", "et", "pour", "avec", "vous", "votre", "vos", "mon", "ma", "mes",
            "quel", "quelle", "quand", "où", "comment", "pouvez", "puis", "bonjour", "merci", "chambre", "s'", "plaît",
            "ce", "qu'", "du", "au", "aux", "demain", "soir", "petit", "pas", "ne", "sur", "dans", "nous",
@@ -147,8 +147,80 @@ _UNVERIFIED = {
 }
 
 
+# Version 11: a dialog appearing without a word felt like an error. The sentence is fixed text, no model call.
+_CONFIRM = {
+    "de": {"room_service_order": "Gern. Bitte prüfen Sie Ihre Bestellung, dann geht sie an die Küche.",
+           "table_booking": "Der Tisch ist frei. Soll ich ihn für Sie reservieren?",
+           "massage_booking": "Der Termin ist frei. Soll ich ihn für Sie reservieren?",
+           "room_booking": "Das Zimmer ist frei. Bitte prüfen Sie die Angaben, dann buche ich es für Sie.",
+           "late_checkout": "Das ist möglich. Soll ich den späteren Check-out für Sie eintragen?",
+           "stay_extension": "Das ist möglich. Soll ich Ihren Aufenthalt verlängern?",
+           "memory_consent": "Darf ich mir das für Ihren Aufenthalt merken?"},
+    "en": {"room_service_order": "With pleasure. Please check your order, then it goes to the kitchen.",
+           "table_booking": "The table is free. Shall I reserve it for you?",
+           "massage_booking": "The appointment is free. Shall I reserve it for you?",
+           "room_booking": "The room is available. Please check the details, then I will book it for you.",
+           "late_checkout": "That is possible. Shall I arrange the late check-out for you?",
+           "stay_extension": "That is possible. Shall I extend your stay?",
+           "memory_consent": "May I remember this for your stay?"},
+    "fr": {"room_service_order": "Avec plaisir. Vérifiez votre commande, elle partira ensuite en cuisine.",
+           "table_booking": "La table est libre. Souhaitez-vous que je la réserve ?",
+           "massage_booking": "Le créneau est libre. Souhaitez-vous que je le réserve ?",
+           "room_booking": "La chambre est libre. Vérifiez les informations, puis je la réserve pour vous.",
+           "late_checkout": "C'est possible. Souhaitez-vous que j'enregistre le départ tardif ?",
+           "stay_extension": "C'est possible. Souhaitez-vous que je prolonge votre séjour ?",
+           "memory_consent": "Puis-je m'en souvenir pour votre séjour ?"},
+    "es": {"room_service_order": "Con mucho gusto. Revise su pedido y lo enviaré a la cocina.",
+           "table_booking": "La mesa está libre. ¿Se la reservo?",
+           "massage_booking": "La hora está libre. ¿Se la reservo?",
+           "room_booking": "La habitación está libre. Revise los datos y se la reservo.",
+           "late_checkout": "Es posible. ¿Le anoto la salida tardía?",
+           "stay_extension": "Es posible. ¿Prolongo su estancia?",
+           "memory_consent": "¿Puedo recordarlo durante su estancia?"},
+    "it": {"room_service_order": "Volentieri. Controlli l'ordine, poi lo invio in cucina.",
+           "table_booking": "Il tavolo è libero. Lo prenoto per lei?",
+           "massage_booking": "L'orario è libero. Lo prenoto per lei?",
+           "room_booking": "La camera è libera. Controlli i dati, poi la prenoto per lei.",
+           "late_checkout": "È possibile. Registro il check-out posticipato?",
+           "stay_extension": "È possibile. Prolungo il suo soggiorno?",
+           "memory_consent": "Posso ricordarmelo per il suo soggiorno?"},
+}
+
+
+def confirmation_text(language: str | None, kind: str) -> str:
+    return _CONFIRM[normalise(language)].get(kind, "")
+
+
 def handover_text(language: str | None) -> str:
     return _HANDOVER[normalise(language)]
+
+
+# Version 11: the run hit its time limit after some parts were done. No promise that the rest was noted – it was not.
+_PARTIAL = {
+    "de": "Für den Rest Ihrer Anfrage hat die Zeit leider nicht gereicht. Bitte schreiben Sie mir diesen Teil noch einmal.",
+    "en": "Sorry, I ran out of time for the rest of your request. Please send me that part again.",
+    "fr": "Je n'ai malheureusement pas eu le temps de traiter le reste de votre demande. Merci de m'écrire cette partie à nouveau.",
+    "es": "Lo siento, no me ha dado tiempo a tratar el resto de su petición. Escríbame esa parte de nuevo, por favor.",
+    "it": "Purtroppo non ho fatto in tempo a gestire il resto della richiesta. Mi scriva di nuovo quella parte, per favore.",
+}
+
+
+# Version 11: twice claimed (or twice said nothing) although no tool did it. Ends with a question: a "yes" goes on from here.
+_NOTHING_DONE = {
+    "de": "Das ist noch nicht erledigt: Bisher wurde nichts gebucht oder geändert. Soll ich das jetzt für Sie übernehmen?",
+    "en": "This is not done yet: nothing has been booked or changed so far. Shall I take care of it now?",
+    "fr": "Ce n'est pas encore fait : rien n'a été réservé ni modifié pour l'instant. Voulez-vous que je m'en occupe maintenant ?",
+    "es": "Todavía no está hecho: hasta ahora no se ha reservado ni cambiado nada. ¿Quiere que me ocupe ahora?",
+    "it": "Non è ancora fatto: finora non è stato prenotato né modificato nulla. Vuole che me ne occupi adesso?",
+}
+
+
+def nothing_done_text(language: str | None) -> str:
+    return _NOTHING_DONE[normalise(language)]
+
+
+def partial_text(language: str | None) -> str:
+    return _PARTIAL[normalise(language)]
 
 
 def emergency_text(language: str | None, ticket: bool) -> str:

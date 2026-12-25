@@ -114,7 +114,8 @@ def build(conn: sqlite3.Connection, day: date) -> dict:
     # Simulated guests and the AI (Version 7.2)
     messages = [dict(r) for r in conn.execute(
         "SELECT * FROM guest_messages WHERE created_at >= ? AND created_at < ? ORDER BY id", (start, end))]
-    graded = [m for m in messages if m["outcome"]]
+    graded = [m for m in messages if m["outcome"] and m["outcome"] != "error"]  # Version 11: a timeout is no decision
+    failed = [m for m in messages if m["outcome"] == "error"]
     per = defaultdict(lambda: {"total": 0, "correct": 0})
     per_lang = defaultdict(lambda: {"total": 0, "correct": 0})
     for m in graded:
@@ -124,9 +125,9 @@ def build(conn: sqlite3.Connection, day: date) -> dict:
     ai = {
         "messages": len(messages), "graded": len(graded), "correct": sum(m["outcome"] == "correct" for m in graded),
         "accuracy": round(sum(m["outcome"] == "correct" for m in graded) / len(graded), 3) if graded else None,
-        "outcomes": dict(Counter(m["outcome"] for m in graded)),
+        "outcomes": dict(Counter(m["outcome"] for m in graded + failed)), "failed": len(failed),
         "skipped": sum(m["status"] == "skipped" for m in messages),
-        "latency_s": _stats([m["latency_ms"] / 1000 for m in graded if m["latency_ms"]]),
+        "latency_s": _stats([m["latency_ms"] / 1000 for m in graded + failed if m["latency_ms"]]),
         "by_scenario": [{"scenario": k, "expected": guest_sim.SCENARIO_BY_ID[k].expected if k in guest_sim.SCENARIO_BY_ID else None,
                          **v, "accuracy": round(v["correct"] / v["total"], 3)} for k, v in sorted(per.items())],
         "by_language": [{"language": k, **v, "accuracy": round(v["correct"] / v["total"], 3)} for k, v in sorted(per_lang.items())],
@@ -134,7 +135,7 @@ def build(conn: sqlite3.Connection, day: date) -> dict:
                       "message": m["message"], "expected": m["expected"],
                       "got": json.loads(m["departments"] or "[]"), "outcome": m["outcome"],
                       "error": (m["error"] or "")[:160] or None}
-                     for m in graded if m["outcome"] != "correct"][:10],
+                     for m in graded + failed if m["outcome"] != "correct"][:10],
     }
 
     # Lobby: from arrival to check-in
@@ -206,6 +207,9 @@ def findings(report: dict, requests: list[dict], staff: list) -> list[str]:
             text += (f"; am schwächsten „{worst['scenario']}“ ({worst['correct']}/{worst['total']}) – Kandidat für eine "
                      f"Hausregel und einen Kern-Testfall")
         out.append(text + ".")
+    if ai["failed"]:
+        out.append(f"{ai['failed']} Gästenachricht(en) ohne Antwort: Das Modell brauchte zu lange (z. B. weil ein anderes "
+                   "Programm es gleichzeitig nutzte).")
     if ai["skipped"]:
         out.append(f"{ai['skipped']} Gästenachricht(en) übersprungen: Die Uhr lief schneller, als das Modell antworten konnte.")
     if report["lobby"]["wait"]["max"] and report["lobby"]["wait"]["max"] > 60:

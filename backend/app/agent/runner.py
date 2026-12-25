@@ -20,6 +20,7 @@ from langgraph.types import Command
 
 from app.agent.context import GuestContext
 from app.agent.guard import MeaningGuard, StreamGate, refusal
+from app.agent.languages import confirmation_text, partial_text
 from app.agent.trace import Source, TokenUsage, Trace, TraceRecorder, TraceStore
 from app.agent.workflow import NODE_NAMES
 
@@ -152,15 +153,19 @@ class AgentRunner:
             if paused is not None and paused.status == "waiting" and paused.session_id == session_id:
                 paused.status = "ok"
                 paused.validation = f"guest {'confirmed' if resume.get('approved') else 'declined'} → continued in {trace.id}"
+                self._save(paused)
         rec = TraceRecorder(trace)
         gate = StreamGate(self.meaning_guard, await self._recent_requests(session_id, message))
         config = {"configurable": {"thread_id": session_id}, "recursion_limit": self.recursion_limit}
         yield {"type": "run_started", "trace_id": trace.id, "session_id": session_id, "model": self.model_name,
                "resumed": resume is not None}
 
+        finished: list[dict] = []  # Version 11: parts the specialists have completed in this run
         try:
             async with asyncio.timeout(self.timeout):
                 async for ev in self.workflow.astream_events(graph_input, config=config, context=context, version="v2"):
+                    if ev["event"] == "on_chain_end" and ev["name"] == "specialist_check":
+                        finished = (ev["data"].get("output") or {}).get("results") or finished
                     for out in self._handle_event(ev, rec):
                         # Version 9.2: only checked sentences are streamed, not raw tokens
                         if out["type"] == "token":
@@ -181,7 +186,7 @@ class AgentRunner:
                 trace.confirmation = pending
                 rec.finish("waiting")
                 yield {"type": "confirmation_required", "trace_id": trace.id, "confirmation": pending,
-                       "intent": trace.intent}
+                       "intent": trace.intent, "text": confirmation_text(trace.language, pending.get("kind", ""))}
                 return
             final = await self._final_answer(config)
             # Version 8.3: last check in code – never show the system prompt or internal tool names
@@ -194,12 +199,35 @@ class AgentRunner:
                    "intent": trace.intent, "sources": [s.model_dump() for s in trace.sources],
                    "external_sources": trace.external_sources}
         except TimeoutError:
+            # Several specialists can together need longer than one run may take. What is done must not be lost – above
+            # all when a request was already created: the guest would order the towels a second time.
+            if parts := "\n\n".join(r["answer"].strip() for r in finished if r["answer"].strip()):
+                answer = f"{parts}\n\n{partial_text(trace.language)}"
+                if (leak := await gate.verdict(answer)) is not None:
+                    trace.validation, answer = f"output guard: {leak} → answer replaced", refusal(trace.language)
+                else:
+                    trace.validation = f"{trace.validation or ''}time limit: {len(finished)} finished part(s) delivered"
+                rec.finish("timeout", final_answer=answer, error=f"Agent run exceeded {self.timeout:.0f}s – partial answer")
+                yield {"type": "final", "trace_id": trace.id, "answer": answer, "duration_ms": trace.duration_ms,
+                       "iterations": trace.iterations, "tokens": trace.tokens.model_dump(), "intent": trace.intent,
+                       "sources": [s.model_dump() for s in trace.sources], "external_sources": trace.external_sources}
+                return
             rec.finish("timeout", error=f"Agent run exceeded {self.timeout:.0f}s")
             yield {"type": "error", "trace_id": trace.id, "message": "The agent took too long to respond."}
         except Exception as exc:  # noqa: BLE001 – surface any failure to the UI and the trace
             log.exception("Agent run failed")
             rec.finish("error", error=f"{type(exc).__name__}: {exc}")
             yield {"type": "error", "trace_id": trace.id, "message": _user_error(exc)}
+        finally:
+            if trace.status == "running":  # the guest closed the page in the middle of the answer
+                rec.finish("error", error="cancelled by the client")
+            self._save(trace)
+
+    def _save(self, trace: Trace) -> None:
+        try:
+            self.traces.save(trace)
+        except Exception as exc:  # noqa: BLE001 – monitoring must never break the answer
+            log.warning("Run %s could not be stored: %s", trace.id, exc)
 
     def _handle_event(self, ev: dict, rec: TraceRecorder) -> list[dict]:
         kind, run_id, name = ev["event"], ev["run_id"], ev.get("name", "")

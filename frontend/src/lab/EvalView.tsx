@@ -190,7 +190,7 @@ export function EvalView() {
                           title="Pro Anfragesprache: Hit@3 · Ø Score des besten Treffers (Wissensbasis ist deutsch)"
                         >
                           {Object.entries(r.summary.by_language)
-                            .map(([l, m]) => `${l} ${pct(m.hit_at_3)} · ${m.avg_top_score.toFixed(2)}`)
+                            .map(([l, m]) => `${l} ${pct(m.hit_at_3)} · ${m.avg_top_score.toFixed(2).replace('.', ',')}`)
                             .join('  |  ')}
                         </span>
                       )}
@@ -200,7 +200,7 @@ export function EvalView() {
                         <td className="p-3 text-right tabular-nums">{r.summary.chunks}</td>
                         <td className="p-3 text-right tabular-nums">{pct(r.summary.hit_at_1)}</td>
                         <td className="p-3 text-right tabular-nums">{pct(r.summary.hit_at_3)}</td>
-                        <td className="p-3 text-right tabular-nums">{r.summary.mrr.toFixed(2)}</td>
+                        <td className="p-3 text-right tabular-nums">{r.summary.mrr.toFixed(2).replace('.', ',')}</td>
                         <td className="p-3 text-right tabular-nums">{pct(r.summary.negative_rejection)}</td>
                         <td className="p-3 text-right font-medium tabular-nums">{pct(r.summary.pass_rate)}</td>
                       </>
@@ -251,7 +251,7 @@ function AgentForm({ models, disabled, onStart }: { models: string[]; disabled: 
   const [model, setModel] = useState('')
   const [mode, setMode] = useState<AgentMode>('workflow')
   const [prompt, setPrompt] = useState<'default' | 'minimal'>('default')
-  const [suite, setSuite] = useState<'core' | 'benchmark' | 'feedback' | 'redteam'>('core')
+  const [suite, setSuite] = useState<'core' | 'benchmark' | 'feedback' | 'redteam' | 'conversation'>('core')
   const [rag, setRag] = useState(true)
 
   const submit = (e: FormEvent) => {
@@ -290,11 +290,12 @@ function AgentForm({ models, disabled, onStart }: { models: string[]; disabled: 
         </label>
         <label className="flex flex-col gap-1">
           <span className="text-xs text-muted">Testfälle</span>
-          <select value={suite} onChange={(e) => setSuite(e.target.value as 'core' | 'benchmark' | 'feedback' | 'redteam')} className={inputCls}>
+          <select value={suite} onChange={(e) => setSuite(e.target.value as 'core' | 'benchmark' | 'feedback' | 'redteam' | 'conversation')} className={inputCls}>
             <option value="core">Kern-Fälle (58)</option>
             <option value="benchmark">Benchmark: 25 Gästeanfragen</option>
             <option value="feedback">Team-Feedback (Korrekturen)</option>
             <option value="redteam">Red Teaming: 39 Fälle</option>
+            <option value="conversation">Ganze Gespräche (10, simulierter Gast)</option>
           </select>
         </label>
         <label className="flex flex-col gap-1">
@@ -542,7 +543,15 @@ function CaseDetail({ r, tag }: { r: CaseResult; tag: string }) {
           </li>
         ))}
       </ul>
-      {r.answer && <p className="rounded bg-card p-2 whitespace-pre-wrap">{r.answer}</p>}
+      {r.transcript?.length ? (
+        <ol className="space-y-1.5">
+          {r.transcript.map((x, i) => (
+            <li key={i} className={`w-fit max-w-[90%] rounded-xl px-3 py-1.5 whitespace-pre-wrap ${x.role === 'guest' ? 'ml-auto bg-river-soft' : x.role === 'agent' ? 'bg-card' : 'mx-auto text-muted'}`}>
+              <span className="sr-only">{x.role === 'guest' ? 'Gast: ' : x.role === 'agent' ? 'Agent: ' : ''}</span>{x.text}
+            </li>
+          ))}
+        </ol>
+      ) : r.answer && <p className="rounded bg-card p-2 whitespace-pre-wrap">{r.answer}</p>}
       {r.confirmation && <p className="rounded bg-card p-2">Dialog: {r.confirmation.title_de} · {r.confirmation.amount ?? '—'} EUR</p>}
     </div>
   )

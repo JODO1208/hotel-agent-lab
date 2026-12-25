@@ -1,5 +1,5 @@
 import { allergenLabel } from './guestText'
-import { localeOf, type Lang } from './i18n'
+import { formatDate, localeOf, type Lang } from './i18n'
 
 /**
  * Confirmation dialogs (Version 5.3): the backend sends titles, labels and notes in German and English.
@@ -19,6 +19,27 @@ const FIXED: Record<string, Record<Extra, string>> = {
   'Extend stay': { fr: 'Prolonger le séjour', es: 'Ampliar la estancia', it: 'Prolungare il soggiorno' },
   'May I remember this?': { fr: 'Puis-je retenir cela ?', es: '¿Puedo recordarlo?', it: 'Posso ricordarlo?' },
   'Special request': { fr: 'Demande particulière', es: 'Petición especial', it: 'Richiesta particolare' },
+  // Version 11
+  'Book a room': { fr: 'Réserver une chambre', es: 'Reservar una habitación', it: 'Prenotare una camera' },
+  Arrival: { fr: 'Arrivée', es: 'Llegada', it: 'Arrivo' },
+  Guests: { fr: 'Personnes', es: 'Personas', it: 'Ospiti' },
+  Name: { fr: 'Nom', es: 'Nombre', it: 'Nome' },
+  'Table at Restaurant Lene': { fr: 'Table au Restaurant Lene', es: 'Mesa en el Restaurant Lene', it: 'Tavolo al Restaurant Lene' },
+  'Massage at Quellraum Spa': { fr: 'Massage au Quellraum Spa', es: 'Masaje en el Quellraum Spa', it: 'Massaggio al Quellraum Spa' },
+  Day: { fr: 'Jour', es: 'Día', it: 'Giorno' },
+  Time: { fr: 'Heure', es: 'Hora', it: 'Ora' },
+  People: { fr: 'Personnes', es: 'Personas', it: 'Persone' },
+  Note: { fr: 'Remarque', es: 'Nota', it: 'Nota' },
+  'Free of charge. We remind you one hour before.': {
+    fr: 'Gratuit. Nous vous le rappelons une heure avant.',
+    es: 'Gratis. Se lo recordamos una hora antes.',
+    it: 'Gratuito. Glielo ricordiamo un’ora prima.',
+  },
+  'Billed to your room (simulation). Free cancellation until 6 hours before.': {
+    fr: 'Ajouté à votre note (simulation). Annulation gratuite jusqu’à 6 heures avant.',
+    es: 'Se carga a su habitación (simulación). Cancelación gratuita hasta 6 horas antes.',
+    it: 'Addebitato sulla camera (simulazione). Cancellazione gratuita fino a 6 ore prima.',
+  },
   Allergens: { fr: 'Allergènes', es: 'Alérgenos', it: 'Allergeni' },
   Departure: { fr: 'Jour de départ', es: 'Día de salida', it: 'Giorno di partenza' },
   'Check-out until': { fr: 'Départ jusqu’à', es: 'Salida hasta', it: 'Check-out entro' },
@@ -51,6 +72,14 @@ const FIXED: Record<string, Record<Extra, string>> = {
 
 const PATTERNS: { re: RegExp; out: Record<Extra, (m: RegExpMatchArray) => string> }[] = [
   {
+    re: /^(\d+) nights at (\d+\.\d{2}) EUR each\. Demo hotel: nothing is really charged\.$/,
+    out: {
+      fr: (m) => `${m[1]} nuits à ${m[2]} EUR. Hôtel de démonstration : rien n’est débité.`,
+      es: (m) => `${m[1]} noches a ${m[2]} EUR. Hotel de demostración: no se cobra nada.`,
+      it: (m) => `${m[1]} notti a ${m[2]} EUR. Hotel dimostrativo: non viene addebitato nulla.`,
+    },
+  },
+  {
     re: /^Delivery to room (\d+), approx\. 25–35 minutes\. Simulation – nothing is charged\.$/,
     out: {
       fr: (m) => `Livraison en chambre ${m[1]}, env. 25 à 35 minutes. Simulation – rien n’est facturé.`,
@@ -80,6 +109,7 @@ export const euro = (amount: number, lang: Lang): string =>
 /** Values come from the server in a neutral form ("18.00 EUR", allergen codes) – show them in the guest's language. */
 export function detailValue(d: { label_en: string; value: string }, lang: Lang): string {
   if (d.label_en === 'Allergens') return d.value.split(', ').map((code) => allergenLabel(code, lang)).join(', ')
+  if (/^\d{4}-\d{2}-\d{2}$/.test(d.value)) return formatDate(d.value, lang)
   const price = /^(\d+\.\d{2}) EUR$/.exec(d.value)
   return price ? euro(Number(price[1]), lang) : d.value
 }

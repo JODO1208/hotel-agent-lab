@@ -132,7 +132,8 @@ def _model(conn: sqlite3.Connection, since: str) -> dict:
 def _routing(conn: sqlite3.Connection, since: str) -> dict:
     rows = [dict(r) for r in conn.execute(
         "SELECT created_at, scenario, language, expected, departments, outcome FROM guest_messages "
-        "WHERE created_at >= ? AND outcome IS NOT NULL", (since,))]
+        # Version 11: a run that timed out made no routing decision – it counts as an outage (see _model), not as wrong
+        "WHERE created_at >= ? AND outcome IS NOT NULL AND outcome != 'error'", (since,))]
     confusion = {e: Counter() for e in TARGETS}
     per_day: dict[str, Counter] = defaultdict(Counter)
     per_scenario: dict[str, Counter] = defaultdict(Counter)

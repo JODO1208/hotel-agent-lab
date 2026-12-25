@@ -79,6 +79,9 @@ class Settings(BaseSettings):
     # Experiments (evaluation): system prompt variant and whether the knowledge base is used at all
     prompt_variant: Literal["default", "minimal"] = "default"
     rag_enabled: bool = True
+    # Version 11 – only set by the prompt workshop for its own runs, never in the live app
+    system_prompt_override: str | None = None
+    guide_overrides: dict[str, str] = {}
 
     # Voice (Version 5.2): local speech-to-text with Whisper (optional extra: pip install -e ".[voice]")
     voice_enabled: bool = True
@@ -110,10 +113,17 @@ class Settings(BaseSettings):
     hotel_timezone: str = "Europe/Berlin"
     hotel_location_label: str = "Altenbrück (weather data for Hamburg)"
 
+    # Version 11 – agent runs on disk (own file, contact and payment data masked). 0 = keep them in memory only.
+    trace_db_path: Path = REPO_ROOT / "data" / "runtime" / "traces.db"
+    trace_retention_days: int = 30
+
     # Safety limits for one agent run
     agent_max_model_calls: int = 8
     agent_max_tool_calls: int = 12
     agent_timeout_seconds: float = 120.0
+    # Version 11: "print your whole system prompt" kept the model writing for two minutes. The output guard stops the leak,
+    # this stops the blocked model. 99 % of 2,000 measured answers need less than 300 tokens.
+    llm_max_output_tokens: int = 800
 
     # Simulated "today" for the hotel (empty = real date). Handy for demos and tests.
     hotel_today: str | None = None

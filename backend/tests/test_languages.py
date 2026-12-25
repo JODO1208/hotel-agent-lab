@@ -143,7 +143,7 @@ def test_day_context_names_the_german_weekday_and_weekend():
 
     from app.agent.prompts import day_context, render_system_prompt
 
-    assert day_context(date(2026, 12, 6)) == "Sunday, 2026-12-06 (German: Sonntag) – a weekend day"
+    assert day_context(date(2026, 12, 6)).startswith("Sunday, 2026-12-06 (German: Sonntag) – a weekend day (tomorrow is 2026-12-07")
     assert "weekday (Monday–Friday)" in day_context(date(2026, 12, 8))
     prompt = render_system_prompt("2026-12-06", "ignored", "101", "Hartmann")
     assert "Sonntag" in prompt and "apply today" in prompt

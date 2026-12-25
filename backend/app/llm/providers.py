@@ -24,6 +24,7 @@ def get_chat_model(settings: Settings) -> BaseChatModel:
             base_url=settings.ollama_base_url,
             temperature=settings.llm_temperature,
             reasoning=settings.llm_reasoning,
+            num_predict=settings.llm_max_output_tokens,
         )
     raise UnsupportedProviderError(
         f"LLM provider '{settings.llm_provider}' is not supported yet (available: ollama)"

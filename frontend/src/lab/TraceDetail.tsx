@@ -77,7 +77,7 @@ function StepRow({ step, trace, index, onExplain }: { step: TraceStep; trace: Tr
           />
         </span>
         <span className="flex items-center justify-end gap-1 font-mono text-[12px] text-muted tabular-nums">
-          {step.duration_ms != null ? `${step.duration_ms < 1000 ? step.duration_ms.toFixed(0) + ' ms' : (step.duration_ms / 1000).toFixed(1) + ' s'}` : '…'}
+          {step.duration_ms != null ? `${step.duration_ms < 1000 ? step.duration_ms.toFixed(0) + ' ms' : (step.duration_ms / 1000).toFixed(1).replace('.', ',') + ' s'}` : '…'}
           <ChevronDown className={`size-3.5 transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden />
         </span>
       </button>
@@ -157,7 +157,7 @@ export function TraceDetail({ trace, onExplain }: { trace: Trace; onExplain?: (t
 
       <dl className="mb-5 grid grid-cols-2 gap-4 rounded-xl bg-paper p-4 sm:grid-cols-5">
         <Stat label="Status" value={trace.status} />
-        <Stat label="Dauer" value={trace.duration_ms != null ? `${(trace.duration_ms / 1000).toFixed(2)} s` : '…'} />
+        <Stat label="Dauer" value={trace.duration_ms != null ? `${(trace.duration_ms / 1000).toFixed(2).replace('.', ',')} s` : '…'} />
         <Stat label="Modellaufrufe" value={String(trace.iterations)} />
         <Stat label="Tool-Aufrufe" value={String(tools)} />
         <Stat label="Tokens" value={trace.tokens.total_tokens.toLocaleString()} />
@@ -188,8 +188,8 @@ export function TraceDetail({ trace, onExplain }: { trace: Trace; onExplain?: (t
               ['Modell', `Whisper ${trace.voice.model}`],
               ['Sprache', trace.voice.language ?? '—'],
               ['Konfidenz', `${Math.round(trace.voice.confidence * 100)} %`],
-              ['Audio', `${trace.voice.audio_seconds.toFixed(1)} s`],
-              ['Transkription', `${(trace.voice.transcribe_ms / 1000).toFixed(2)} s`],
+              ['Audio', `${trace.voice.audio_seconds.toFixed(1).replace('.', ',')} s`],
+              ['Transkription', `${(trace.voice.transcribe_ms / 1000).toFixed(2).replace('.', ',')} s`],
             ].map(([k, v]) => (
               <div key={k}>
                 <dt className="text-[11px] tracking-wide text-muted uppercase">{k}</dt>
@@ -201,7 +201,7 @@ export function TraceDetail({ trace, onExplain }: { trace: Trace; onExplain?: (t
             {trace.voice.edited ? 'Der Gast hat das Transkript vor dem Senden korrigiert. ' : ''}
             Gesamtlatenz für den Gast ≈ Transkription + Agentenlauf
             {trace.duration_ms != null &&
-              ` = ${((trace.voice.transcribe_ms + trace.duration_ms) / 1000).toFixed(1)} s`}{' '}
+              ` = ${((trace.voice.transcribe_ms + trace.duration_ms) / 1000).toFixed(1).replace('.', ',')} s`}{' '}
             (+ Vorlesen im Browser). Der Agent bekam die Zusatzregel „Antwort fürs Ohr“.
           </p>
         </section>
@@ -292,7 +292,7 @@ export function TraceDetail({ trace, onExplain }: { trace: Trace; onExplain?: (t
           <ul className="space-y-1 text-sm">
             {trace.sources.map((src) => (
               <li key={`${src.source}-${src.section}`} className="flex items-center gap-3">
-                <span className="w-12 font-mono text-xs tabular-nums text-muted">{src.score.toFixed(2)}</span>
+                <span className="w-12 font-mono text-xs tabular-nums text-muted">{src.score.toFixed(2).replace('.', ',')}</span>
                 <span>
                   {documentLabel(src.source)} › {src.section}
                 </span>

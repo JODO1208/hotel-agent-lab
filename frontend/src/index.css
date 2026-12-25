@@ -1,78 +1,104 @@
 @import "tailwindcss";
 
-/* Maison Lumen – warm paper, deep ink, river teal, a touch of brass.
+/* Maison Lumen (Version 11) – beige tones that flow into each other: ivory, sand, linen, camel, espresso.
+   Token names stayed (`river` was petrol once and is now the brown of the buttons): components did not have to change.
    System font stacks only: no third-party font requests (privacy, no tracking). */
 @theme {
   /* Surfaces */
-  --color-paper: #f3f0ea;        /* app canvas */
-  --color-card: #ffffff;
-  --color-night: #121c24;        /* app bar */
-  --color-night-2: #1d2a34;
-  --color-ink: #17222b;
-  --color-muted: #5d6872;
-  --color-line: #e4ded4;
+  --color-paper: #f5eee2;        /* app canvas */
+  --color-card: #fffbf4;
+  --color-night: #3d2f22;        /* app bar */
+  --color-night-2: #52402f;
+  --color-ink: #2e241a;
+  --color-muted: #69594a;
+  --color-line: #e0d2bc;
   /* Brand */
-  --color-brass: #8a6328;
-  --color-brass-soft: #f5ecde;
-  --color-river: #22565d;
-  --color-river-dark: #183f45;
-  --color-river-soft: #e4efef;
+  --color-brass: #86591a;
+  --color-brass-soft: #f4e6cb;
+  --color-river: #7a5232;
+  --color-river-dark: #5e3d23;
+  --color-river-soft: #f0e3ce;
   /* Status (used consistently: open / in progress / done / urgent) */
-  --color-amber: #8f5a0e;
-  --color-amber-soft: #fbf0dc;
-  --color-blue: #2c66a6;
-  --color-blue-soft: #e6eef8;
-  --color-ok: #2e7650;
-  --color-ok-soft: #e3f1e8;
-  --color-alert: #b23c2c;
-  --color-alert-soft: #fbe9e5;
+  --color-amber: #8c5509;
+  --color-amber-soft: #fbeccf;
+  --color-blue: #3f6283;
+  --color-blue-soft: #e6ebee;
+  --color-ok: #4c6b37;
+  --color-ok-soft: #e8edd9;
+  --color-alert: #a63d28;
+  --color-alert-soft: #f9e4da;
 
   /* Text on a filled button or badge – flips in the dark theme, where fills are light */
-  --color-onfill: #ffffff;
+  --color-onfill: #fffaf1;
   /* Quiet areas: empty rooms, board columns, raised strips */
-  --color-idle: #eceeef;
-  --color-raised: #faf8f4;
-  --color-well: #f1ede6;
+  --color-idle: #efe7da;
+  --color-raised: #fbf5ea;
+  --color-well: #eee3d1;
 
   /* Self-hosted variable fonts (no third-party font requests) */
   --font-serif: "Fraunces Variable", "Iowan Old Style", Georgia, serif;
   --font-sans: "Inter Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
   --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 
-  --shadow-card: 0 1px 2px rgb(18 28 36 / 0.05), 0 10px 28px -14px rgb(18 28 36 / 0.18);
-  --shadow-pop: 0 2px 6px rgb(18 28 36 / 0.08), 0 18px 40px -16px rgb(18 28 36 / 0.3);
+  --shadow-card: 0 1px 2px rgb(74 52 28 / 0.05), 0 10px 28px -14px rgb(74 52 28 / 0.18);
+  --shadow-pop: 0 2px 6px rgb(74 52 28 / 0.08), 0 18px 40px -16px rgb(74 52 28 / 0.3);
 }
 
 /* Dark theme (Version 10.1): the same tokens, other values – components never ask which theme is active.
    Fills (river, ink, alert, ok) become LIGHT, so text on them must be dark: that is what `onfill` is for. */
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --color-paper: #10171d;
-  --color-card: #18222a;
-  --color-night: #0a1015;
-  --color-night-2: #131c23;
-  --color-ink: #e9e5dc;
-  --color-muted: #a0abb4;
-  --color-line: #2c3943;
-  --color-brass: #d9ad69;
-  --color-brass-soft: #33291a;
-  --color-river: #7fc0c6;
-  --color-river-dark: #9ad2d7;
-  --color-river-soft: #1a343a;
+  --color-paper: #1b1612;
+  --color-card: #261f19;
+  --color-night: #120e0b;
+  --color-night-2: #2e261f;
+  --color-ink: #f0e6d6;
+  --color-muted: #b8a791;
+  --color-line: #43372b;
+  --color-brass: #dcb071;
+  --color-brass-soft: #3a2c19;
+  --color-river: #d9b48a;
+  --color-river-dark: #e8c9a4;
+  --color-river-soft: #3a2d20;
   --color-amber: #e3ab54;
-  --color-amber-soft: #362a15;
-  --color-blue: #8db9ea;
-  --color-blue-soft: #1b2d42;
-  --color-ok: #7cc79b;
-  --color-ok-soft: #193326;
-  --color-alert: #f0907f;
-  --color-alert-soft: #40201b;
-  --color-onfill: #0e161c;
-  --color-idle: #1d272f;
-  --color-raised: #1c272f;
-  --color-well: #141d24;
+  --color-amber-soft: #3b2c14;
+  --color-blue: #a3bdd4;
+  --color-blue-soft: #27313a;
+  --color-ok: #a5c287;
+  --color-ok-soft: #2a3320;
+  --color-alert: #ee9580;
+  --color-alert-soft: #44231a;
+  --color-onfill: #201812;
+  --color-idle: #2a231c;
+  --color-raised: #2c241d;
+  --color-well: #211b16;
   --shadow-card: 0 1px 2px rgb(0 0 0 / 0.3);
   --shadow-pop: 0 18px 40px -16px rgb(0 0 0 / 0.7);
+}
+
+:root {
+  /* The flowing background: soft pools of light in neighbouring beige tones */
+  --flow:
+    radial-gradient(60rem 40rem at 8% -8%, #fffaf0 0%, transparent 65%),
+    radial-gradient(52rem 44rem at 100% 8%, #ead7b9 0%, transparent 62%),
+    radial-gradient(64rem 46rem at 78% 108%, #f3dfc4 0%, transparent 62%),
+    radial-gradient(50rem 40rem at -6% 100%, #e6d8c1 0%, transparent 60%),
+    linear-gradient(160deg, #f8f1e5 0%, #f1e6d4 55%, #ecdfca 100%);
+  --hero: linear-gradient(115deg, #fbf3e4 0%, #f2e2c8 42%, #e6cfab 78%, #dcc09a 100%);
+  --glass: rgb(255 251 244 / 0.78);
+  --art-1: #fbf3e4; --art-2: #ead6b5; --art-3: #d5b88d; --art-4: #b08f64; --art-5: #7a5a3a; --art-6: #4d3826;
+  --art-glow: #ffe2a0; --art-water: #d9cdb7; --art-leaf: #a9a27b;
+}
+:root[data-theme="dark"] {
+  --flow:
+    radial-gradient(60rem 40rem at 8% -8%, #33291f 0%, transparent 65%),
+    radial-gradient(52rem 44rem at 100% 8%, #2e2318 0%, transparent 62%),
+    radial-gradient(64rem 46rem at 78% 108%, #2b2119 0%, transparent 62%),
+    linear-gradient(160deg, #1f1914 0%, #1a1511 60%, #17120e 100%);
+  --hero: linear-gradient(115deg, #2c231b 0%, #392c20 45%, #4a3826 80%, #57422c 100%);
+  --glass: rgb(38 31 25 / 0.8);
+  --art-1: #2b221a; --art-2: #3b2f23; --art-3: #57442f; --art-4: #8a6c49; --art-5: #b7946a; --art-6: #dcc3a0;
+  --art-glow: #ffcf7a; --art-water: #33302a; --art-leaf: #6d6a4c;
 }
 
 html,
@@ -82,7 +108,7 @@ body,
 }
 
 body {
-  background: var(--color-paper);
+  background: var(--flow) fixed;
   color: var(--color-ink);
   font-family: var(--font-sans);
   font-feature-settings: "cv11", "ss01";
@@ -93,13 +119,21 @@ h1, h2, h3, .font-serif { font-optical-sizing: auto; letter-spacing: -0.01em; }
 
 /* Shared building blocks – keep views consistent */
 @layer components {
-  .card { background: var(--color-card); border: 1px solid var(--color-line); border-radius: 1rem; box-shadow: var(--shadow-card); }
+  .card { background: var(--color-card); border: 1px solid var(--color-line); border-radius: 1.25rem; box-shadow: var(--shadow-card); }
   .section-title { font-size: 0.6875rem; font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; color: var(--color-muted); }
   .btn { display: inline-flex; align-items: center; gap: 0.375rem; border-radius: 0.625rem; padding: 0.4rem 0.75rem; font-size: 0.8125rem; font-weight: 500; border: 1px solid var(--color-line); background: var(--color-card); color: var(--color-ink); transition: border-color .15s, background-color .15s, color .15s; }
   .btn:hover { border-color: var(--color-river); color: var(--color-river); }
   .btn-primary { background: var(--color-river); border-color: var(--color-river); color: var(--color-onfill); }
   .btn-primary:hover { background: var(--color-river-dark); color: var(--color-onfill); }
   .btn:disabled { opacity: .5; pointer-events: none; }
+  .glass { background: var(--glass); backdrop-filter: blur(14px) saturate(1.2); }
+  .hero { background: var(--hero); border: 1px solid var(--color-line); border-radius: 1.75rem; box-shadow: var(--shadow-card); overflow: hidden; }
+  .field { width: 100%; border: 1px solid var(--color-line); border-radius: 0.75rem; background-color: var(--color-raised); color: var(--color-ink); padding: 0.55rem 0.75rem; font-size: 0.9375rem; }
+  select { appearance: none; padding-right: 1.9rem !important; background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(-45deg, transparent 50%, currentColor 50%); background-position: right 0.95rem center, right 0.65rem center; background-size: 0.3rem 0.3rem; background-repeat: no-repeat; text-overflow: ellipsis; }
+  .side-link { display: flex; width: 100%; align-items: center; gap: 0.7rem; border-radius: 0.8rem; padding: 0.55rem 0.8rem; font-size: 0.875rem; color: var(--color-muted); text-align: left; transition: background-color .15s, color .15s; }
+  .side-link:hover { background: var(--color-raised); color: var(--color-ink); }
+  .side-link[aria-current="page"] { background: var(--color-river-soft); color: var(--color-river-dark); font-weight: 600; }
+  .page-title { font-family: var(--font-serif); font-size: clamp(1.6rem, 1.2rem + 1.4vw, 2.15rem); font-weight: 400; line-height: 1.15; }
   .chip { display: inline-flex; align-items: center; gap: 0.25rem; border-radius: 999px; padding: 0.125rem 0.5rem; font-size: 0.6875rem; font-weight: 500; }
 }
 
@@ -114,6 +148,8 @@ h1, h2, h3, .font-serif { font-optical-sizing: auto; letter-spacing: -0.01em; }
 .prose-lumen code { font-family: var(--font-mono); font-size: 0.85em; background: var(--color-paper); padding: 0 0.25rem; border-radius: 0.25rem; }
 .prose-lumen table { border-collapse: collapse; margin: 0.5rem 0; font-size: 0.9em; }
 .prose-lumen th, .prose-lumen td { border: 1px solid var(--color-line); padding: 0.25rem 0.5rem; text-align: left; }
+
+:focus-visible { outline: 2px solid var(--color-river); outline-offset: 2px; }
 
 @keyframes lumen-fade-in {
   from { opacity: 0; transform: translateY(4px); }

@@ -348,7 +348,7 @@ export function HotelPlan({ onOpenRequest, me }: { onOpenRequest: (id: number) =
             {/* roof */}
             <div className="grid grid-cols-[3.5rem_minmax(0,1fr)] gap-2">
               <span />
-              <div className="rounded-t-lg bg-night py-1.5 text-center font-serif text-xs tracking-[0.35em] text-brass">MAISON LUMEN</div>
+              <div className="rounded-t-lg bg-river py-1.5 text-center font-serif text-xs tracking-[0.35em] text-onfill">MAISON LUMEN</div>
             </div>
             {floors.map((f) => (
               <FloorRow key={f.floor} label={f.label} sub={`${f.rooms.filter((r) => r.occupied).length}/${f.rooms.length} Gäste`}>

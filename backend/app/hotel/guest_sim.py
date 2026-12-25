@@ -284,7 +284,7 @@ OUTCOME_LABEL = {"correct": "richtig", "wrong_department": "falsche Abteilung", 
 def overview(conn: sqlite3.Connection, limit: int = 20) -> dict:
     counts = {r["outcome"]: r["n"] for r in conn.execute(
         "SELECT outcome, COUNT(*) AS n FROM guest_messages WHERE outcome IS NOT NULL GROUP BY outcome")}
-    graded = sum(counts.values())
+    graded = sum(n for outcome, n in counts.items() if outcome != "error")  # Version 11: a timeout is no decision
     status = {r["status"]: r["n"] for r in conn.execute("SELECT status, COUNT(*) AS n FROM guest_messages GROUP BY status")}
     rows = conn.execute("SELECT id, created_at, answered_at, room_number, guest_name, language, scenario, expected, "
                         "message, status, answer, departments, outcome, latency_ms FROM guest_messages "
@@ -296,6 +296,6 @@ def overview(conn: sqlite3.Connection, limit: int = 20) -> dict:
         d["answer"] = (d["answer"] or "")[:300]
         items.append(d)
     return {"enabled": enabled(conn), "graded": graded, "correct": counts.get("correct", 0),
-            "accuracy": round(counts.get("correct", 0) / graded, 3) if graded else None, "outcomes": counts,
+            "accuracy": round(counts.get("correct", 0) / graded, 3) if graded else None, "outcomes": counts, "failed": counts.get("error", 0),
             "queued": status.get("queued", 0) + status.get("running", 0), "skipped": status.get("skipped", 0),
             "items": items}

@@ -41,6 +41,7 @@ const WORKFLOW_EDGES: [string, string][] = [
   ['tools', 'agent'],
   ['agent', 'validate'],
   ['validate', 'agent'],
+  ['validate', 'tools'],
   ['validate', '__end__'],
   ['escalate', '__end__'],
 ]
@@ -100,6 +101,7 @@ const HYBRID_EDGES: [string, string][] = [
   ['tools', 'agent'],
   ['agent', 'validate'],
   ['validate', 'agent'],
+  ['validate', 'tools'],
   ['validate', '__end__'],
   ['supervisor', 'specialist'],
   ['specialist', 'specialist_tools'],
@@ -194,6 +196,7 @@ export function WorkflowGraph({ trace }: { trace: Trace }) {
     const handles: Record<string, { sourceHandle?: string; targetHandle?: string }> = {
       'agent->tools': { sourceHandle: 't', targetHandle: 'b' },
       'tools->agent': { sourceHandle: 'b', targetHandle: 't' },
+      'validate->tools': { sourceHandle: 't', targetHandle: 'b' },
       'validate->agent': { sourceHandle: 'b', targetHandle: 'b' },
       'specialist->specialist_tools': { sourceHandle: 't', targetHandle: 'b' },
       'specialist_tools->specialist': { sourceHandle: 'b', targetHandle: 't' },

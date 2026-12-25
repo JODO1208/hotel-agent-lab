@@ -5,6 +5,8 @@ simulated guest room. Like the AI Lab, these endpoints are therefore only mounte
 (`TEAM_API_ENABLED` / `APP_ENV`). A real deployment needs staff authentication and roles.
 """
 
+import asyncio
+from datetime import date, timedelta
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request
@@ -12,8 +14,9 @@ from pydantic import BaseModel, Field
 
 from app.api.hotel import Db
 from app.config import Settings, get_settings
-from app.hotel import clock, guest_sim, staff_sim, team
+from app.hotel import clock, dashboard, guest_sim, handover, shift_plan, staff_sim, team
 from app.hotel.models import Priority
+from app.hotel.guest_service import ServiceError
 from app.hotel.repository import NotFoundError
 
 router = APIRouter(prefix="/team", tags=["team"])
@@ -67,7 +70,7 @@ def _run(action, *args):
         return action(*args)
     except NotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from None
-    except team.TeamError as exc:
+    except (team.TeamError, ServiceError) as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from None
 
 
@@ -296,7 +299,6 @@ def check_in(conn: Db, booking_id: RequestId, body: Actor):
 async def team_events(request: Request):
     """Server-Sent Events: one message whenever team data changed. The browser then reloads what it shows.
     A comment line every 15 s keeps proxies from closing the idle connection."""
-    import asyncio
     import json as _json
 
     from fastapi.responses import StreamingResponse
@@ -321,3 +323,62 @@ async def team_events(request: Request):
 
     return StreamingResponse(stream(), media_type="text/event-stream",
                              headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+
+# --- Version 11: management overview, shift plan, handover, preventive maintenance -------------------------------
+
+ClockTime = Annotated[str, Field(pattern=r"^([01][0-9]|2[0-3]):[0-5][0-9]$")]
+
+
+class ShiftBody(BaseModel):
+    staff_id: int = Field(ge=1)
+    day: date
+    start: ClockTime | None = None  # both None = day off
+    end: ClockTime | None = None
+    break_at: ClockTime | None = None
+
+
+class MaintenanceBody(BaseModel):
+    room: str = Field(pattern=r"^[0-9]{3}$")
+    device: Literal["Klimaanlage/Heizung", "Abfluss/Sanitär", "Fernseher", "WLAN", "Licht/Elektrik", "Tür/Schloss"]
+
+
+@router.get("/dashboard")
+def overview(conn: Db):
+    return dashboard.build(conn)
+
+
+@router.get("/shifts")
+def shift_week(conn: Db, start: date | None = None):
+    today = clock.now(conn).date()
+    first = start or today
+    if abs((first - today).days) > 90:
+        raise HTTPException(status_code=422, detail="Nur 90 Tage vor oder nach heute")
+    return shift_plan.week(conn, first - timedelta(days=first.weekday()))
+
+
+@router.put("/shifts", status_code=204)
+def set_shift(conn: Db, body: ShiftBody):
+    _run(shift_plan.set_shift, conn, body.staff_id, body.day, body.start, body.end, body.break_at)
+
+
+@router.delete("/shifts/{staff_id}/{day}", status_code=204)
+def reset_shift(conn: Db, staff_id: RequestId, day: date):
+    _run(shift_plan.reset_shift, conn, staff_id, day)
+
+
+@router.get("/handover")
+def handovers(conn: Db):
+    return handover.latest(conn)
+
+
+@router.post("/handover", status_code=201)
+async def write_handover(request: Request, conn: Db):
+    facts = await asyncio.to_thread(handover.facts, conn)
+    result = await handover.write(request.app.state.chat_model, facts)
+    return await asyncio.to_thread(handover.store, conn, None, facts, result)
+
+
+@router.post("/maintenance", status_code=201)
+def order_maintenance(conn: Db, body: MaintenanceBody):
+    return {"request_id": _run(dashboard.order_maintenance, conn, body.room, body.device)}

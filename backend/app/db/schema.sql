@@ -369,3 +369,49 @@ CREATE TABLE IF NOT EXISTS guest_ratings (
     answer              TEXT,
     UNIQUE (kind, ref)
 );
+
+-- Tables at the restaurant and massages (Version 11): booked by the guest or the agent (after confirmation)
+CREATE TABLE IF NOT EXISTS appointments (
+    id                  INTEGER PRIMARY KEY,
+    booking_id          INTEGER NOT NULL REFERENCES bookings(id),
+    room_number         TEXT NOT NULL,
+    kind                TEXT NOT NULL CHECK (kind IN ('table', 'massage')),
+    day                 TEXT NOT NULL,      -- 'YYYY-MM-DD'
+    time                TEXT NOT NULL,      -- 'HH:MM'
+    people              INTEGER NOT NULL CHECK (people BETWEEN 1 AND 8),
+    price               REAL NOT NULL DEFAULT 0,  -- billed to the room (a table is free)
+    note                TEXT,
+    status              TEXT NOT NULL CHECK (status IN ('booked', 'cancelled')),
+    created_at          TEXT NOT NULL,
+    reminded_at         TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_appointments_slot ON appointments(kind, day, time);
+
+-- The bill as it was at check-out (Version 11). Payment is simulated.
+CREATE TABLE IF NOT EXISTS invoices (
+    booking_id          INTEGER PRIMARY KEY REFERENCES bookings(id),
+    created_at          TEXT NOT NULL,
+    total               REAL NOT NULL,
+    lines               TEXT NOT NULL       -- JSON
+);
+
+-- Shift plan (Version 11): a person's shift on one day, different from their usual one. start NULL = day off
+CREATE TABLE IF NOT EXISTS shift_overrides (
+    staff_id            INTEGER NOT NULL REFERENCES staff(id),
+    day                 TEXT NOT NULL,
+    shift_start         TEXT,
+    shift_end           TEXT,
+    break_at            TEXT,
+    PRIMARY KEY (staff_id, day)
+);
+
+-- Shift handover notes (Version 11): facts from the database, wording by the model, checked by code
+CREATE TABLE IF NOT EXISTS handovers (
+    id                  INTEGER PRIMARY KEY,
+    created_at          TEXT NOT NULL,
+    slot                TEXT UNIQUE,        -- 'YYYY-MM-DD HH:MM' for automatic ones, NULL if asked for by hand
+    facts               TEXT NOT NULL,      -- JSON
+    text                TEXT NOT NULL,
+    source              TEXT NOT NULL CHECK (source IN ('llm', 'template')),
+    check_note          TEXT
+);

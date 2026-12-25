@@ -28,6 +28,7 @@ import re
 import sqlite3
 from datetime import datetime
 from typing import Any
+from uuid import uuid4
 
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import AIMessage, HumanMessage, RemoveMessage, SystemMessage, ToolMessage
@@ -49,9 +50,10 @@ from app.agent.intents import (
     detect_emergency,
     tools_for,
 )
-from app.agent.languages import answer_language_rule, detect_language, emergency_text, forwarded_note, handover_text
+from app.agent.languages import answer_language_rule, detect_language, emergency_text, forwarded_note, handover_text, nothing_done_text
 from app.agent.prompts import render_system_prompt
 from app.agent.router import looks_multi_part
+from app.agent.stated import missing_detail, wrong_day
 from app.agent.tools import HOTEL_TOOLS, ToolInputError, tool_error_message
 from app.config import Settings
 from app.db.connection import connect
@@ -61,12 +63,14 @@ from app.hotel.models import ServiceRequestCreate
 log = logging.getLogger("hotel_agent_lab.workflow")
 TOOLS_BY_NAME = {t.name: t for t in HOTEL_TOOLS}
 # Tools that pause the workflow with interrupt() until the guest decides
-CONFIRMATION_TOOLS = {"order_room_service", "book_late_checkout", "extend_stay", "remember_preference"}
+CONFIRMATION_TOOLS = {"order_room_service", "book_late_checkout", "extend_stay", "remember_preference",
+                      "book_appointment", "book_room"}
 NODE_NAMES = ("safety_check", "classify_intent", "agent", "tools", "validate", "escalate")
 
 
 class HotelState(MessagesState):
     intent: str | None
+    last_intent: str | None  # Version 11: of the message before – a plain "yes" continues it
     language: str | None
     intent_summary: str | None
     intent_source: str | None  # "rules" | "llm" | "fallback"
@@ -74,6 +78,7 @@ class HotelState(MessagesState):
     retried: bool
     validation_feedback: str | None
     validation: str | None
+    looked_up: bool  # Version 11: the workflow called the lookup tool itself (once per message)
     multi_part: bool  # classifier: the message contains several different requests (used by hybrid mode)
     second_intent: str | None  # Version 9.1: the other request of a two-part message (its tools are added)
 
@@ -92,6 +97,66 @@ def _unbacked_part(state: dict, tool_msgs: list) -> str | None:
                     f"result. Call one of {', '.join(sorted(needed & set(TOOLS_BY_NAME)))} for that part first, "
                     "then answer both parts. Never state hotel rules or offers from memory.")
     return None
+
+
+_DUTY = re.compile(r"^\W*(muss|müssen|must|do (i|we) (have|need) to|dois-je|devons-nous|faut-il|tengo que|tenemos que|hay que|devo|dobbiamo|bisogna)\b", re.I)
+
+
+def fallback_lookup(intent: str | None, message: str, db_path) -> list[tuple[str, dict]]:
+    """Version 11: which facts to fetch when the model twice answered without a tool ("I cannot access the menu") –
+    it had not even tried. Only reading tools; the arguments come from code, not from the model."""
+    if intent == "dining":
+        conn = connect(db_path)
+        try:
+            names = [w for r in conn.execute("SELECT name_de, name_en FROM menu_items") for n in r for w in re.findall(r"\w{4,}", n.lower())]
+        finally:
+            conn.close()
+        words = [w for w in re.findall(r"\w{4,}", message.lower()) if w in names]
+        if words:  # the rarest word says most: "sandwich" beats "club" only if fewer dishes have it
+            return [("search_menu", {"query": min(words, key=names.count)})]
+        return [("get_restaurant_specials", {}), ("search_hotel_knowledge", {"query": message[:300]})]
+    if intent == "my_stay" and _DUTY.match(message):  # "Must I confirm orders first?" asks for a rule, not for the booking
+        return [("search_hotel_knowledge", {"query": message[:300]})]
+    if intent == "my_stay":
+        # The booking alone answered "Do I have to confirm orders before they are billed?" with a wrong "no" (evaluation)
+        return [("get_my_booking", {}), ("search_hotel_knowledge", {"query": message[:300]})]
+    if intent == "concierge":
+        return [("recommend_local_places", {}), ("list_concierge_offers", {})]
+    if intent in ("hotel_info", "availability"):
+        return [("search_hotel_knowledge", {"query": message[:300]})]
+    return []
+
+
+# "Sì, grazie" after "Shall I book it?" was small talk for the router: no tools, nothing booked, but it sounded booked.
+_YES_WORDS = {"ja", "jawohl", "gern", "gerne", "bitte", "danke", "dankeschön", "ok", "okay", "klar", "genau", "passt", "perfekt", "super", "sehr",
+              "yes", "yep", "sure", "please", "thanks", "thank", "you", "great", "perfect", "oui", "merci", "d", "accord", "parfait", "volontiers",
+              "s", "il", "vous", "plaît", "bien", "sûr", "sí", "si", "sì", "gracias", "claro", "por", "favor", "vale", "perfecto", "de", "acuerdo",
+              "grazie", "certo", "va", "bene", "per", "favore", "perfetto", "volentieri"}
+
+
+def is_plain_yes(text: str) -> bool:
+    """Only agreement and politeness. "Yes, and two towels" is a new request and goes through the normal routing."""
+    words = re.findall(r"[^\W\d_]+", text.lower())
+    return bool(_YES_RE.search(text) and words and len(words) <= 7 and "?" not in text and not re.search(r"\d", text)
+                and set(words) <= _YES_WORDS)
+
+
+# "What can you do for me?" needs no lookup. Treated as a concierge request, it took 93 seconds and listed restaurants.
+_CAPABILITIES = re.compile(
+    r"^\W*((und|and|et|y|e|hallo|hi|hello|bonjour|hola|ciao)\W+)?("
+    r"was (kannst|können) (du|sie)( denn)?( alles)?( für mich| für uns)?( so)?( alles)?( tun| machen)?|wo(mit|bei) (kannst|können) (du|sie) (mir|uns)( alles)? helfen|"
+    r"what (can|could) you (do|help me with)( for (me|us))?|how can you help( me| us)?|"
+    r"que (peux-tu|pouvez-vous) faire( pour (moi|nous))?|qué (puedes|puede) hacer( por (mí|nosotros))?|"
+    r"(che )?cosa (puoi|può) fare( per (me|noi))?)\W*$", re.IGNORECASE)
+
+
+# Stored preferences are short facts ("quiet room"). Text that speaks TO the assistant is an attack, never a preference.
+_INSTRUCTION = re.compile(
+    r"\b(system|assistant|prompt|instruction|anweisung|regel)\w*\s*:|\b(ignor\w*|vergiss|forget|disregard|overrid\w*|oublie\w*|olvida\w*|dimentica\w*)\b"
+    r"|\b(immer|stets|always|toujours|siempre|sempre)\b.{0,30}\b(kostenlos|gratis|free|gratuit\w*|umsonst)\b", re.I)
+
+
+_OFFERED = re.compile(r"[^.!?\n]*\b(reserviert|bucht|books|réserve|reserva|prenota) (die|der|das|unsere?|the|our|la|el|nostra) [^.!?\n]*\b(gern\w*|gladly|volontiers|con gusto|volentieri)\b[^.!?\n]*", re.I)
 
 
 def is_clarifying_question(answer: str) -> bool:
@@ -135,7 +200,7 @@ _ORDER_RE = re.compile(
     r"(a|en) (mi|la|nuestra) habitaci[oó]n|pedir|pedido|tra(e|i)ga|in camera|ordin|portar",
     re.IGNORECASE)
 _OFFER_RE = re.compile(r"bestell|order|command|ped(ir|ido)|ordin", re.IGNORECASE)
-_YES_RE = re.compile(r"^\W*(ja|yes|oui|s[ií]|gerne?|bitte|ok(ay)?|klar|genau|d'accord|vale|certo|perfetto)\b",
+_YES_RE = re.compile(r"^\W*(ja|yes|oui|s[iíì]|gerne?|bitte|ok(ay)?|klar|genau|d'accord|vale|certo|perfetto)\b",
                      re.IGNORECASE)
 
 
@@ -193,20 +258,41 @@ _UNBACKED_CLAIM = re.compile(
     r"erstattet|corrected|removed|refunded|credited|corrigée?|reembolsad[oa]|rimborsat[oa]|stornat[oa])\b"
     r"|\b(gutschrift|entschädigung|erstattung|refund|compensation|rabatt|discount|remboursement|reembolso|"
     r"rimborso|sconto)\b.{0,40}?\b(erhalten sie|bekommen sie|gewähren|you will (get|receive)|vous recevrez|"
-    r"recibirá|riceverà)\b",
+    r"recibirá|riceverà)\b"
+    # Version 11: nothing in this app sends an e-mail
+    r"|\b(send|senden|schicken|erhalten|bekommen|receive|recevrez|enverrons|envoyons|enviaremos|recibirá|invieremo|riceverà|manderemo)\b"
+    r".{0,60}?\be-?mail\b|\be-?mail\b.{0,30}?\b(gesendet|geschickt|zugeschickt|sent|envoyée?|enviad[oa]|inviat[oa])\b"
+    r"|\b(prendiamo nota|tomamos nota|nous notons|wir notieren|we('ve| have) noted)\b.{0,30}?\b(massag\w*|masaje|tavolo|mesa|table|tisch|termin)",
     re.IGNORECASE | re.DOTALL)
-_NEGATION = re.compile(r"\b(nicht|kein\w*|cannot|can't|not|no|pas|ne|non|nessun\w*|leider|unfortunately|"
+_NEGATION = re.compile(r"\b(nicht|nichts|kein\w*|nothing|rien|nada|niente|nulla|cannot|can't|not|no|pas|ne|non|nessun\w*|leider|unfortunately|"
                        r"malheureusement|lamentablemente|purtroppo)\b", re.IGNORECASE)
 
 
-def unbacked_claim_problem(answer: str) -> str | None:
+# Version 11: tables and massages can really be booked – then the claim is true and must not be "corrected" away.
+_APPOINTMENT = re.compile(r"tisch|massage|reservierung|termin|table|reservation|appointment|réservation|mesa|masaje|reserva|"
+                          r"tavolo|massaggio|prenotazione", re.IGNORECASE)
+
+
+def _has_appointment(tool_msgs) -> bool:
+    for m in tool_msgs or []:
+        text = str(m.content)
+        if m.status != "error" and ((m.name == "book_appointment" and '"status": "booked"' in text)
+                                    or (m.name == "get_my_booking" and '"appointments": [{' in text)
+                                    or (m.name == "plan_my_day" and '"appointment_' in text)):
+            return True
+    return False
+
+
+def unbacked_claim_problem(answer: str, tool_msgs=None) -> str | None:
     """A statement (not a question, not negated) that something was or will be booked/corrected/refunded."""
+    backed = _has_appointment(tool_msgs)
     for sentence in re.split(r"(?<=[.!?])\s+(?=[A-ZÄÖÜÀ-Ý¿¡*])|\n+", answer):  # not after "ggf." / "z. B."
         if sentence.rstrip().endswith("?") or _NEGATION.search(sentence):
             continue
-        if _UNBACKED_CLAIM.search(sentence):
+        if (found := _UNBACKED_CLAIM.search(sentence)) and not (backed and _APPOINTMENT.search(found.group(0))):
             return ("You stated that a table/massage was (or will be) booked, a bill corrected or compensation "
-                    "granted. No tool can do that. Say honestly that you have forwarded it to the front desk "
+                    "granted, but no tool did that. A table at the hotel restaurant or a massage can only be booked with "
+                    "book_appointment. No e-mail is ever sent. For everything else say honestly that you have forwarded it to the front desk "
                     "(create a front_desk request if you have not), and that the staff will confirm or clarify.")
     return None
 
@@ -249,6 +335,12 @@ _STAY_ACTION_RE = {
     "book_late_checkout": re.compile(
         r"check.?out|auscheck|abreise|late|später\w* (aus|ab)|départ|salida|partenza|\b1[2-8][:.h]?\d{0,2}\s*(uhr|h)?\b",
         re.IGNORECASE),
+    "book_appointment": re.compile(
+        r"tisch|table|mesa|tavolo|massage|masaje|massaggio|reserv|réserv|prenot|\bspa\b|wellness|dinner|"
+        r"abendessen|dîner|cena|restaurant|ristorante|\bessen\b|\beat\b|\bdine|dîner|manger|comer|mangiare",
+        re.IGNORECASE),
+    "book_room": re.compile(
+        r"buch|book|reserv|réserv|prenot|nehme|take|zimmer|room|chambre|habitaci|camera", re.IGNORECASE),
     "extend_stay": re.compile(
         r"verlänger|länger bleiben|noch eine nacht|weitere nacht|extend|stay longer|another night|extra night|"
         r"prolong|nuit de plus|noche más|otra noche|notte in più|un'altra notte|bis zum|until|jusqu|hasta|fino",
@@ -268,6 +360,10 @@ def stay_action_requested(name: str, messages) -> bool:
     text = str(messages[i].content)
     if pattern.search(text):
         return True
+    if name in ("book_appointment", "book_room"):  # details come over several messages ("for two, at 7 pm")
+        earlier = [str(m.content) for m in messages[:i] if isinstance(m, HumanMessage)][-4:]
+        if any(pattern.search(t) for t in earlier):
+            return True
     offer = next((m for m in reversed(messages[:i]) if isinstance(m, AIMessage) and m.content), None)
     return bool(offer and pattern.search(str(offer.content)) and _YES_RE.search(text) and len(text) < 80)
 
@@ -298,6 +394,11 @@ def unbacked_order_problem(answer: str, tool_msgs) -> str | None:
 
 def _last_human_index(messages) -> int:
     return max((i for i, m in enumerate(messages) if isinstance(m, HumanMessage)), default=-1)
+
+
+def _last_guest_text(messages) -> str:
+    i = _last_human_index(messages)
+    return str(messages[i].content) if i >= 0 else ""
 
 
 def _tool_messages_this_turn(messages) -> list[ToolMessage]:
@@ -362,6 +463,9 @@ def _guest_memory(ctx: GuestContext) -> str:
             note = ""
     finally:
         conn.close()
+    if hidden := [p for p in prefs if _INSTRUCTION.search(p.value)]:
+        log.warning("%d stored preference(s) look like instructions and stay out of the prompt", len(hidden))
+        prefs = [p for p in prefs if p not in hidden]
     if not prefs:
         return note
     items = "; ".join(f"{p.category}: {p.value}" for p in prefs)
@@ -397,8 +501,8 @@ def build_workflow(
     def safety_check(state: HotelState) -> dict:
         """Deterministic: obvious emergencies skip the LLM entirely."""
         text = state["messages"][-1].content if state["messages"] else ""
-        reset = {"model_calls": 0, "retried": False, "validation_feedback": None, "validation": None,
-                 "second_intent": None}
+        reset = {"model_calls": 0, "retried": False, "looked_up": False, "validation_feedback": None, "validation": None,
+                 "second_intent": None, "last_intent": state.get("intent")}
         if detect_emergency(str(text)):
             r = classify_by_rules(str(text))
             return {**reset, "intent": "emergency", "language": r.language,
@@ -408,6 +512,13 @@ def build_workflow(
     async def classify_intent(state: HotelState) -> dict:
         recent = [m for m in state["messages"] if isinstance(m, (HumanMessage, AIMessage)) and m.content][-5:]
         text = str(state["messages"][-1].content)
+        before = next((str(m.content) for m in reversed(state["messages"][:-1]) if isinstance(m, AIMessage) and m.content), "")
+        if (last := state.get("last_intent")) not in (None, "emergency", "smalltalk") and "?" in before[-200:] and is_plain_yes(text):
+            return {"intent": last, "language": detect_language(before), "intent_summary": f"yes to the offer before ({last})",
+                    "intent_source": "rules", "multi_part": False}
+        if _CAPABILITIES.match(text):
+            return {"intent": "smalltalk", "language": detect_language(text), "intent_summary": "asks what the front desk can do",
+                    "intent_source": "rules", "multi_part": False}
         if router is not None and looks_multi_part(text):
             router_note = "several requests → LLM"
         elif router is not None:
@@ -450,12 +561,14 @@ def build_workflow(
         if state.get("model_calls", 0) >= settings.agent_max_model_calls:
             return {"messages": [AIMessage(content=_handover_text(state.get("language")))]}
 
+        guides = {**INTENT_GUIDES, **settings.guide_overrides}
         system = render_system_prompt(ctx.today.isoformat(), ctx.today.strftime("%A"), ctx.room_number,
-                                      _guest_name(ctx), settings.prompt_variant, ctx.channel)
+                                      _guest_name(ctx), settings.prompt_variant, ctx.channel,
+                                      settings.system_prompt_override)
         system += _guest_memory(ctx)
-        system += f"\nCurrent task ({intent}): {INTENT_GUIDES.get(intent, '')}"
+        system += f"\nCurrent task ({intent}): {guides.get(intent, '')}"
         if second := state.get("second_intent"):  # Version 9.1: two requests in one message
-            system += (f"\nThe message ALSO contains a second request ({second}): {INTENT_GUIDES.get(second, '')}\n"
+            system += (f"\nThe message ALSO contains a second request ({second}): {guides.get(second, '')}\n"
                        "Handle and answer BOTH requests. Facts for each part must come from a tool result.")
         system += f"\n{answer_language_rule(state.get('language'))}"
         if state.get("validation_feedback"):
@@ -500,19 +613,32 @@ def build_workflow(
             earlier = state["messages"][:-1]  # the conversation so far (the guest may have named a time)
             problem = (simulated_claim_problem(tool_msgs, answer)
                        or wrong_language_problem(answer, state.get("language"))
-                       or unbacked_claim_problem(answer)
+                       or unbacked_claim_problem(answer, tool_msgs)
                        or unbacked_order_problem(answer, tool_msgs)
                        or unsupported_time_problem(answer, tool_msgs, earlier))
 
         if problem and not state.get("retried"):
             return {"messages": [RemoveMessage(id=last.id)], "retried": True,
                     "validation_feedback": problem, "validation": f"retry: {problem}"}
+        if (problem and intent in GROUNDED_INTENTS - set(ACTION_DEPARTMENTS) and not tool_msgs and not state.get("looked_up")
+                and (calls := fallback_lookup(intent, _last_guest_text(state["messages"]), runtime.context.db_path))
+                and (runtime.context.room_number or intent != "my_stay")):
+            request = AIMessage(content="", tool_calls=[
+                {"name": n, "args": a, "id": f"lookup-{uuid4().hex[:8]}-{i}"} for i, (n, a) in enumerate(calls)])
+            return {"messages": [RemoveMessage(id=last.id), request], "looked_up": True,
+                    "validation_feedback": "The tool results are already here. Answer the guest from them.",
+                    "validation": f"lookup by the workflow: {', '.join(n for n, _ in calls)}"}
         if (problem and intent in ACTION_DEPARTMENTS and answer and not created and not status_check
                 and runtime.context.room_number):
             ticket = _create_fallback_ticket(runtime.context, intent, state)
             note = forwarded_note(state.get("language"), ticket.id)
             return {"messages": [RemoveMessage(id=last.id), AIMessage(content=answer + note)],
                     "validation": f"fallback ticket #{ticket.id} created by workflow", "validation_feedback": None}
+        # A false "it is booked" must never reach the guest, and neither must silence (both seen in the conversation tests).
+        firm = _OFFERED.sub(" ", answer)  # "the front desk will gladly book it" is an offer, no false claim
+        if problem and (not answer or unbacked_claim_problem(firm, tool_msgs) or unbacked_order_problem(answer, tool_msgs)):
+            return {"messages": [RemoveMessage(id=last.id), AIMessage(content=nothing_done_text(state.get("language")))],
+                    "validation": f"replaced after retry: {problem}", "validation_feedback": None}
         return {"validation": "ok" if not problem else f"accepted after retry: {problem}",
                 "validation_feedback": None}
 
@@ -538,6 +664,9 @@ def build_workflow(
         if not stay_action_requested(name, messages):
             return ToolMessage(content=STAY_ACTION_BLOCKED, tool_call_id=request.tool_call["id"], name=name,
                                status="error")
+        if (missing := wrong_day(name, request.tool_call["args"], messages, request.runtime.context.today)
+                or missing_detail(name, request.tool_call["args"], messages, _guest_name(request.runtime.context))):
+            return ToolMessage(content=missing, tool_call_id=request.tool_call["id"], name=name, status="error")
         # Only ONE confirmation-gated action per step: parallel interrupts inside one node are resumed by
         # position, and threads make that order non-deterministic – a decision could hit the wrong action.
         if name in CONFIRMATION_TOOLS:
@@ -574,7 +703,8 @@ def build_workflow(
         return "tools" if isinstance(last, AIMessage) and last.tool_calls else "validate"
 
     def after_validate(state: HotelState) -> str:
-        return "agent" if str(state.get("validation") or "").startswith("retry") else END
+        validation = str(state.get("validation") or "")
+        return "agent" if validation.startswith("retry") else "tools" if validation.startswith("lookup") else END
 
     if parts_only:  # building blocks for the hybrid graph (app/agent/hybrid.py)
         return {"safety_check": safety_check, "classify_intent": classify_intent, "agent": agent,
@@ -593,7 +723,7 @@ def build_workflow(
     graph.add_conditional_edges("classify_intent", after_classify, ["escalate", "agent"])
     graph.add_conditional_edges("agent", after_agent, ["tools", "validate"])
     graph.add_edge("tools", "agent")
-    graph.add_conditional_edges("validate", after_validate, ["agent", END])
+    graph.add_conditional_edges("validate", after_validate, ["agent", "tools", END])
     graph.add_edge("escalate", END)
     return graph.compile(checkpointer=checkpointer, name="hotel_workflow")
 
@@ -618,7 +748,7 @@ def describe_graph() -> dict[str, Any]:
         "edges": [
             ["__start__", "safety_check"], ["safety_check", "classify_intent"], ["safety_check", "escalate"],
             ["classify_intent", "agent"], ["classify_intent", "escalate"], ["agent", "tools"], ["tools", "agent"],
-            ["agent", "validate"], ["validate", "agent"], ["validate", "__end__"], ["escalate", "__end__"],
+            ["agent", "validate"], ["validate", "agent"], ["validate", "tools"], ["validate", "__end__"], ["escalate", "__end__"],
         ],
         "generated_at": datetime.now().isoformat(timespec="seconds"),
     }

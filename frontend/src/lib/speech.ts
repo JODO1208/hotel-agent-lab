@@ -39,6 +39,7 @@ const QUALITY = /premium|enhanced|erweitert|natural|neural|online/i
 let serverVoices: Promise<Set<string>> | null = null
 let current: HTMLAudioElement | null = null
 let currentUrl: string | null = null
+let active: SpeechQueue | null = null
 
 function serverLanguages(): Promise<Set<string>> {
   serverVoices ??= fetch('/api/voice/status')
@@ -63,16 +64,19 @@ function localVoice(lang: string): SpeechSynthesisVoice | undefined {
   return pickBrowserVoice(window.speechSynthesis.getVoices(), lang)
 }
 
-async function speakOnServer(text: string, lang: string): Promise<boolean> {
-  if (!(await serverLanguages()).has(lang)) return false
+async function fetchAudio(text: string, lang: string): Promise<Blob | null> {
+  if (!(await serverLanguages()).has(lang)) return null
   const res = await fetch('/api/voice/speak', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ text, language: lang }),
   }).catch(() => null)
-  if (!res?.ok) return false
-  stopSpeaking()
-  currentUrl = URL.createObjectURL(await res.blob())
+  return res?.ok ? res.blob() : null
+}
+
+async function play(blob: Blob): Promise<void> {
+  silence()
+  currentUrl = URL.createObjectURL(blob)
   const audio = new Audio(currentUrl)
   current = audio
   await new Promise<void>((resolve) => {
@@ -81,8 +85,7 @@ async function speakOnServer(text: string, lang: string): Promise<boolean> {
     audio.onpause = () => resolve()
     audio.play().catch(() => resolve())
   })
-  if (current === audio) stopSpeaking()
-  return true
+  if (current === audio) silence()
 }
 
 function speakInBrowser(spoken: string, lang: string): Promise<void> {
@@ -107,16 +110,86 @@ function speakInBrowser(spoken: string, lang: string): Promise<void> {
   })
 }
 
-/** Read text aloud – local neural voice on the server first, the browser's best voice as fallback. */
-export async function speak(text: string, lang: string): Promise<void> {
-  if (!ttsSupported()) return
-  const spoken = toSpeakable(text)
-  if (!spoken) return
-  if (await speakOnServer(spoken, lang)) return
-  await speakInBrowser(spoken, lang)
+// A sentence ends with . ! ? : … followed by a space – but not after "14." (date), "z. B." or "Nr.".
+const SENTENCE = /[.!?…:](?:["”»)*_]*)\s+(?=\S)|\n+/g
+const NO_END = /(?:\b\d{1,2}|\b\p{L}|\b(?:Nr|ca|bzw|usw|St|Str|Dr|Hr|Fr|Mr|Mrs|Ms|M|Mme|Sr|Sra|Sig|approx|no|min|tel|inkl|zzgl))\.$/iu
+
+/** Complete sentences of a text that is still growing, and how far they reach. Pure function, unit-tested. */
+export function takeSentences(text: string, from: number, done: boolean): { parts: string[]; upTo: number } {
+  const parts: string[] = []
+  let start = from
+  SENTENCE.lastIndex = from
+  for (let m = SENTENCE.exec(text); m; m = SENTENCE.exec(text)) {
+    const end = m.index + m[0].length
+    const part = text.slice(start, end)
+    if (!m[0].startsWith('\n') && NO_END.test(part.trim())) continue
+    if (part.trim().length < 12 && !done) continue // "Gern!" alone sounds choppy – read it with the next sentence
+    parts.push(part)
+    start = end
+  }
+  if (done && text.slice(start).trim()) {
+    parts.push(text.slice(start))
+    start = text.length
+  }
+  return { parts, upTo: start }
+}
+
+/** Reads one answer while it is being written. The next sentence is already fetched while the current one is heard. */
+export class SpeechQueue {
+  private read = 0
+  private seen = ''
+  private closed = false
+  private chain: Promise<void> = Promise.resolve()
+  private readonly lang: string
+
+  constructor(lang: string) {
+    stopSpeaking() // one voice at a time
+    active = this
+    this.lang = lang
+  }
+
+  update(text: string, done: boolean): void {
+    if (this.closed || !ttsSupported()) return
+    // The final answer can differ from the streamed text (e.g. replaced by a guard): what was read stays read,
+    // and a completely different text is read from the start.
+    if (!text.startsWith(this.seen.slice(0, this.read))) this.read = 0
+    this.seen = text
+    const { parts, upTo } = takeSentences(text, this.read, done)
+    this.read = upTo
+    for (const part of parts) this.add(toSpeakable(part))
+    if (done) this.closed = true
+  }
+
+  private add(spoken: string): void {
+    if (!spoken) return
+    const audio = fetchAudio(spoken, this.lang)
+    this.chain = this.chain.then(async () => {
+      if (this.stopped) return
+      const blob = await audio
+      if (this.stopped) return
+      await (blob ? play(blob) : speakInBrowser(spoken, this.lang))
+    })
+  }
+
+  private stopped = false
+  stop(): void {
+    this.stopped = true
+    this.closed = true
+  }
+}
+
+/** Read a finished text aloud. */
+export function speak(text: string, lang: string): void {
+  new SpeechQueue(lang).update(text, true)
 }
 
 export function stopSpeaking(): void {
+  active?.stop()
+  active = null
+  silence()
+}
+
+function silence(): void {
   if (current) {
     current.onpause = null
     current.pause()

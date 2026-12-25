@@ -4,8 +4,7 @@ A trace is a list of steps (model calls and tool calls) with timings, inputs,
 outputs and token usage. It records *observable* behaviour only – the model's
 requested tool calls and its answers – never hidden reasoning.
 
-Traces are kept in memory (last N runs). The shape is deliberately plain so it
-can later be persisted, evaluated or exported (e.g. to LangSmith/OpenTelemetry).
+Traces are kept in memory (last N runs) and, in the live app, on disk (Version 11, app/observability.py).
 """
 
 import time
@@ -140,6 +139,9 @@ class TraceStore:
         self._traces[trace.id] = trace
         while len(self._traces) > self._max:
             self._traces.popitem(last=False)
+
+    def save(self, trace: Trace) -> None:
+        """Called when a run has ended. The in-memory store has nothing to do; see observability.py."""
 
     def get(self, trace_id: str) -> Trace | None:
         return self._traces.get(trace_id)

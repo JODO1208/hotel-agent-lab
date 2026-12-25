@@ -27,8 +27,9 @@ from pydantic import BaseModel
 from app.agent.confirmations import Confirmation, Detail, ask_guest
 from app.agent.context import GuestContext
 from app.db.connection import connect
+from app.hotel import appointments, dayplan, stay
 from app.hotel import repository as repo
-from app.hotel.guest_service import room_service_hours
+from app.hotel.guest_service import ServiceError, room_service_hours
 from app.hotel.models import OrderLine, PreferenceCategory, ServiceRequestCreate
 from app.integrations.http import IntegrationError
 from app.integrations.services import CURRENCIES, Integrations
@@ -59,7 +60,7 @@ def _json(data) -> str:
             return {k: convert(v) for k, v in obj.items()}
         return obj
 
-    return json.dumps(convert(data), ensure_ascii=False)
+    return json.dumps(convert(data), ensure_ascii=False, default=str)  # dates inside plain dicts become ISO text
 
 
 def _require_room(runtime: Runtime) -> str:
@@ -142,11 +143,18 @@ def get_my_booking(runtime: Runtime) -> str:
         } if booking.status == "confirmed" else None
     data = booking.model_dump(mode="json", exclude={"guest": {"email", "id"}})
     data["late_checkout_options"] = late_options
+    if late_options:
+        data["late_checkout_note"] = "Nothing is booked yet. If the guest wants one of these times, ask whether you should book it."
     data["early_check_in"] = early or "not applicable – the guest is already checked in"
     data["room_type_name"] = room_type.name_en
     data["amenities"] = room_type.amenities
+    with _db(runtime) as conn:
+        data["appointments"] = [{k: a[k] for k in ("kind", "day", "time", "people")}
+                                for a in appointments.for_booking(conn, booking.id) if not a["past"]]
     data["regular_check_in_time"] = hotel.check_in_from
     data["regular_check_out_time"] = hotel.check_out_until
+    # Said outright: from the list of fees alone the model once told a Gold member "free until 11:00"
+    data["free_check_out_until"] = max([hotel.check_out_until] + [q["requested_time"] for q in late_options if q["possible"] and not q["fee"]])
     return _json(data)
 
 
@@ -165,7 +173,15 @@ def check_late_checkout(requested_time: str, runtime: Runtime) -> str:
         booking = repo.get_current_booking_for_room(conn, room)
         if booking is None:
             raise ToolInputError("No active booking for this room.")
-        return _json(repo.quote_late_checkout(conn, booking, requested_time))
+        quote = repo.quote_late_checkout(conn, booking, requested_time)
+    # The latest time belongs in the answer only if the wish is too late. Next to a price the model mixed the two:
+    # "until 14:00 for 20 EUR" (that is the price for 12:00).
+    data = quote.model_dump(mode="json", exclude={"latest_possible"} if quote.possible else None)
+    if quote.possible:
+        data["offer"] = f"check-out until {quote.requested_time} for {quote.fee:.2f} EUR"
+        if quote.requested_time > quote.regular_check_out:
+            data["note"] = "Not booked yet. Tell the guest the fee and ask whether you should book it."
+    return _json(data)
 
 
 @tool(parse_docstring=True)
@@ -285,7 +301,8 @@ def get_my_service_requests(runtime: Runtime) -> str:
     (completed_at). Use it for "Is someone coming?" or "When will it be fixed?" – never promise a time."""
     room = _require_room(runtime)
     with _db(runtime) as conn:
-        return _json(repo.list_service_requests(conn, room_number=room))
+        booking = repo.get_current_booking_for_room(conn, room)
+        return _json(repo.list_service_requests(conn, booking_id=booking.id) if booking else [])
 
 
 @tool(parse_docstring=True)
@@ -360,7 +377,7 @@ def search_hotel_knowledge(query: str, runtime: Runtime) -> str:
         return _json({"results": [], "note": "No relevant passage found. Do not guess – say you don't know."})
     from app.agent.prompts import day_context
 
-    out = {"today": day_context(runtime.context.today),  # 7.8: next to the hours, where the model reads them
+    out = {"today": day_context(runtime.context.today, following_days=False),  # 7.8: next to the hours, where the model reads them
            "results": [{"source": r.source, "section": r.section, "score": r.score, "text": r.content} for r in hits]}
     if len(parts) > 1:
         out["searched"] = parts
@@ -501,6 +518,161 @@ def extend_stay(new_check_out: str, runtime: Runtime) -> str:
     return _json({"status": "extended", "new_check_out": updated.check_out.isoformat(), "total": quote.total})
 
 
+# --- Tables, massages, bill, day plan, new booking (Version 11) ----------------------------------------------
+
+AppointmentKind = Literal["table", "massage"]
+
+
+@tool(parse_docstring=True)
+def check_appointment_times(kind: AppointmentKind, day: str, people: int, runtime: Runtime) -> str:
+    """Free times for a table at the hotel's own Restaurant Lene or a massage (60 minutes) in the spa. Use it when the
+    guest has not named a time or asks what is free. Restaurants in town cannot be booked with it.
+
+    Args:
+        kind: "table" (hotel restaurant) or "massage".
+        day: Date, YYYY-MM-DD.
+        people: Number of people (table 1-8, massage 1-2).
+    """
+    when = _parse_date(day, "day")
+    with _db(runtime) as conn:
+        booking = repo.get_current_booking_for_room(conn, runtime.context.room_number) if runtime.context.room_number else None
+        if booking and not booking.check_in <= when <= booking.check_out:  # say it now, not after the guest has chosen
+            raise ToolInputError(f"{day} is outside the guest's stay ({booking.check_in} to {booking.check_out}). Today is "
+                                 f"{runtime.context.today.isoformat()}. Check the date and call the tool again.")
+        slots = appointments.free_times(conn, kind, when, people)
+        price = appointments.massage_price(conn) if kind == "massage" else 0
+    return _json({"kind": kind, "day": day, "people": people, "free_times": [s["time"] for s in slots if s["free"]],
+                  "price_per_person": price, "note": "Nothing is booked yet. To book you need the time AND the number of people from the guest - ask for "
+                          "what is missing, then call book_appointment."})
+
+
+@tool(parse_docstring=True)
+def book_appointment(kind: AppointmentKind, day: str, time: str, people: int, runtime: Runtime,
+                     note: str | None = None) -> str:
+    """Book a table at the hotel's own Restaurant Lene or a massage in the spa, after the guest asked for it and named
+    day, time and number of people. The guest confirms in a dialog - do NOT ask for confirmation in text.
+
+    Args:
+        kind: "table" (hotel restaurant) or "massage".
+        day: Date, YYYY-MM-DD.
+        time: Start, HH:MM.
+        people: Number of people (table 1-8, massage 1-2).
+        note: ONLY a wish the guest explicitly stated (e.g. "high chair"). Otherwise leave empty.
+    """
+    if note and note.strip().strip(".-").lower() in _EMPTY_WORDS:
+        note = None
+    when = _parse_date(day, "day")
+    with _db(runtime) as conn:
+        booking = _current_booking(conn, runtime)
+        slots = appointments.free_times(conn, kind, when, people)
+        slot = next((s for s in slots if s["time"] == time), None)
+        if slot is None or not slot["free"]:
+            return _json({"status": "not_possible", "reason": f"{time} is not available",
+                          "free_times": [s["time"] for s in slots if s["free"]],
+                          "note": "Nothing was booked. Offer the nearest free times."})
+        if not booking.check_in <= when <= booking.check_out:
+            return _json({"status": "not_possible", "reason": "Appointments are possible during the stay only",
+                          "check_out": booking.check_out.isoformat()})
+        price = appointments.massage_price(conn) * people if kind == "massage" else None
+    table = kind == "table"
+    approved = ask_guest(Confirmation(
+        kind="table_booking" if table else "massage_booking",
+        title_de="Tisch im Restaurant Lene" if table else "Massage im Quellraum Spa",
+        title_en="Table at Restaurant Lene" if table else "Massage at Quellraum Spa",
+        details=[Detail(label_de="Tag", label_en="Day", value=when.isoformat()),
+                 Detail(label_de="Uhrzeit", label_en="Time", value=time),
+                 Detail(label_de="Personen", label_en="People", value=str(people))]
+        + ([Detail(label_de="Hinweis", label_en="Note", value=note[:200])] if note else []),
+        amount=price,
+        note_de="Kostenlos. Wir erinnern Sie eine Stunde vorher." if table
+        else "Steht auf Ihrer Zimmerrechnung (Simulation). Bis 6 Stunden vorher kostenlos stornierbar.",
+        note_en="Free of charge. We remind you one hour before." if table
+        else "Billed to your room (simulation). Free cancellation until 6 hours before.",
+    ))
+    if not approved:
+        return _json({"status": "cancelled_by_guest", "note": "Nothing was booked."})
+    with _db(runtime) as conn:
+        done = appointments.book(conn, _require_room(runtime), kind, when, time, people, note)  # checks everything again
+    return _json({"status": "booked", **{k: done[k] for k in ("kind", "day", "time", "people", "price")}, "simulated": True})
+
+
+@tool(parse_docstring=True)
+def get_my_bill(runtime: Runtime) -> str:
+    """The guest's room bill so far: nights, city tax, room service, massages, late check-out and the total. Use it for
+    "what do I owe?" or "what is on my bill?". It cannot change the bill."""
+    with _db(runtime) as conn:
+        bill = stay.bill(conn, _current_booking(conn, runtime))
+    return _json({"lines": bill["lines"], "total_eur": bill["total"], "simulated": True,
+                  "how_to_check_out": "Express check-out is in the app under 'My stay' on the day of departure."})
+
+
+@tool(parse_docstring=True)
+def plan_my_day(day: str, runtime: Runtime) -> str:
+    """A finished plan for one day: breakfast, sights, lunch, spa, dinner - chosen by weather, opening hours, distance,
+    the guest's saved diet and their appointments. Use it for "plan my day" or "what can we do tomorrow?". Present it
+    with its times; never add places or times that are not in the result.
+
+    Args:
+        day: Date, YYYY-MM-DD (today or up to 6 days ahead).
+    """
+    wanted, today = _parse_date(day, "day"), runtime.context.today
+    if not 0 <= (wanted - today).days <= 6:
+        raise ToolInputError(f"A plan is possible from {today.isoformat()} up to 6 days ahead.")
+    simulated, forecast = True, None
+    if runtime.context.integrations is not None:
+        try:
+            result = runtime.context.integrations.weather.forecast(today)
+            simulated, forecast = result.simulated, next((d for d in result.days if d.date == wanted), None)
+        except IntegrationError:
+            pass  # a plan without weather is better than no plan
+    with _db(runtime) as conn:
+        plan = dayplan.build(conn, wanted, forecast, runtime.context.room_number)
+    return _json({**plan, "weather_simulated": simulated, "note": "The guest finds this plan with a map in the app under 'My day'."})
+
+
+@tool(parse_docstring=True)
+def book_room(room_type: str, check_in: str, check_out: str, guests: int, first_name: str, last_name: str,
+              runtime: Runtime) -> str:
+    """Book a new stay. First check_room_availability, then ask for what is missing: dates, number of guests, room type,
+    first and last name. Never invent a name. The guest confirms in a dialog - do NOT ask for confirmation in text.
+    Never ask for e-mail, phone or payment data.
+
+    Args:
+        room_type: Code from check_room_availability, e.g. "CLASSIC".
+        check_in: Arrival, YYYY-MM-DD.
+        check_out: Departure, YYYY-MM-DD.
+        guests: Number of guests (1-4).
+        first_name: First name the guest told you.
+        last_name: Last name the guest told you.
+    """
+    start, end = _parse_date(check_in, "check_in"), _parse_date(check_out, "check_out")
+    code = room_type.strip().upper()
+    first, last = stay.clean_name(first_name), stay.clean_name(last_name)
+    with _db(runtime) as conn:
+        quote = stay.quote_room(conn, code, start, end, guests)
+    kind = quote["room_type"]
+    approved = ask_guest(Confirmation(
+        kind="room_booking", title_de="Zimmer buchen", title_en="Book a room",
+        details=[Detail(label_de="Zimmer", label_en="Room", value=kind.name_en),
+                 Detail(label_de="Anreise", label_en="Arrival", value=start.isoformat()),
+                 Detail(label_de="Abreise", label_en="Departure", value=end.isoformat()),
+                 Detail(label_de="Gäste", label_en="Guests", value=str(guests)),
+                 Detail(label_de="Name", label_en="Name", value=f"{first} {last}")],
+        amount=quote["total"],
+        note_de=f"{quote['nights']} Nächte zu je {quote['rate']:.2f} EUR. Demo-Hotel: Es entstehen keine echten Kosten.",
+        note_en=f"{quote['nights']} nights at {quote['rate']:.2f} EUR each. Demo hotel: nothing is really charged.",
+    ))
+    if not approved:
+        return _json({"status": "cancelled_by_guest", "note": "Nothing was booked."})
+    from app.agent.languages import detect_language
+
+    with _db(runtime) as conn:
+        booking = stay.book_room(conn, code, start, end, guests, first, last,
+                                 detect_language(runtime.context.guest_message or ""), quote["total"])
+    return _json({"status": "booked", "confirmation_code": booking.confirmation_code, "check_in": start.isoformat(),
+                  "check_out": end.isoformat(), "total": quote["total"], "check_in_from": "15:00", "simulated": True})
+
+
 # --- Long-term memory (consent required to store) -----------------------------------------------
 
 CATEGORY_LABELS = {
@@ -635,6 +807,11 @@ HOTEL_TOOLS = [
     forget_preference,
     get_weather_forecast,
     convert_currency,
+    check_appointment_times,
+    book_appointment,
+    get_my_bill,
+    plan_my_day,
+    book_room,
 ]
 
 

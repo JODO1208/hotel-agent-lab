@@ -36,7 +36,7 @@ def main() -> None:
     a.add_argument("--prompt", choices=["default", "minimal"], default="default")
     a.add_argument("--no-rag", action="store_true")
     a.add_argument("--cases", nargs="*")
-    a.add_argument("--suite", choices=["core", "benchmark", "feedback", "redteam"], default="core")
+    a.add_argument("--suite", choices=["core", "benchmark", "feedback", "redteam", "conversation"], default="core")
     a.add_argument("--router", choices=["llm", "classifier", "cascade"], help="who picks the intent (Version 8.5)")
     b = sub.add_parser("benchmark", help="25 realistic guest requests against several architectures")
     b.add_argument("--modes", default="workflow,hybrid,multi")

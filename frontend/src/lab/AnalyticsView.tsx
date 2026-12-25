@@ -14,7 +14,7 @@ const AREA: Record<string, string> = { Routing: 'bg-river-soft text-river', Mode
 
 const pct = (v: number | null | undefined) => (v == null ? '–' : `${Math.round(v * 100)} %`)
 const mins = (v: number | null | undefined) => (v == null ? '–' : `${Math.round(v)} min`)
-const secs = (v: number | null | undefined) => (v == null ? '–' : `${v.toFixed(1)} s`)
+const secs = (v: number | null | undefined) => (v == null ? '–' : `${v.toFixed(1).replace('.', ',')} s`)
 const day = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateString('de-DE', { day: 'numeric', month: 'numeric' })
 const stamp = (iso: string) => `${day(iso.slice(0, 10))} ${iso.slice(11, 16)}`
 
@@ -129,7 +129,7 @@ export function AnalyticsView() {
     <div className="space-y-5 py-6">
       <div className="flex flex-wrap items-end gap-3">
         <div>
-          <h2 className="font-serif text-xl">Betrieb & Benchmark</h2>
+          <h1 className="page-title">Betrieb & Benchmark</h1>
           <p className="max-w-3xl text-sm text-muted">
             Wo steckt Verbesserungspotenzial, wie gut routet die KI, wie schnell arbeitet {model ?? 'das Modell'} – und wer im Team arbeitet am meisten und
             am zügigsten? Grundlage: der Betrieb im Testhotel vom {day(data.period.from)} bis {day(data.period.to)} (simulierte Gäste und Mitarbeiter).
@@ -325,7 +325,7 @@ export function AnalyticsView() {
                       </td>
                       <td className="p-2 text-right tabular-nums">{mins(p.work.median)}</td>
                       <td className="p-2 text-right tabular-nums" title="Median der Abteilung ÷ eigener Median · über 1 = schneller als üblich">
-                        {p.speed_index == null ? <span className="text-muted">zu wenig Daten</span> : p.speed_index.toFixed(2)}
+                        {p.speed_index == null ? <span className="text-muted">zu wenig Daten</span> : p.speed_index.toFixed(2).replace('.', ',')}
                       </td>
                       <td className="p-2 text-right tabular-nums">
                         {pct(p.acceptance)} <span className="text-xs text-muted">({p.accepted}/{p.alerts})</span>
