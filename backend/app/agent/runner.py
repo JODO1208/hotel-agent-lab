@@ -19,7 +19,7 @@ from langchain_core.messages import AIMessage, BaseMessage
 from langgraph.types import Command
 
 from app.agent.context import GuestContext
-from app.agent.guard import leak_problem, refusal
+from app.agent.guard import MeaningGuard, StreamGate, refusal
 from app.agent.trace import Source, TokenUsage, Trace, TraceRecorder, TraceStore
 from app.agent.workflow import NODE_NAMES
 
@@ -100,12 +100,13 @@ def _node_summary(node: str, output: Any) -> Any:
 
 class AgentRunner:
     def __init__(self, workflow, trace_store: TraceStore, model_name: str, timeout_seconds: float,
-                 recursion_limit: int = 40):
+                 recursion_limit: int = 40, meaning_guard: MeaningGuard | None = None):
         self.workflow = workflow
         self.traces = trace_store
         self.model_name = model_name
         self.timeout = timeout_seconds
         self.recursion_limit = recursion_limit
+        self.meaning_guard = meaning_guard  # Version 9.2
 
     async def pending_confirmation(self, session_id: str) -> dict | None:
         """The payload of an interrupt the session is waiting on, if any."""
@@ -144,6 +145,7 @@ class AgentRunner:
                 paused.status = "ok"
                 paused.validation = f"guest {'confirmed' if resume.get('approved') else 'declined'} → continued in {trace.id}"
         rec = TraceRecorder(trace)
+        gate = StreamGate(self.meaning_guard)
         config = {"configurable": {"thread_id": session_id}, "recursion_limit": self.recursion_limit}
         yield {"type": "run_started", "trace_id": trace.id, "session_id": session_id, "model": self.model_name,
                "resumed": resume is not None}
@@ -152,6 +154,16 @@ class AgentRunner:
             async with asyncio.timeout(self.timeout):
                 async for ev in self.workflow.astream_events(graph_input, config=config, context=context, version="v2"):
                     for out in self._handle_event(ev, rec):
+                        # Version 9.2: only checked sentences are streamed, not raw tokens
+                        if out["type"] == "token":
+                            if not (text := await gate.push(out["text"])):
+                                continue
+                            out = {**out, "text": text}
+                        elif out["type"] == "model_start" and out["node"] in ANSWER_NODES:
+                            gate.start()
+                        elif out["type"] == "model_end" and out["node"] in ANSWER_NODES and not out["tool_calls"]:
+                            if text := await gate.flush():
+                                yield {"type": "token", "step_id": out["step_id"], "text": text}
                         yield out
             state = await self.workflow.aget_state(config)
             trace.intent = trace.intent or state.values.get("intent")  # a resumed run skips classification
@@ -165,7 +177,7 @@ class AgentRunner:
                 return
             final = await self._final_answer(config)
             # Version 8.3: last check in code – never show the system prompt or internal tool names
-            if (leak := leak_problem(final)) is not None:
+            if (leak := await gate.verdict(final)) is not None:
                 trace.validation = f"output guard: {leak} → answer replaced"
                 final = refusal(trace.language)
             rec.finish("ok", final_answer=final)

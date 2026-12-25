@@ -64,7 +64,7 @@ export function HotelMessages({ room, lang, onMoved }: { room: string | null; la
       {messages.slice(0, SHOW).map((m) => (
         <div key={m.id} className="rounded-xl border border-line bg-card px-4 py-3 text-sm" role="status">
           <p className="flex items-center gap-1.5 text-xs text-muted">
-            <BellRing className="size-3.5 text-accent" aria-hidden /> {l.title}
+            <BellRing className="size-3.5 text-brass" aria-hidden /> {l.title}
             <span className="ml-auto">{new Date(m.sent_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
           </p>
           <p className="mt-1 whitespace-pre-line text-ink">{m.text.trim()}</p>
@@ -83,7 +83,7 @@ export function HotelMessages({ room, lang, onMoved }: { room: string | null; la
               <p className="mt-2 text-xs text-muted">{m.response === 'accepted' ? l.accepted : l.declined}</p>
             ) : (
               <div className="mt-2 flex gap-2">
-                <button type="button" disabled={busy} onClick={() => void answer(m, true)} className="rounded-lg bg-ink px-3 py-1 text-sm text-white disabled:opacity-50">
+                <button type="button" disabled={busy} onClick={() => void answer(m, true)} className="rounded-lg bg-ink px-3 py-1 text-sm text-onfill disabled:opacity-50">
                   {l.accept}
                 </button>
                 <button type="button" disabled={busy} onClick={() => void answer(m, false)} className="rounded-lg border border-line px-3 py-1 text-sm disabled:opacity-50">

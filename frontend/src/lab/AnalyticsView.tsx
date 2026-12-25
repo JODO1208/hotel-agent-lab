@@ -142,7 +142,7 @@ export function AnalyticsView() {
               type="button"
               aria-pressed={days === d}
               onClick={() => setDays(d)}
-              className={`rounded-md px-2.5 py-1 ${days === d ? 'bg-ink text-white' : 'text-muted hover:text-ink'}`}
+              className={`rounded-md px-2.5 py-1 ${days === d ? 'bg-ink text-onfill' : 'text-muted hover:text-ink'}`}
             >
               {d === 1 ? 'Heute' : `${d} Tage`}
             </button>

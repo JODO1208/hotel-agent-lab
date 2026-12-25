@@ -140,7 +140,7 @@ export function RagView() {
             maxLength={300}
             className="min-w-0 flex-1 card px-3 py-2 text-sm outline-none focus:border-river"
           />
-          <button type="submit" className="inline-flex items-center gap-1.5 rounded-xl bg-river px-3 py-2 text-sm text-white hover:bg-river-dark">
+          <button type="submit" className="inline-flex items-center gap-1.5 rounded-xl bg-river px-3 py-2 text-sm text-onfill hover:bg-river-dark">
             {searching ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <Search className="size-4" aria-hidden />}
             Suchen
           </button>

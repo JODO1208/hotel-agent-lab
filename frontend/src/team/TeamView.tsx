@@ -9,6 +9,7 @@ import {
   Hand,
   MessageCircleQuestion,
   RefreshCw,
+  Search,
   Undo2,
   User,
   Wrench,
@@ -26,6 +27,7 @@ import {
   teamApi,
 } from '../lib/api'
 import { formatHotelTime, HotelClockContext, useHotelClockSource, useHotelNow } from '../lib/hotelClock'
+import { isTyping, matchesFilter, neighbour } from '../lib/teamFilter'
 import { useTeamEvents } from '../lib/teamEvents'
 import { DayReportView } from './DayReportView'
 import { EmergencyPanel } from './EmergencyPanel'
@@ -48,7 +50,7 @@ const DEPT: Record<string, string> = {
 }
 const TICKET_DEPTS: TicketDepartment[] = ['housekeeping', 'maintenance', 'front_desk']
 const PRIORITY: Record<TeamRequest['priority'], { label: string; cls: string }> = {
-  urgent: { label: 'Dringend', cls: 'bg-alert text-white' },
+  urgent: { label: 'Dringend', cls: 'bg-alert text-onfill' },
   high: { label: 'Hoch', cls: 'bg-alert-soft text-alert' },
   normal: { label: 'Normal', cls: 'bg-paper text-muted' },
   low: { label: 'Niedrig', cls: 'bg-paper text-muted' },
@@ -84,6 +86,8 @@ export function TeamView() {
   const [questions, setQuestions] = useState<TeamRequest[]>([])
   const [orders, setOrders] = useState<KitchenOrder[]>([])
   const [onlyMine, setOnlyMine] = useState(false)
+  const [filter, setFilter] = useState({ text: '', urgentOnly: false })
+  const searchRef = useRef<HTMLInputElement>(null)
   const [selected, setSelected] = useState<TeamRequest | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
@@ -200,12 +204,37 @@ export function TeamView() {
     if (updated) setStaff((all) => all.map((s) => (s.id === updated.id ? updated : s)))
   }
 
-  const visible = onlyMine ? requests.filter((r) => r.assigned_staff_id === meId) : requests
+  const visible = requests.filter((r) => (!onlyMine || r.assigned_staff_id === meId) && matchesFilter(r, filter))
   const columns: { key: string; title: string; items: TeamRequest[] }[] = [
     { key: 'open', title: 'Offen', items: visible.filter((r) => r.status === 'open') },
     { key: 'in_progress', title: 'In Arbeit', items: visible.filter((r) => r.status === 'in_progress') },
     { key: 'done', title: 'Erledigt', items: visible.filter((r) => r.status === 'done').slice(0, 8) },
   ]
+
+  // Shortcuts (Version 10.6): / search · j k next/previous ticket · 1–3 areas · Esc close
+  const onKey = useEffectEvent((e: KeyboardEvent) => {
+    if (isTyping(e)) return
+    const go = (step: 1 | -1) => {
+      const id = neighbour(columns.flatMap((c) => c.items.map((r) => r.id)), selected?.id, step)
+      if (id !== undefined) void refreshSelected(id)
+    }
+    if (e.key === '/' && searchRef.current) {
+      e.preventDefault()
+      searchRef.current.focus()
+    } else if (e.key === '1') setTab('tasks')
+    else if (e.key === '2') setTab('plan')
+    else if (e.key === '3') setTab('report')
+    else if (tab === 'tasks' && me?.department !== 'room_service') {
+      if (e.key === 'j') go(1)
+      else if (e.key === 'k') go(-1)
+      else if (e.key === 'Escape') setSelected(null)
+    }
+  })
+  useEffect(() => {
+    const listener = (e: KeyboardEvent) => onKey(e)
+    window.addEventListener('keydown', listener)
+    return () => window.removeEventListener('keydown', listener)
+  }, [])
 
   const myBusy = requests.some((r) => r.assigned_staff_id === meId && r.status === 'in_progress')
   const openCount = requests.filter((r) => r.status !== 'done').length
@@ -228,7 +257,7 @@ export function TeamView() {
               type="button"
               onClick={() => setTab(k)}
               aria-current={tab === k ? 'page' : undefined}
-              className={`rounded-full px-3.5 py-1 transition-colors ${tab === k ? 'bg-ink text-white' : 'text-muted hover:text-ink'}`}
+              className={`rounded-full px-3.5 py-1 transition-colors ${tab === k ? 'bg-ink text-onfill' : 'text-muted hover:text-ink'}`}
             >
               {label}
             </button>
@@ -370,6 +399,35 @@ export function TeamView() {
                 <LobbyPanel guests={lobby} me={me} onChanged={() => void load()} />
               </div>
             )}
+            <div className="mb-3 flex flex-wrap items-center gap-2">
+              <label className="relative min-w-0 flex-1 sm:max-w-xs">
+                <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted" aria-hidden />
+                <input
+                  ref={searchRef}
+                  type="search"
+                  value={filter.text}
+                  onChange={(e) => setFilter({ ...filter, text: e.target.value })}
+                  onKeyDown={(e) => e.key === 'Escape' && e.currentTarget.blur()}
+                  aria-label="Aufgaben durchsuchen"
+                  placeholder="Zimmer, Stichwort …"
+                  className="w-full rounded-xl border border-line bg-card py-2 pr-3 pl-9 text-sm"
+                />
+              </label>
+              <button
+                type="button"
+                onClick={() => setFilter({ ...filter, urgentOnly: !filter.urgentOnly })}
+                aria-pressed={filter.urgentOnly}
+                className={`btn ${filter.urgentOnly ? '!border-alert !bg-alert-soft !text-alert' : ''}`}
+              >
+                <Bell className="size-4" aria-hidden /> Nur Dringendes
+              </button>
+              {(filter.text || filter.urgentOnly) && (
+                <span role="status" className="text-xs text-muted">{visible.length} von {requests.length} Aufgaben</span>
+              )}
+              <span className="ml-auto hidden text-[11px] text-muted lg:inline">
+                <kbd className="font-mono">/</kbd> suchen · <kbd className="font-mono">j</kbd> <kbd className="font-mono">k</kbd> blättern · <kbd className="font-mono">1</kbd>–<kbd className="font-mono">3</kbd> Bereiche
+              </span>
+            </div>
             <div className={`grid gap-3 ${questions.length ? 'md:grid-cols-4' : 'md:grid-cols-3'}`}>
               {questions.length > 0 && (
                 <Column title="Rückfragen an euch" items={questions} selectedId={selected?.id} onSelect={refreshSelected} staff={staff} highlight />
@@ -485,7 +543,7 @@ function Column({
   const tone = COLUMN_TONE[title] ?? COLUMN_TONE.Offen
   const { now } = useHotelNow()
   return (
-    <section aria-label={title} className={`rounded-2xl p-2 ${highlight ? 'bg-brass-soft' : 'bg-[#ebe6dd]/60'}`}>
+    <section aria-label={title} className={`rounded-2xl p-2 ${highlight ? 'bg-brass-soft' : 'bg-well'}`}>
       <h2 className="mb-2 flex items-center gap-2 px-1.5 pt-1 text-xs font-semibold">
         <span className={`size-2 rounded-full ${tone.dot}`} aria-hidden />
         <span className={tone.head}>{title}</span>
@@ -510,7 +568,7 @@ function Column({
                   {r.priority !== 'normal' && r.priority !== 'low' && (
                     <span className={`chip ${PRIORITY[r.priority].cls}`}>{PRIORITY[r.priority].label}</span>
                   )}
-                  {r.escalated && r.status !== 'done' && <span className="chip bg-alert text-white">Eskaliert</span>}
+                  {r.escalated && r.status !== 'done' && <span className="chip bg-alert text-onfill">Eskaliert</span>}
                   {r.open_question && <MessageCircleQuestion className="size-3.5 text-brass" aria-label="Rückfrage offen" />}
                   {r.alerts.some((a) => a.status === 'pending') && <Bell className="size-3.5 text-alert" aria-label="Alarm läuft" />}
                   <span className="ml-auto text-muted">{ago(r.created_at, now)}</span>
@@ -626,13 +684,13 @@ function Detail({
 
       <div className="mt-3 flex flex-wrap gap-2">
         {own && r.status === 'open' && (
-          <button type="button" className={`${btn} border-river bg-river text-white hover:text-white`} onClick={() => void act(() => teamApi.claim(r.id, me.id))}>
+          <button type="button" className={`${btn} border-river bg-river text-onfill hover:text-onfill`} onClick={() => void act(() => teamApi.claim(r.id, me.id))}>
             <Hand className="size-3.5" aria-hidden /> Übernehmen
           </button>
         )}
         {own && r.status === 'in_progress' && (
           <>
-            <button type="button" className={`${btn} border-river bg-river text-white hover:text-white`} onClick={() => open('complete')}>
+            <button type="button" className={`${btn} border-river bg-river text-onfill hover:text-onfill`} onClick={() => open('complete')}>
               <Check className="size-3.5" aria-hidden /> Erledigt …
             </button>
             <button type="button" className={btn} onClick={() => void act(() => teamApi.release(r.id, me.id))}>
@@ -708,7 +766,7 @@ function Detail({
             className="w-full rounded border border-line bg-card px-2 py-1 text-sm"
           />
           <div className="flex gap-2">
-            <button type="submit" className="rounded-lg bg-river px-3 py-1.5 text-xs text-white">
+            <button type="submit" className="rounded-lg bg-river px-3 py-1.5 text-xs text-onfill">
               Speichern
             </button>
             <button type="button" onClick={() => setMode(null)} className="rounded-lg px-3 py-1.5 text-xs text-muted">
@@ -798,7 +856,7 @@ function KitchenBoard({
             <p className="mt-1">{o.items.map((i) => `${i.quantity}× ${i.name_de}`).join(', ')}</p>
             {o.special_requests && <p className="text-xs text-muted">Sonderwunsch: {o.special_requests}</p>}
             {next[o.status] && (
-              <button type="button" onClick={() => void advance(o.id)} className="mt-2 inline-flex items-center gap-1 rounded-lg bg-river px-2.5 py-1 text-xs text-white">
+              <button type="button" onClick={() => void advance(o.id)} className="mt-2 inline-flex items-center gap-1 rounded-lg bg-river px-2.5 py-1 text-xs text-onfill">
                 <Wrench className="size-3" aria-hidden /> → {next[o.status]}
               </button>
             )}

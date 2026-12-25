@@ -1,5 +1,6 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { type AgentEvent, api, type Confirmation, type ExternalSource, newSessionId, type Source, streamChat, streamConfirm, type VoiceMeta } from '../lib/api'
+import { loadChat, saveChat } from '../lib/chatStore'
 
 export interface ToolStepView {
   id: string
@@ -26,6 +27,8 @@ export interface ChatMessage {
   /** Version 5.2: the message was spoken (guest) / answers a spoken message (agent) */
   channel?: 'text' | 'voice'
   voice?: VoiceMeta
+  /** Version 10.4: the guest's thumbs up/down */
+  helpful?: boolean
 }
 
 /** Nodes whose model output is (part of) the answer to the guest – see backend runner.ANSWER_NODES. */
@@ -44,10 +47,13 @@ type Starter = (signal: AbortSignal, onEvent: (ev: AgentEvent) => void) => Promi
  * and the continuation streams into a new agent message.
  */
 export function useChat(roomNumber: string | null, onSettled?: () => void, onContextLost?: () => void) {
-  const [messages, setMessages] = useState<ChatMessage[]>([])
+  // Version 10.4: after a reload the conversation of this tab and room is still there
+  const [restored] = useState(() => loadChat(roomNumber))
+  const [messages, setMessages] = useState<ChatMessage[]>(restored?.messages ?? [])
   const [busy, setBusy] = useState(false)
-  const [sessionId, setSessionId] = useState(newSessionId)
+  const [sessionId, setSessionId] = useState(() => restored?.sessionId ?? newSessionId())
   const abortRef = useRef<AbortController | null>(null)
+  useEffect(() => saveChat({ room: roomNumber, sessionId, messages }), [roomNumber, sessionId, messages])
 
   const updateAgent = (id: string, fn: (m: ChatMessage) => ChatMessage) =>
     setMessages((all) => all.map((m) => (m.id === id ? fn(m) : m)))
@@ -177,6 +183,8 @@ export function useChat(roomNumber: string | null, onSettled?: () => void, onCon
     )
   }
 
+  const setHelpful = (id: string, helpful: boolean) => updateAgent(id, (m) => ({ ...m, helpful }))
+
   const stop = useCallback(() => abortRef.current?.abort(), [])
 
   const reset = useCallback(async () => {
@@ -186,5 +194,5 @@ export function useChat(roomNumber: string | null, onSettled?: () => void, onCon
     setSessionId(newSessionId())
   }, [sessionId])
 
-  return { messages, busy, pending, send, decide, stop, reset, sessionId }
+  return { messages, busy, pending, send, decide, stop, reset, sessionId, setHelpful }
 }

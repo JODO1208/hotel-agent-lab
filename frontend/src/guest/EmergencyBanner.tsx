@@ -69,7 +69,7 @@ export function EmergencyBanner({ room, lang }: { room: string | null; lang: Lan
         (info.assembled ? (
           <p className="mt-2 text-sm font-medium text-ok">{l.reported}</p>
         ) : (
-          <button type="button" disabled={sending} onClick={() => void report()} className="mt-2 rounded-lg bg-alert px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-50">
+          <button type="button" disabled={sending} onClick={() => void report()} className="mt-2 rounded-lg bg-alert px-3 py-1.5 text-sm font-semibold text-onfill disabled:opacity-50">
             {l.assembled}
           </button>
         ))}

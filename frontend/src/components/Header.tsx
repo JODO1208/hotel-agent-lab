@@ -1,6 +1,8 @@
-import { Cpu, FlaskConical, GraduationCap, Hotel, Users } from 'lucide-react'
+import { Cpu, FlaskConical, GraduationCap, Hotel, Monitor, Moon, Sun, Users } from 'lucide-react'
+import { useState } from 'react'
 import type { DemoGuest, Health } from '../lib/api'
 import { LANGUAGES, type Lang, t } from '../lib/i18n'
+import { nextChoice, setThemeChoice, storedChoice, type ThemeChoice } from '../lib/theme'
 
 export type View = 'guest' | 'team' | 'lab'
 
@@ -28,12 +30,56 @@ function Monogram() {
   )
 }
 
+const THEME_LABEL: Record<Lang, Record<ThemeChoice, string>> = {
+  de: { system: 'Design: wie Gerät', light: 'Design: hell', dark: 'Design: dunkel' },
+  en: { system: 'Theme: device', light: 'Theme: light', dark: 'Theme: dark' },
+  fr: { system: 'Thème : appareil', light: 'Thème : clair', dark: 'Thème : sombre' },
+  es: { system: 'Tema: dispositivo', light: 'Tema: claro', dark: 'Tema: oscuro' },
+  it: { system: 'Tema: dispositivo', light: 'Tema: chiaro', dark: 'Tema: scuro' },
+}
+const THEME_ICON = { system: Monitor, light: Sun, dark: Moon }
+
+const AREAS: { view: View; key: 'guest' | 'team' | 'lab'; icon: typeof Hotel }[] = [
+  { view: 'guest', key: 'guest', icon: Hotel },
+  { view: 'team', key: 'team', icon: Users },
+  { view: 'lab', key: 'lab', icon: FlaskConical },
+]
+
+/** Phones (Version 10.5): the three areas sit at the bottom, within reach of the thumb. */
+export function BottomNav({ view, onView, lang }: Pick<Props, 'view' | 'onView' | 'lang'>) {
+  const s = t(lang)
+  return (
+    <nav
+      aria-label="Bereich"
+      className="grid shrink-0 grid-cols-3 border-t border-line bg-card pb-[env(safe-area-inset-bottom)] sm:hidden"
+    >
+      {AREAS.map(({ view: v, key, icon: Icon }) => (
+        <button
+          key={v}
+          type="button"
+          onClick={() => onView(v)}
+          aria-current={view === v ? 'page' : undefined}
+          className={`flex min-h-14 flex-col items-center justify-center gap-0.5 text-[11px] font-medium ${
+            view === v ? 'text-river' : 'text-muted'
+          }`}
+        >
+          <Icon className="size-5" aria-hidden />
+          {s[key]}
+        </button>
+      ))}
+    </nav>
+  )
+}
+
 export function Header({ view, onView, lang, onLang, guests, room, onRoom, health, learning, onLearning }: Props) {
   const s = t(lang)
+  const [theme, setTheme] = useState<ThemeChoice>(storedChoice)
+  const ThemeIcon = THEME_ICON[theme]
   const modelOk = health?.ollama_reachable && health.llm.installed !== false
 
   const tab = (v: View, label: string, Icon: typeof Hotel) => (
     <button
+      key={v}
       type="button"
       onClick={() => onView(v)}
       aria-current={view === v ? 'page' : undefined}
@@ -59,20 +105,19 @@ export function Header({ view, onView, lang, onLang, guests, room, onRoom, healt
           </div>
         </div>
 
-        <nav className="flex rounded-xl bg-white/5 p-1" aria-label="Bereich">
-          {tab('guest', s.guest, Hotel)}
-          {tab('team', s.team, Users)}
-          {tab('lab', s.lab, FlaskConical)}
+        <nav className="hidden rounded-xl sm:flex bg-white/5 p-1" aria-label="Bereich">
+          {AREAS.map((a) => tab(a.view, s[a.key], a.icon))}
         </nav>
 
         <div className="ml-auto flex min-w-0 items-center gap-1.5 sm:gap-2">
           {/* The simulated guest login is irrelevant in the team view (staff pick themselves there) */}
-          <label className={`items-center gap-2 text-sm ${view === 'team' ? 'hidden' : 'hidden md:flex'}`}>
+          <label className={`items-center gap-2 text-sm ${view === 'team' ? 'hidden' : 'flex min-w-0'}`}>
             <span className="hidden text-xs whitespace-nowrap text-white/50 xl:inline">{s.guestAs}</span>
             <select
+              aria-label={s.guestAs}
               value={room ?? ''}
               onChange={(e) => onRoom(e.target.value || null)}
-              className={`max-w-[11rem] px-2 py-1.5 text-sm ${control} [&>option]:text-ink`}
+              className={`w-full max-w-[11rem] px-2 py-1.5 text-sm ${control} [&>option]:text-ink`}
             >
               <option value="">{s.notGuest}</option>
               {guests.map((g) => (
@@ -89,10 +134,25 @@ export function Header({ view, onView, lang, onLang, guests, room, onRoom, healt
             aria-checked={learning}
             onClick={() => onLearning(!learning)}
             title="Learning Mode: Erklär-Buttons an Intent, Tools, Quellen und Trace-Schritten"
-            className={`inline-flex items-center gap-1.5 px-2 py-1.5 text-xs ${control} ${learning ? '!border-brass !bg-brass/20 !text-white' : ''}`}
+            aria-label="Learning Mode"
+            className={`hidden items-center gap-1.5 px-2 py-1.5 text-xs sm:inline-flex ${control} ${learning ? '!border-brass !bg-brass/20 !text-white' : ''}`}
           >
             <GraduationCap className="size-4" aria-hidden />
             <span className="hidden lg:inline">Learning</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              const next = nextChoice(theme)
+              setTheme(next)
+              setThemeChoice(next)
+            }}
+            title={THEME_LABEL[lang][theme]}
+            aria-label={THEME_LABEL[lang][theme]}
+            className={`px-2 py-1.5 ${control}`}
+          >
+            <ThemeIcon className="size-4" aria-hidden />
           </button>
 
           <select

@@ -9,16 +9,16 @@
   --color-night: #121c24;        /* app bar */
   --color-night-2: #1d2a34;
   --color-ink: #17222b;
-  --color-muted: #65707a;
+  --color-muted: #5d6872;
   --color-line: #e4ded4;
   /* Brand */
-  --color-brass: #a2783a;
+  --color-brass: #8a6328;
   --color-brass-soft: #f5ecde;
   --color-river: #22565d;
   --color-river-dark: #183f45;
   --color-river-soft: #e4efef;
   /* Status (used consistently: open / in progress / done / urgent) */
-  --color-amber: #b5751a;
+  --color-amber: #8f5a0e;
   --color-amber-soft: #fbf0dc;
   --color-blue: #2c66a6;
   --color-blue-soft: #e6eef8;
@@ -27,6 +27,13 @@
   --color-alert: #b23c2c;
   --color-alert-soft: #fbe9e5;
 
+  /* Text on a filled button or badge – flips in the dark theme, where fills are light */
+  --color-onfill: #ffffff;
+  /* Quiet areas: empty rooms, board columns, raised strips */
+  --color-idle: #eceeef;
+  --color-raised: #faf8f4;
+  --color-well: #f1ede6;
+
   /* Self-hosted variable fonts (no third-party font requests) */
   --font-serif: "Fraunces Variable", "Iowan Old Style", Georgia, serif;
   --font-sans: "Inter Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
@@ -34,6 +41,38 @@
 
   --shadow-card: 0 1px 2px rgb(18 28 36 / 0.05), 0 10px 28px -14px rgb(18 28 36 / 0.18);
   --shadow-pop: 0 2px 6px rgb(18 28 36 / 0.08), 0 18px 40px -16px rgb(18 28 36 / 0.3);
+}
+
+/* Dark theme (Version 10.1): the same tokens, other values – components never ask which theme is active.
+   Fills (river, ink, alert, ok) become LIGHT, so text on them must be dark: that is what `onfill` is for. */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --color-paper: #10171d;
+  --color-card: #18222a;
+  --color-night: #0a1015;
+  --color-night-2: #131c23;
+  --color-ink: #e9e5dc;
+  --color-muted: #a0abb4;
+  --color-line: #2c3943;
+  --color-brass: #d9ad69;
+  --color-brass-soft: #33291a;
+  --color-river: #7fc0c6;
+  --color-river-dark: #9ad2d7;
+  --color-river-soft: #1a343a;
+  --color-amber: #e3ab54;
+  --color-amber-soft: #362a15;
+  --color-blue: #8db9ea;
+  --color-blue-soft: #1b2d42;
+  --color-ok: #7cc79b;
+  --color-ok-soft: #193326;
+  --color-alert: #f0907f;
+  --color-alert-soft: #40201b;
+  --color-onfill: #0e161c;
+  --color-idle: #1d272f;
+  --color-raised: #1c272f;
+  --color-well: #141d24;
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.3);
+  --shadow-pop: 0 18px 40px -16px rgb(0 0 0 / 0.7);
 }
 
 html,
@@ -58,8 +97,8 @@ h1, h2, h3, .font-serif { font-optical-sizing: auto; letter-spacing: -0.01em; }
   .section-title { font-size: 0.6875rem; font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; color: var(--color-muted); }
   .btn { display: inline-flex; align-items: center; gap: 0.375rem; border-radius: 0.625rem; padding: 0.4rem 0.75rem; font-size: 0.8125rem; font-weight: 500; border: 1px solid var(--color-line); background: var(--color-card); color: var(--color-ink); transition: border-color .15s, background-color .15s, color .15s; }
   .btn:hover { border-color: var(--color-river); color: var(--color-river); }
-  .btn-primary { background: var(--color-river); border-color: var(--color-river); color: #fff; }
-  .btn-primary:hover { background: var(--color-river-dark); color: #fff; }
+  .btn-primary { background: var(--color-river); border-color: var(--color-river); color: var(--color-onfill); }
+  .btn-primary:hover { background: var(--color-river-dark); color: var(--color-onfill); }
   .btn:disabled { opacity: .5; pointer-events: none; }
   .chip { display: inline-flex; align-items: center; gap: 0.25rem; border-radius: 999px; padding: 0.125rem 0.5rem; font-size: 0.6875rem; font-weight: 500; }
 }
@@ -90,4 +129,17 @@ h1, h2, h3, .font-serif { font-optical-sizing: auto; letter-spacing: -0.01em; }
   .plan-urgent { animation: none; }
   .animate-in { animation: none; }
   * { transition: none !important; }
+}
+
+/* React Flow (AI Lab) brings its own light colours – use ours in both themes */
+.react-flow {
+  --xy-controls-button-background-color: var(--color-card);
+  --xy-controls-button-background-color-hover: var(--color-paper);
+  --xy-controls-button-color: var(--color-ink);
+  --xy-controls-button-color-hover: var(--color-ink);
+  --xy-controls-button-border-color: var(--color-line);
+  --xy-attribution-background-color: transparent;
+}
+.react-flow__attribution a {
+  color: var(--color-muted);
 }

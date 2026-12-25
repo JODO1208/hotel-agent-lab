@@ -88,7 +88,7 @@ function RoomTile({ r, selected, onSelect, fire = false }: { r: PlanRoom; select
         {r.occupied && <BedDouble className="size-3 text-river" aria-hidden />}
         {fire && <Flame className="size-3.5 animate-pulse text-alert" aria-label="Brand (Übung)" />}
         {tasks > 0 && (
-          <span className={`ml-auto grid min-w-4 place-items-center rounded-full px-1 text-[10px] leading-4 font-bold text-white ${BADGE[tone]}`}>
+          <span className={`ml-auto grid min-w-4 place-items-center rounded-full px-1 text-[10px] leading-4 font-bold text-onfill ${BADGE[tone]}`}>
             {tasks}
           </span>
         )}
@@ -126,7 +126,7 @@ function Zone({
   return (
     <div
       className={`flex min-h-[78px] flex-col rounded-lg border p-2 ${span} ${
-        basement ? 'border-dashed border-muted/40 bg-[#e6e8ea]/70' : 'border-river/25 bg-river-soft/70'
+        basement ? 'border-dashed border-muted/40 bg-idle' : 'border-river/25 bg-river-soft/70'
       }`}
     >
       <span className="flex flex-wrap items-baseline gap-x-1.5">
@@ -155,7 +155,7 @@ function FloorRow({ label, sub, children, basement }: { label: string; sub?: str
         <span className="font-mono text-xs font-semibold text-ink">{label}</span>
         {sub && <span className="text-[10px] leading-tight whitespace-nowrap text-muted">{sub}</span>}
       </div>
-      <div className={`border-x-[3px] px-2 py-1 ${basement ? 'border-muted/40 bg-[#eceeef]' : 'border-night/80 bg-[#faf8f4]'}`}>{children}</div>
+      <div className={`border-x-[3px] px-2 py-1 ${basement ? 'border-muted/40 bg-idle' : 'border-night/80 bg-raised'}`}>{children}</div>
     </div>
   )
 }

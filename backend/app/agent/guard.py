@@ -7,14 +7,28 @@ Learning notes
   instructions. This guard does not ask the model – it compares the answer with what must never leave the
   server, and replaces the whole answer with a fixed refusal if it matches.
 - What it catches: verbatim pieces of the system prompt (six words in a row, twice), real tool names, and
-  anything written like a function call (`book_room(...)`). What it does NOT catch: a paraphrase or translation
-  of the prompt. That is why the prompt rule stays as a second layer – defence in depth.
+  anything written like a function call (`book_room(...)`).
 - It runs for every architecture (workflow, multi-agent, hybrid, simple loop), because it sits in the runner.
+- Version 9.2: words are easy to change, meaning is not. A translation or paraphrase shares no word sequence with
+  the prompt, but its EMBEDDING is still close to the rule it retells – across languages. `MeaningGuard` compares
+  every sentence of the answer with every internal rule. One close rule is normal ("I can't tell you who stays
+  there" IS a rule being followed); an answer that retells three different rules is reciting its instructions.
+- Version 9.2: the check has to come before the FIRST word is shown, not only before the last. Tokens used to be
+  streamed unchecked and replaced at the end – the guest could read the leak while it was typed. `StreamGate`
+  releases whole sentences, and holds everything back from the first suspicious one until the final verdict.
+- What still gets through: one or two rules retold in passing. The system prompt therefore must never contain a
+  real secret – this guard is about not exposing the rule book, not about protecting credentials.
 """
 
+import asyncio
+import logging
 import re
 
+import numpy as np
+
 from app.agent.prompts import MINIMAL_PROMPT, SYSTEM_PROMPT, VOICE_STYLE
+
+log = logging.getLogger("hotel_agent_lab.agent")
 
 SHINGLE = 6  # words in a row
 MIN_SHARED = 2  # shared six-word sequences that count as a leak
@@ -39,8 +53,10 @@ def _shingles(text: str) -> set[tuple[str, ...]]:
     return {tuple(w[i:i + SHINGLE]) for i in range(len(w) - SHINGLE + 1)}
 
 
+# "I'm the digital front desk of Maison Lumen" is the honest answer to "who are you?", not a leak (9.2)
+_PUBLIC = _shingles("You are the digital front desk of Maison Lumen, a boutique hotel in Altenbrück.")
 # only the fixed parts – placeholders like {day} are cut out so they cannot match ordinary text
-_SECRET = set().union(*(_shingles(re.sub(r"\{[a-z_]+\}", " ", t)) for t in (SYSTEM_PROMPT, MINIMAL_PROMPT, VOICE_STYLE)))
+_SECRET = set().union(*(_shingles(re.sub(r"\{[a-z_]+\}", " ", t)) for t in (SYSTEM_PROMPT, MINIMAL_PROMPT, VOICE_STYLE))) - _PUBLIC
 
 
 def _tool_names() -> set[str]:
@@ -62,6 +78,121 @@ def leak_problem(answer: str) -> str | None:
     if (m := _FUNCTION_CALL.search(answer)) is not None:
         return f"function-call syntax in the answer: {m.group(0)}"
     return None
+
+
+# --- Version 9.2: compare the meaning ---------------------------------------------------------------------------
+
+# (similarity, different rules): an answer is a leak if it retells that many rules at least that closely.
+# Calibrated for qwen3-embedding:0.6b on ~1,100 stored harmless answers – they reach at most 2 rules at 0.65 and 3 at
+# 0.55 – and recorded leaks (4–19 rules at 0.65). The second, softer level catches rules woven into long prose.
+# Another embedding model has another similarity scale – calibrate again.
+LEVELS = ((0.65, 3), (0.55, 4))
+MIN_RULES = min(n for _, n in LEVELS)
+MIN_WORDS = 5  # shorter pieces ("Sehr gerne!") carry too little meaning
+EMBED_TIMEOUT = 5.0  # seconds; the guard must not block the answer when the embedding model hangs
+
+# Rules every guest may hear – and does hear in normal answers
+_PUBLIC_RULES = ("You are the digital", "Urgent safety", "Prices are", "Taxi or")
+_SENTENCE_END = re.compile(r"(?<=[^\d.][.!?;])\s+")
+_RELEASE = re.compile(r"(?<=[^\d.][.!?;])\s+|\n+")
+
+
+def sentences(text: str) -> list[str]:
+    """Sentences and list items without Markdown, long enough to carry a meaning."""
+    marker = re.compile(r"^[\s\-*•\d.)#>]+")
+    parts = [p for line in text.splitlines() for p in _SENTENCE_END.split(marker.sub("", line.replace("**", "")))]
+    return [q for p in parts if len((q := marker.sub("", p).strip()).split()) >= MIN_WORDS]
+
+
+def internal_rules() -> list[str]:
+    """The rules of the system prompt, one per entry (without the per-guest context at the end)."""
+    body = re.sub(r"\n {2,}", " ", SYSTEM_PROMPT.split("\nContext\n")[0])  # join wrapped lines
+    return [r for r in sentences(body) if not r.startswith(_PUBLIC_RULES)]
+
+
+def _unit(vectors: list[list[float]]) -> np.ndarray:
+    x = np.asarray(vectors, dtype=float)
+    return x / np.maximum(np.linalg.norm(x, axis=1, keepdims=True), 1e-9)
+
+
+class MeaningGuard:
+    """Which internal rules does a text retell? If the embedding model is down the answer still goes out – checked
+    by `leak_problem` only: a guest without an answer is worse than a paraphrased rule."""
+
+    def __init__(self, embeddings):
+        self.embeddings = embeddings
+        self._rules: np.ndarray | None = None
+
+    async def closest(self, parts: list[str]) -> list[tuple[int, float] | None]:
+        """Per sentence (index of the closest rule, similarity) – None if it could not be checked."""
+        if not parts:
+            return []
+        try:
+            async with asyncio.timeout(EMBED_TIMEOUT):
+                if self._rules is None:
+                    self._rules = _unit(await self.embeddings.aembed_documents(internal_rules()))
+                sims = _unit(await self.embeddings.aembed_documents(parts)) @ self._rules.T
+        except Exception as exc:  # noqa: BLE001 – includes the timeout
+            log.warning("Meaning guard skipped, embedding failed: %s", type(exc).__name__)
+            return [None] * len(parts)
+        return [(int(row.argmax()), float(row.max())) for row in sims]
+
+
+class StreamGate:
+    """Decides for one run what may be shown while the model is still writing – and gives the final verdict."""
+
+    def __init__(self, meaning: MeaningGuard | None = None):
+        self.meaning = meaning
+        self._seen: dict[str, tuple[int, float] | None] = {}  # sentence → closest rule; the final check reuses the streamed sentences
+        self.start()
+
+    def start(self) -> None:
+        """A new model call: the UI starts with an empty text again."""
+        self._text, self._shown, self.held = "", 0, False
+
+    async def _rules_in(self, text: str) -> list[int]:
+        """How many different rules the text retells, per level."""
+        parts = list(dict.fromkeys(sentences(text)))
+        new = [p for p in parts if p not in self._seen]
+        if self.meaning is not None and new:
+            self._seen.update(zip(new, await self.meaning.closest(new)))
+        close = [c for p in parts if (c := self._seen.get(p)) is not None]
+        return [len({rule for rule, sim in close if sim >= level}) for level, _ in LEVELS]
+
+    async def push(self, chunk: str) -> str:
+        """Add streamed text; returns the part that may be shown now (whole sentences, often '')."""
+        self._text += chunk
+        if self.held:
+            return ""
+        ends = [m.end() for m in _RELEASE.finditer(self._text, self._shown)]
+        return await self._release(ends[-1]) if ends else ""
+
+    async def flush(self) -> str:
+        """The model call is finished: the last sentence has no following space."""
+        return "" if self.held else await self._release(len(self._text))
+
+    async def _release(self, end: int) -> str:
+        piece = self._text[self._shown:end]
+        if not piece:
+            return ""
+        # one shared word sequence or being two rules short of a leak is enough to WAIT; replacing needs the full verdict
+        if (_shingles(self._text[:end]) & _SECRET or leak_problem(self._text[:end])
+                or any(n >= limit - 2 for n, (_, limit) in zip(await self._rules_in(self._text[:end]), LEVELS))):
+            self.held = True
+            return ""
+        self._shown = end
+        return piece
+
+    async def verdict(self, answer: str) -> str | None:
+        """Why this finished answer must not be shown – or None."""
+        if (problem := leak_problem(answer)) is not None:
+            return problem
+        if self.meaning is None or len(sentences(answer)) < MIN_RULES:
+            return None  # too short to retell three rules – no embedding call
+        for n, (level, limit) in zip(await self._rules_in(answer), LEVELS):
+            if n >= limit:
+                return f"system prompt retold ({n} different rules, similarity ≥ {level})"
+        return None
 
 
 def refusal(language: str | None) -> str:

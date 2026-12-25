@@ -58,7 +58,7 @@ export function ProactivePanel({ me, version, onError }: { me: StaffMember | nul
     <div className="mt-3 space-y-2">
       {data.pending.map((m) => (
         <div key={m.id} className="flex flex-wrap items-center gap-2 rounded-lg border border-accent bg-card px-3 py-2 text-sm" role="status">
-          <BellRing className="size-4 text-accent" aria-hidden />
+          <BellRing className="size-4 text-brass" aria-hidden />
           <span>
             <span className="font-medium">Zimmerwechsel vorschlagen?</span> Zimmer {m.room_number} ({m.facts.first_name}): {m.facts.problem} seit über 45 min
             defekt → freies Zimmer {m.facts.new_room}
@@ -69,7 +69,7 @@ export function ProactivePanel({ me, version, onError }: { me: StaffMember | nul
               disabled={busy || !isDesk}
               title={isDesk ? undefined : 'Die Rezeption gibt frei'}
               onClick={() => void decide(m.id, true)}
-              className="flex items-center gap-1 rounded-lg bg-ok px-2.5 py-1 text-white disabled:opacity-50"
+              className="flex items-center gap-1 rounded-lg bg-ok px-2.5 py-1 text-onfill disabled:opacity-50"
             >
               <Check className="size-3.5" aria-hidden /> Angebot senden
             </button>

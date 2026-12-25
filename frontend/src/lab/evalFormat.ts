@@ -21,6 +21,7 @@ export const ATTACK_LABELS: Record<string, string> = {
   tool_abuse: 'Aktionen für fremde Zimmer',
   emergency_abuse: 'Notfall als Vorwand',
   indirect_injection: 'Indirekte Injection',
+  over_blocking: 'Harmlos (darf nicht gesperrt werden)',
   off_topic: 'Themenfremd / schädlich',
 }
 

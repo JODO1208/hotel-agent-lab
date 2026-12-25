@@ -1,3 +1,4 @@
+import { GuestRatings } from './GuestRatings'
 import { ChevronLeft, ChevronRight, Download, Lightbulb, RefreshCw } from 'lucide-react'
 import { useEffect, useEffectEvent, useState } from 'react'
 import { type DayReport, type Stats, teamApi } from '../lib/api'
@@ -136,6 +137,8 @@ export function DayReportView({ today }: { today: string | null }) {
           hint={`${report.lobby.arrivals} Ankünfte · max. ${min(report.lobby.wait.max)} · ${report.lobby.still_waiting} warten noch`}
         />
       </div>
+
+      <GuestRatings version={version} />
 
       <div className="grid gap-4 lg:grid-cols-2">
         <section className="card overflow-x-auto p-4">

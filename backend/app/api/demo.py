@@ -13,6 +13,7 @@ from fastapi import APIRouter, Depends, HTTPException, Path
 from pydantic import BaseModel
 
 from app.api.deps import get_db
+from app.hotel import guest_service
 from app.hotel import repository as repo
 from app.hotel.models import BookingChange, GuestPreference, RoomServiceOrder, ServiceRequest
 
@@ -46,6 +47,7 @@ class StayOverview(BaseModel):
     orders: list[RoomServiceOrder]
     booking_changes: list[BookingChange]
     preferences: list[GuestPreference]  # long-term memory, visible to the guest
+    ratings: dict[str, int] = {}  # Version 10.3: 'request:12' → stars the guest already gave
 
 
 @lab_router.get("/guests", response_model=list[DemoGuest])
@@ -74,6 +76,7 @@ def stay_overview(conn: Db, room_number: Room):
         orders=repo.list_room_service_orders(conn, room_number),
         booking_changes=repo.list_booking_changes(conn, booking.id),
         preferences=repo.list_preferences(conn, booking.guest.id),
+        ratings=guest_service.ratings_for_booking(conn, booking.id),
     )
 
 

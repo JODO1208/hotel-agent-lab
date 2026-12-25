@@ -69,6 +69,8 @@ class Settings(BaseSettings):
     router_learn_min_new: int = 5
     router_learn_interval_minutes: int = 30
     router_learn_teacher_auto: bool = False
+    # Version 9.2 – output guard compares the meaning of the answer with the system prompt (needs the embedding model)
+    output_guard_meaning: bool = True
 
     # "workflow" = LangGraph workflow with intent routing (V2); "multi" = supervisor + specialists (V5);
     # "hybrid" = workflow, but multi-part messages go to the supervisor + specialists (V5.5);

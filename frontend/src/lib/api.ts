@@ -71,6 +71,40 @@ export interface Preference {
   consent_at: string
 }
 
+export interface MenuItem {
+  id: number
+  category: string
+  name_de: string
+  name_en: string
+  description_de: string
+  description_en: string
+  price: number
+  allergens: string[]
+  tags: string[]
+}
+
+/** Version 10.2: room-service menu; `open` on the hotel clock */
+export interface GuestMenu {
+  open: boolean
+  hours: string
+  items: MenuItem[]
+}
+
+/** Version 10.3/10.4: stars from guests (team report) and thumbs on answers (AI Lab) */
+export interface RatingOverview {
+  service: {
+    count: number
+    average: number | null
+    distribution: Record<string, number>
+    latest: { kind: 'request' | 'order'; ref: string; room_number: string; score: number; comment: string | null; created_at: string; description: string | null; department: string | null; staff: string | null }[]
+  }
+  answers: {
+    count: number
+    helpful: number
+    latest: { trace_id: string; created_at: string; room_number: string | null; score: 0 | 1; comment: string | null; question: string | null; answer: string }[]
+  }
+}
+
 export interface OrderSummary {
   id: number
   status: string
@@ -105,6 +139,8 @@ export interface StayOverview {
   orders: OrderSummary[]
   booking_changes: { id: number; change: string; details: Record<string, string>; amount: number; created_at: string }[]
   preferences: Preference[]
+  /** 'request:12' → stars already given */
+  ratings: Record<string, number>
 }
 
 export interface TokenUsage {
@@ -531,7 +567,8 @@ async function postJson<T>(path: string, body: unknown, method: 'POST' | 'PUT' =
   if (!res.ok) {
     const detail = await res.json().catch(() => ({}))
     const d = (detail as { detail?: unknown }).detail
-    throw new ApiError(res.status, typeof d === 'string' ? d : res.statusText)
+    const coded = d as { code?: string; message?: string } | undefined
+    throw new ApiError(res.status, typeof d === 'string' ? d : (coded?.message ?? res.statusText), coded?.code)
   }
   return (await res.json()) as T
 }
@@ -1039,9 +1076,12 @@ export interface JudgeOverview {
 
 export class ApiError extends Error {
   readonly status: number
-  constructor(status: number, message: string) {
+  /** machine-readable reason, so the UI can say it in the guest's language */
+  readonly code?: string
+  constructor(status: number, message: string, code?: string) {
     super(message)
     this.status = status
+    this.code = code
   }
 }
 
@@ -1060,6 +1100,14 @@ export const api = {
   hotelMessages: (room: string) => getJson<GuestHotelMessage[]>(`/proactive?room=${encodeURIComponent(room)}`),
   answerOffer: (id: number, room: string, accept: boolean) =>
     postJson<{ id: number; response: string; moved_to: string | null }>(`/proactive/${id}/answer`, { room_number: room, accept }),
+  guestMenu: () => getJson<GuestMenu>('/guest/menu'),
+  placeOrder: (room_number: string, items: { menu_item_id: number; quantity: number }[], special_requests: string | null, expected_total: number) =>
+    postJson<OrderSummary>('/guest/orders', { room_number, items, special_requests, expected_total }),
+  rateService: (room_number: string, kind: 'request' | 'order', ref: number, score: number) =>
+    postJson('/guest/ratings/service', { room_number, kind, ref, score }, 'PUT'),
+  rateGuestAnswer: (room_number: string | null, trace_id: string, helpful: boolean, comment?: string) =>
+    postJson('/guest/ratings/answer', { room_number, trace_id, helpful, comment }, 'PUT'),
+  ratings: () => getJson<RatingOverview>('/lab/ratings'),
   hotel: () => getJson<HotelInfo>('/hotel'),
   facilities: () => getJson<Facility[]>('/facilities'),
   demoGuests: () => getJson<DemoGuest[]>('/demo/guests'),

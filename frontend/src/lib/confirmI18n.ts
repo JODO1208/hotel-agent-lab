@@ -1,4 +1,5 @@
-import type { Lang } from './i18n'
+import { allergenLabel } from './guestText'
+import { localeOf, type Lang } from './i18n'
 
 /**
  * Confirmation dialogs (Version 5.3): the backend sends titles, labels and notes in German and English.
@@ -71,4 +72,14 @@ export function localize(de: string | null | undefined, en: string | null | unde
     if (m) return p.out[lang](m)
   }
   return en
+}
+
+export const euro = (amount: number, lang: Lang): string =>
+  amount.toLocaleString(localeOf(lang), { style: 'currency', currency: 'EUR' })
+
+/** Values come from the server in a neutral form ("18.00 EUR", allergen codes) – show them in the guest's language. */
+export function detailValue(d: { label_en: string; value: string }, lang: Lang): string {
+  if (d.label_en === 'Allergens') return d.value.split(', ').map((code) => allergenLabel(code, lang)).join(', ')
+  const price = /^(\d+\.\d{2}) EUR$/.exec(d.value)
+  return price ? euro(Number(price[1]), lang) : d.value
 }

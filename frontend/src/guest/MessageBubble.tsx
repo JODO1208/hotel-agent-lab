@@ -17,6 +17,7 @@ import { ExplainButton } from '../components/ExplainDrawer'
 import type { ExplainTopic } from '../lib/explain'
 import { documentLabel, intentLabel, type Lang, t, toolLabel } from '../lib/i18n'
 import { speak, ttsSupported } from '../lib/speech'
+import { AnswerFeedback } from './AnswerFeedback'
 import { ConfirmationCard } from './ConfirmationCard'
 import type { ChatMessage } from './useChat'
 
@@ -28,9 +29,11 @@ interface Props {
   onOpenTrace: (traceId: string) => void
   onDecide: (approved: boolean) => void
   onExplain: (topic: ExplainTopic) => void
+  room: string | null
+  onHelpful: (helpful: boolean) => void
 }
 
-export function MessageBubble({ message, lang, busy, learning, onOpenTrace, onDecide, onExplain }: Props) {
+export function MessageBubble({ message, lang, busy, learning, onOpenTrace, onDecide, onExplain, room, onHelpful }: Props) {
   const s = t(lang)
 
   if (message.role === 'guest') {
@@ -41,7 +44,7 @@ export function MessageBubble({ message, lang, busy, learning, onOpenTrace, onDe
             className={
               message.isDecision
                 ? 'rounded-full border border-river px-3 py-1 text-sm text-river'
-                : 'max-w-[85%] rounded-2xl rounded-br-md bg-river px-4 py-2.5 text-[15px] leading-relaxed whitespace-pre-wrap text-white sm:max-w-[75%]'
+                : 'max-w-[85%] rounded-2xl rounded-br-md bg-river px-4 py-2.5 text-[15px] leading-relaxed whitespace-pre-wrap text-onfill sm:max-w-[75%]'
             }
           >
             {message.text}
@@ -184,11 +187,15 @@ export function MessageBubble({ message, lang, busy, learning, onOpenTrace, onDe
             ))}
           </div>
         )}
+        <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1">
+        {message.status === 'done' && message.text && message.traceId && (
+          <AnswerFeedback traceId={message.traceId} room={room} lang={lang} given={message.helpful} onGiven={onHelpful} />
+        )}
         {message.status === 'done' && message.text && ttsSupported() && (
           <button
             type="button"
             onClick={() => void speak(message.text, lang)}
-            className="mt-1.5 mr-3 inline-flex items-center gap-1 text-xs text-muted hover:text-river focus-visible:outline-2 focus-visible:outline-river"
+            className="inline-flex items-center gap-1 text-xs text-muted hover:text-river focus-visible:outline-2 focus-visible:outline-river"
           >
             <Volume2 className="size-3" aria-hidden />
             {s.speakThis}
@@ -198,13 +205,14 @@ export function MessageBubble({ message, lang, busy, learning, onOpenTrace, onDe
           <button
             type="button"
             onClick={() => onOpenTrace(message.traceId!)}
-            className="mt-1.5 inline-flex items-center gap-0.5 text-xs text-muted hover:text-river focus-visible:outline-2 focus-visible:outline-river"
+            className="inline-flex items-center gap-0.5 text-xs text-muted hover:text-river focus-visible:outline-2 focus-visible:outline-river"
           >
             {s.viewTrace}
             {message.durationMs != null && ` · ${(message.durationMs / 1000).toFixed(1)} s`}
             <ChevronRight className="size-3" aria-hidden />
           </button>
         )}
+        </div>
       </div>
     </div>
   )

@@ -260,7 +260,7 @@ function JudgeCard({
             type="button"
             aria-pressed={item.human?.overall === n}
             aria-label={`Note ${n} von 5`}
-            className={`btn px-2.5 ${item.human?.overall === n ? 'border-river bg-river text-white' : ''}`}
+            className={`btn px-2.5 ${item.human?.overall === n ? 'border-river bg-river text-onfill' : ''}`}
             onClick={() => void onRate(item, n)}
           >
             {n}

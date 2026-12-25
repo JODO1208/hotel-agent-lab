@@ -5,7 +5,7 @@ import { api, type Preference, type SessionState } from '../lib/api'
 import type { ExplainTopic } from '../lib/explain'
 
 const TYPE_STYLE: Record<string, string> = {
-  human: 'bg-river text-white',
+  human: 'bg-river text-onfill',
   ai: 'bg-brass-soft text-brass',
   tool: 'bg-paper text-muted',
 }
