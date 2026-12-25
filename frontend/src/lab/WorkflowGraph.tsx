@@ -116,7 +116,7 @@ const STYLE: Record<NodeState, string> = {
   active: 'border-brass bg-brass-soft text-brass ring-4 ring-brass/20 animate-pulse',
   waiting: 'border-brass bg-brass-soft text-brass ring-4 ring-brass/20',
   skipped: 'border-dashed border-line bg-card text-muted/70',
-  terminal: 'border-ink bg-ink text-white',
+  terminal: 'border-ink bg-ink text-onfill',
 }
 
 function WfNode({ data }: NodeProps<Node<WfData>>) {

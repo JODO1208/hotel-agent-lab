@@ -1,6 +1,6 @@
 import { Check, ShieldQuestion, X } from 'lucide-react'
 import type { Confirmation } from '../lib/api'
-import { localize } from '../lib/confirmI18n'
+import { detailValue, euro, localize } from '../lib/confirmI18n'
 import type { Lang } from '../lib/i18n'
 
 interface Props {
@@ -41,13 +41,13 @@ export function ConfirmationCard({ confirmation: c, lang, decision, disabled, on
         {c.details.map((d, i) => (
           <div key={i} className="flex justify-between gap-4">
             <dt className="text-muted">{localize(d.label_de, d.label_en, lang)}</dt>
-            <dd className="text-right tabular-nums">{d.value}</dd>
+            <dd className="text-right tabular-nums">{detailValue(d, lang)}</dd>
           </div>
         ))}
         {c.amount != null && (
           <div className="flex justify-between gap-4 border-t border-line pt-2 font-medium">
             <dt>{tx.total}</dt>
-            <dd className="tabular-nums">{c.amount.toFixed(2)} EUR</dd>
+            <dd className="tabular-nums">{euro(c.amount, lang)}</dd>
           </div>
         )}
       </dl>
@@ -66,7 +66,7 @@ export function ConfirmationCard({ confirmation: c, lang, decision, disabled, on
             type="button"
             disabled={disabled}
             onClick={() => onDecide?.(true)}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-river px-4 py-2 text-sm text-white hover:bg-river-dark disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-river px-4 py-2 text-sm text-onfill hover:bg-river-dark disabled:opacity-50"
           >
             <Check className="size-4" aria-hidden />
             {consent ? tx.allow : tx.confirm}

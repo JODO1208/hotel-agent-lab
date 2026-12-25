@@ -8,6 +8,7 @@ from langchain_core.language_models import BaseChatModel
 from langgraph.checkpoint.base import BaseCheckpointSaver
 
 from app.agent.agent import build_agent
+from app.agent.guard import MeaningGuard
 from app.agent.hybrid import build_hybrid, hybrid_recursion_limit
 from app.agent.multi_agent import build_multi_agent, multi_recursion_limit
 from app.agent.runner import AgentRunner
@@ -82,4 +83,6 @@ def build_graph(settings: Settings, model: BaseChatModel, checkpointer: BaseChec
 def build_runner(settings: Settings, checkpointer: BaseCheckpointSaver, traces: TraceStore,
                  model: BaseChatModel) -> AgentRunner:
     graph, limit = build_graph(settings, model, checkpointer)
-    return AgentRunner(graph, traces, settings.llm_model, settings.agent_timeout_seconds, limit)
+    # Version 9.2: the output guard also compares the meaning (paraphrased or translated system prompt)
+    guard = MeaningGuard(get_embeddings(settings)) if settings.output_guard_meaning else None
+    return AgentRunner(graph, traces, settings.llm_model, settings.agent_timeout_seconds, limit, guard)

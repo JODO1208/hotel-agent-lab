@@ -65,7 +65,7 @@ export function EmergencyPanel({ me, version, onError }: { me: StaffMember | nul
               type="button"
               disabled={busy}
               onClick={() => void run(() => teamApi.startEmergency(place))}
-              className="rounded-lg bg-alert px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-50"
+              className="rounded-lg bg-alert px-3 py-1.5 text-sm font-semibold text-onfill disabled:opacity-50"
             >
               Feueralarm auslösen (Übung)
             </button>
@@ -123,7 +123,7 @@ export function EmergencyPanel({ me, version, onError }: { me: StaffMember | nul
               disabled={busy || !isDesk}
               title={isDesk ? undefined : 'Die Entwarnung gibt die Rezeption'}
               onClick={() => me && clear(me.id)}
-              className="rounded-lg bg-ok px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-50"
+              className="rounded-lg bg-ok px-3 py-1.5 text-sm font-semibold text-onfill disabled:opacity-50"
             >
               Entwarnung – alle zurück auf die Zimmer
               {e.missing.length > 0 && ` (${e.missing.length} fehlen)`}
@@ -170,7 +170,7 @@ export function EmergencyPanel({ me, version, onError }: { me: StaffMember | nul
               <p className="section-title">Deine Aufgabe</p>
               <p className="mt-1 text-sm">{mine.message}</p>
               {mine.status !== 'assembled' ? (
-                <button type="button" disabled={busy} onClick={() => void run(() => teamApi.personAssembled(mine.id))} className="mt-2 rounded-lg bg-ink px-3 py-1 text-sm text-white disabled:opacity-50">
+                <button type="button" disabled={busy} onClick={() => void run(() => teamApi.personAssembled(mine.id))} className="mt-2 rounded-lg bg-ink px-3 py-1 text-sm text-onfill disabled:opacity-50">
                   Ich bin am Sammelplatz
                 </button>
               ) : (

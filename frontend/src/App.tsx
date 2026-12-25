@@ -1,7 +1,7 @@
 import { AlertTriangle } from 'lucide-react'
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
 import { ExplainDrawer } from './components/ExplainDrawer'
-import { type View, Header } from './components/Header'
+import { BottomNav, type View, Header } from './components/Header'
 import { GuestView } from './guest/GuestView'
 import { api, type DemoGuest, type Facility, type Health, type StayOverview } from './lib/api'
 import type { ExplainTopic } from './lib/explain'
@@ -17,6 +17,16 @@ function readStored<T extends string>(key: string, allowed: readonly T[], fallba
     return v && allowed.includes(v) ? v : fallback
   } catch {
     return fallback
+  }
+}
+
+/** The simulated guest login survives a reload ('' = prospective guest without a room). */
+function readRoom(): string | null {
+  try {
+    const v = localStorage.getItem('lumen.room')
+    return v === null ? '102' : /^\d{3}$/.test(v) ? v : null
+  } catch {
+    return '102'
   }
 }
 
@@ -36,11 +46,12 @@ export default function App() {
   const [health, setHealth] = useState<Health | null>(null)
   const [backendDown, setBackendDown] = useState(false)
   const [guests, setGuests] = useState<DemoGuest[]>([])
-  const [room, setRoom] = useState<string | null>('102')
+  const [room, setRoom] = useState<string | null>(readRoom)
   // Guests leave in the simulation (Version 6.4): if the selected guest has departed, switch to someone in-house.
   if (room && guests.length > 0 && !guests.some((g) => g.room_number === room)) {
     setRoom(guests[0].room_number)
   }
+  useEffect(() => store('lumen.room', room ?? ''), [room])
   const [stay, setStay] = useState<StayOverview | null>(null)
   const [facilities, setFacilities] = useState<Facility[]>([])
   const [traceId, setTraceId] = useState<string | null>(null)
@@ -205,6 +216,7 @@ export default function App() {
           </div>
         )}
       </main>
+      <BottomNav view={view} onView={changeView} lang={lang} />
       <ExplainDrawer topic={explainTopic} onClose={closeExplain} />
     </div>
   )

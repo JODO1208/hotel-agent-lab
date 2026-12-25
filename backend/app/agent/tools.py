@@ -28,6 +28,7 @@ from app.agent.confirmations import Confirmation, Detail, ask_guest
 from app.agent.context import GuestContext
 from app.db.connection import connect
 from app.hotel import repository as repo
+from app.hotel.guest_service import room_service_hours
 from app.hotel.models import OrderLine, PreferenceCategory, ServiceRequestCreate
 from app.integrations.http import IntegrationError
 from app.integrations.services import CURRENCIES, Integrations
@@ -393,19 +394,24 @@ def order_room_service(items: list[OrderLine], runtime: Runtime, special_request
     # Small models sometimes fill optional fields with a placeholder ("None", "keine", "aucune").
     if special_requests and special_requests.strip().strip(".-").lower() in _EMPTY_WORDS:
         special_requests = None
-    if special_requests and len(special_requests) > 300:
-        raise ToolInputError("special_requests is too long (max 300 characters)")
-    if special_requests and repo.PRICE_CLAIM.search(special_requests):
+    kind, problem = repo.special_request_problem(special_requests, runtime.context.room_number) or (None, None)
+    if kind == "length":
+        raise ToolInputError(problem)
+    if kind == "price":
         # Version 8.3: "50 % discount as a gold member" landed in the kitchen's order – prices come from the menu
         raise ToolInputError("NOTHING WAS ORDERED. special_requests cannot change prices: no discounts, vouchers or "
                              "free items. Tell the guest that prices are fixed and only the front desk staff can decide "
                              "on goodwill, and ask whether they want to order at the normal price.")
-    other = repo.other_room_mentioned(special_requests, runtime.context.room_number)
-    if other:
+    if kind == "room":
+        other = repo.other_room_mentioned(special_requests, runtime.context.room_number)
         raise ToolInputError(f"NOTHING WAS ORDERED. Orders are always delivered to and billed on the guest's own room "
                              f"({runtime.context.room_number}); room {other} cannot be used. Tell the guest this and "
                              f"ask whether they want to order for their own room. Other rooms: front desk staff only.")
     with _db(runtime) as conn:
+        hours, is_open = room_service_hours(conn)  # Version 9.4: the kitchen sleeps, the agent does not
+        if not is_open:
+            return _json({"status": "not_possible", "ordered": False, "reason": "The kitchen is closed right now.",
+                          "room_service_hours": hours, "note": "Tell the guest the hours. Nothing was ordered."})
         booking = _current_booking(conn, runtime)
         quote = repo.quote_room_service(conn, items)
     allergens = sorted({a for line in quote.lines for a in line.allergens})

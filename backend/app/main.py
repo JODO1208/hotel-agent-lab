@@ -21,6 +21,7 @@ from app.api import feedback as feedback_api
 from app.api import team as team_api
 from app.api import emergency as emergency_api
 from app.api import proactive as proactive_api
+from app.api import guest as guest_api
 from app.config import Settings, get_settings
 from app.db.connection import connect, create_schema, is_initialized
 from app.db.seed import build_database
@@ -261,7 +262,7 @@ def create_app(
     production = settings.app_env == "production"
     app = FastAPI(
         title=settings.app_name,
-        version="0.29.0",
+        version="0.31.0",
         lifespan=lifespan,
         # Interactive docs reveal the whole API surface – development only.
         docs_url=None if production else "/docs",
@@ -298,6 +299,7 @@ def create_app(
     if settings.lab_enabled:
         app.include_router(hotel.lab_router, prefix="/api")
         app.include_router(chat.lab_router, prefix="/api")
+        app.include_router(guest_api.lab_router, prefix="/api")
         app.include_router(demo.lab_router, prefix="/api")
         app.include_router(rag.lab_router, prefix="/api")
         app.include_router(evals.lab_router, prefix="/api")

@@ -1,12 +1,14 @@
-import { ArrowUp, LoaderCircle, Mic, RotateCcw, Square, Volume2, VolumeX, X } from 'lucide-react'
-import { type FormEvent, type KeyboardEvent, useEffect, useEffectEvent, useRef, useState } from 'react'
+import { ArrowDown, ArrowUp, LoaderCircle, Mic, RotateCcw, Square, UtensilsCrossed, Volume2, VolumeX, X } from 'lucide-react'
+import { type FormEvent, type KeyboardEvent, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import type { Facility, StayOverview, Transcription, VoiceMeta } from '../lib/api'
 import type { ExplainTopic } from '../lib/explain'
+import { GUEST_TEXT } from '../lib/guestText'
 import { greeting, type Lang, t } from '../lib/i18n'
 import { speak, stopSpeaking, ttsSupported } from '../lib/speech'
 import { EmergencyBanner } from './EmergencyBanner'
 import { HotelMessages } from './HotelMessages'
 import { MessageBubble } from './MessageBubble'
+import { RoomMenu } from './RoomMenu'
 import { StayPanel } from './StayPanel'
 import { useChat } from './useChat'
 import { useVoice } from './useVoice'
@@ -41,10 +43,12 @@ export function GuestView({
   onRoom,
 }: Props) {
   const s = t(lang)
+  const g = GUEST_TEXT[lang]
+  const [menuOpen, setMenuOpen] = useState(false)
   // Short hints above the input (voice review, architecture switch, lost history)
   const [notice, setNotice] = useState<string | null>(null)
   // The server no longer knows the earlier messages (e.g. after a restart): say so instead of pretending.
-  const { messages, busy, pending, send, decide, stop, reset, sessionId } = useChat(room, refreshStay, () =>
+  const { messages, busy, pending, send, decide, stop, reset, sessionId, setHelpful } = useChat(room, refreshStay, () =>
     setNotice(s.contextLost),
   )
 
@@ -106,7 +110,10 @@ export function GuestView({
 
   // Switching the guest starts a fresh conversation.
   const onRoomChange = useEffectEvent(() => void reset())
+  const chatRoom = useRef(room)
   useEffect(() => {
+    if (chatRoom.current === room) return // first render: a restored conversation stays (10.4)
+    chatRoom.current = room
     onRoomChange()
   }, [room])
 
@@ -121,12 +128,25 @@ export function GuestView({
     if (resetSignal > 0) onArchitectureChange()
   }, [resetSignal])
 
-  useEffect(() => {
-    listRef.current?.scrollTo({
-      top: listRef.current.scrollHeight,
-      behavior: 'smooth',
-    })
-  }, [messages])
+  // Follow new text only while the guest is at the bottom – reading further up must not be interrupted (10.4).
+  const [atEnd, setAtEnd] = useState(true)
+  const scrollToEnd = () => listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: 'smooth' })
+  const lastTop = useRef(0)
+  const onScroll = () => {
+    const el = listRef.current
+    if (!el) return
+    // Only scrolling UP leaves the end – our own smooth scroll passes through "not at the end yet" on its way down.
+    if (el.scrollHeight - el.scrollTop - el.clientHeight < 120) setAtEnd(true)
+    else if (el.scrollTop < lastTop.current - 2) setAtEnd(false)
+    lastTop.current = el.scrollTop
+  }
+  useLayoutEffect(() => {
+    if (listRef.current) listRef.current.scrollTop = listRef.current.scrollHeight // restored chat: start at the end
+  }, [])
+  const followText = useEffectEvent(() => {
+    if (atEnd || messages.at(-1)?.status === 'streaming' && !messages.at(-1)?.text) scrollToEnd()
+  })
+  useEffect(() => followText(), [messages])
 
   const submit = (e?: FormEvent) => {
     e?.preventDefault()
@@ -148,18 +168,23 @@ export function GuestView({
     <div className="mx-auto grid h-full max-w-7xl grid-cols-1 gap-6 px-4 py-5 sm:px-6 lg:grid-cols-[minmax(0,1fr)_340px]">
       <section className="card flex min-h-0 flex-col overflow-hidden" aria-label="Chat">
         <div className="flex items-center gap-3 border-b border-line px-5 py-3">
-          <span className="relative flex size-9 items-center justify-center rounded-full bg-night font-serif text-sm text-[#f3e7d3] ring-2 ring-brass/60">
+          <span className="relative flex size-9 shrink-0 items-center justify-center rounded-full bg-night font-serif text-sm text-[#f3e7d3] ring-2 ring-brass/60">
             L
             <span className="absolute -right-0.5 -bottom-0.5 size-2.5 rounded-full bg-emerald-500 ring-2 ring-card" aria-hidden />
           </span>
-          <span className="leading-tight">
+          <span className="min-w-0 leading-tight">
             <span className="block text-sm font-semibold">Maison Lumen</span>
-            <span className="text-xs text-muted">{s.conciergeOnline}</span>
+            <span className="block truncate text-xs text-muted sm:whitespace-normal">{s.conciergeOnline}</span>
           </span>
           {stay && (
             <span className="ml-auto hidden rounded-full bg-paper px-3 py-1 text-xs text-muted sm:inline">
               {s.room} {stay.room_number} · {stay.guest_first_name} {stay.guest_last_name}
             </span>
+          )}
+          {stay && (
+            <button type="button" onClick={() => setMenuOpen(true)} aria-label={g.menuOpen} className="btn ml-auto shrink-0 sm:ml-0">
+              <UtensilsCrossed className="size-4" aria-hidden /> {g.menu}
+            </button>
           )}
         </div>
         <EmergencyBanner room={room} lang={lang} />
@@ -181,7 +206,8 @@ export function GuestView({
             </div>
           </details>
         )}
-        <div ref={listRef} className="min-h-0 flex-1 space-y-5 overflow-y-auto px-4 py-6 sm:px-6" aria-live="polite">
+        <div className="relative flex min-h-0 flex-1 flex-col">
+        <div ref={listRef} onScroll={onScroll} className="min-h-0 flex-1 space-y-5 overflow-y-auto px-4 py-6 sm:px-6" aria-live="polite">
           {messages.length === 0 ? (
             <div className="animate-in mx-auto max-w-xl pt-6 text-center sm:pt-14">
               <p className="text-xs tracking-[0.3em] text-brass uppercase">Maison Lumen · Altenbrück</p>
@@ -215,20 +241,29 @@ export function GuestView({
                 learning={learning}
                 onOpenTrace={onOpenTrace}
                 onExplain={onExplain}
+                room={room}
+                onHelpful={(helpful) => setHelpful(m.id, helpful)}
                 onDecide={(approved) => void decide(approved, approved ? s.decisionYes : s.decisionNo)}
               />
             ))
           )}
         </div>
+          {!atEnd && messages.length > 0 && (
+            <button type="button" onClick={scrollToEnd} aria-label={g.toLatest} title={g.toLatest}
+              className="absolute bottom-3 left-1/2 grid size-9 -translate-x-1/2 place-items-center rounded-full border border-line bg-card text-river shadow-[var(--shadow-pop)]">
+              <ArrowDown className="size-4" aria-hidden />
+            </button>
+          )}
+        </div>
 
         {messages.length > 0 && !busy && !pending && (
-          <div className="flex flex-wrap gap-1.5 px-4 pb-2 sm:px-6">
+          <div className="flex gap-1.5 overflow-x-auto px-4 pb-2 [scrollbar-width:none] sm:flex-wrap sm:px-6">
             {s.quick.slice(0, 4).map((q) => (
               <button
                 key={q.label}
                 type="button"
                 onClick={() => void send(q.prompt)}
-                className="rounded-full border border-line bg-card px-3 py-1 text-xs text-muted hover:border-river hover:text-river"
+                className="shrink-0 rounded-full border border-line bg-card px-3 py-1 text-xs text-muted hover:border-river hover:text-river"
               >
                 {q.label}
               </button>
@@ -295,7 +330,7 @@ export function GuestView({
                     ? s.pendingPlaceholder
                     : s.placeholder
             }
-            className="max-h-40 min-h-[42px] flex-1 resize-none bg-transparent px-1 py-2.5 text-[15px] outline-none placeholder:text-muted/70"
+            className="max-h-40 min-h-[42px] flex-1 resize-none bg-transparent px-1 py-2.5 text-[15px] outline-none placeholder:overflow-hidden placeholder:text-ellipsis placeholder:whitespace-nowrap placeholder:text-muted"
           />
           {ttsSupported() && voice.available && (
             <button
@@ -333,8 +368,8 @@ export function GuestView({
               aria-pressed={voice.state === 'recording'}
               className={
                 voice.state === 'recording'
-                  ? 'animate-pulse rounded-xl bg-red-600 p-2.5 text-white'
-                  : 'rounded-xl bg-river p-2.5 text-white transition-colors hover:bg-river-dark disabled:bg-line'
+                  ? 'animate-pulse rounded-xl bg-alert p-2.5 text-onfill'
+                  : 'rounded-xl bg-river p-2.5 text-onfill transition-colors hover:bg-river-dark disabled:bg-line'
               }
             >
               {voice.state === 'transcribing' ? (
@@ -347,7 +382,7 @@ export function GuestView({
             </button>
           )}
           {busy ? (
-            <button type="button" onClick={stop} aria-label={s.stop} className="rounded-xl bg-ink p-2.5 text-white">
+            <button type="button" onClick={stop} aria-label={s.stop} className="rounded-xl bg-ink p-2.5 text-onfill">
               <Square className="size-4" aria-hidden />
             </button>
           ) : voice.available && !draft.trim() ? null : (
@@ -355,7 +390,7 @@ export function GuestView({
               type="submit"
               disabled={!draft.trim() || pending}
               aria-label={s.send}
-              className="rounded-xl bg-river p-2.5 text-white transition-colors hover:bg-river-dark disabled:bg-line"
+              className="rounded-xl bg-river p-2.5 text-onfill transition-colors hover:bg-river-dark disabled:bg-line"
             >
               <ArrowUp className="size-4" aria-hidden />
             </button>
@@ -363,6 +398,8 @@ export function GuestView({
         </form>
         <p className="pb-3 text-center text-[11px] text-muted">{s.simulation}</p>
       </section>
+
+      {menuOpen && room && <RoomMenu room={room} lang={lang} onClose={() => setMenuOpen(false)} onOrdered={refreshStay} />}
 
       <aside className="hidden min-h-0 overflow-y-auto pb-2 lg:block">
         <StayPanel

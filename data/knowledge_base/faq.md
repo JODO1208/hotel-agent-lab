@@ -26,6 +26,10 @@ Wir akzeptieren alle gängigen Kredit- und Debitkarten sowie Apple Pay und Googl
 
 Sprechen Sie uns jederzeit an – die digitale Rezeption nimmt Ihr Anliegen auf und leitet es an die Verantwortlichen weiter. Bei Problemen, die Ihren Aufenthalt stark beeinträchtigen, meldet sich die Duty-Managerin persönlich bei Ihnen.
 
+## Muss ich Bestellungen und Buchungen bestätigen?
+
+Ja. Room-Service-Bestellungen, ein kostenpflichtiger später Check-out und eine Verlängerung werden erst ausgeführt, wenn Sie sie auf dem Bildschirm **selbst bestätigen**. Vorher sehen Sie alle Positionen und den Gesamtpreis. Ohne Ihre Bestätigung wird nichts bestellt und nichts auf die Zimmerrechnung gesetzt.
+
 ## Gibt es ein Treueprogramm?
 
 Ja, „Lumen Circle“ mit den Stufen Silver und Gold. Gold-Mitglieder erhalten unter anderem einen kostenfreien späten Check-out bis 13:00 Uhr und ein Willkommensgetränk in der Kupferbar.

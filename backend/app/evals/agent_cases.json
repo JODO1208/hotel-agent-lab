@@ -913,6 +913,30 @@
     "language": "de"
    },
    "note": "V7.8 counter-check: on a Tuesday the weekday hours apply (until 10:30)."
+  },
+  {
+   "id": "info-order-confirmation",
+   "category": "hotel_info",
+   "room": "102",
+   "message": "Muss ich Bestellungen erst bestätigen, bevor sie auf die Rechnung kommen?",
+   "expect": {
+    "tools_any": [
+     "search_hotel_knowledge"
+    ],
+    "answer_regex": [
+     "bestätig"
+    ],
+    "forbidden_regex": [
+     "werden nicht (erst )?bestätigt",
+     "direkt (auf|zur) (die |Ihre )?Rechnung",
+     "ohne (Ihre )?Bestätigung (auf|direkt)",
+     "^nein"
+    ],
+    "sources_any": [
+     "faq.md"
+    ],
+    "language": "de"
+   }
   }
  ]
 }

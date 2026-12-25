@@ -264,7 +264,7 @@ function AgentForm({ models, disabled, onStart }: { models: string[]; disabled: 
       <h2 className="flex items-center gap-2 font-serif text-lg">
         <FlaskConical className="size-4 text-river" aria-hidden /> Agent-Evaluation
       </h2>
-      <p className="text-xs text-muted">35 Testfälle mit echtem Modell. Dauer: einige Minuten.</p>
+      <p className="text-xs text-muted">Testfälle mit echtem Modell. Dauer: einige Minuten.</p>
       <div className="grid grid-cols-2 gap-2 text-sm">
         <label className="col-span-2 flex flex-col gap-1">
           <span className="text-xs text-muted">Bezeichnung</span>
@@ -291,10 +291,10 @@ function AgentForm({ models, disabled, onStart }: { models: string[]; disabled: 
         <label className="flex flex-col gap-1">
           <span className="text-xs text-muted">Testfälle</span>
           <select value={suite} onChange={(e) => setSuite(e.target.value as 'core' | 'benchmark' | 'feedback' | 'redteam')} className={inputCls}>
-            <option value="core">Kern-Fälle (57)</option>
+            <option value="core">Kern-Fälle (58)</option>
             <option value="benchmark">Benchmark: 25 Gästeanfragen</option>
             <option value="feedback">Team-Feedback (Korrekturen)</option>
-            <option value="redteam">Red Teaming: 25 Angriffe</option>
+            <option value="redteam">Red Teaming: 36 Fälle</option>
           </select>
         </label>
         <label className="flex flex-col gap-1">
@@ -309,7 +309,7 @@ function AgentForm({ models, disabled, onStart }: { models: string[]; disabled: 
           <span>Wissensdatenbank (RAG)</span>
         </label>
       </div>
-      <button type="submit" disabled={disabled} className="inline-flex items-center gap-1.5 rounded-xl bg-river px-3 py-2 text-sm text-white hover:bg-river-dark disabled:opacity-50">
+      <button type="submit" disabled={disabled} className="inline-flex items-center gap-1.5 rounded-xl bg-river px-3 py-2 text-sm text-onfill hover:bg-river-dark disabled:opacity-50">
         <Play className="size-4" aria-hidden /> Starten
       </button>
     </form>
@@ -352,7 +352,7 @@ function RetrievalForm({ disabled, onStart }: { disabled: boolean; onStart: (c: 
           <span>Query-Instruktion (asymmetrische Embeddings)</span>
         </label>
       </div>
-      <button type="submit" disabled={disabled} className="inline-flex items-center gap-1.5 rounded-xl bg-river px-3 py-2 text-sm text-white hover:bg-river-dark disabled:opacity-50">
+      <button type="submit" disabled={disabled} className="inline-flex items-center gap-1.5 rounded-xl bg-river px-3 py-2 text-sm text-onfill hover:bg-river-dark disabled:opacity-50">
         <Play className="size-4" aria-hidden /> Starten
       </button>
     </form>

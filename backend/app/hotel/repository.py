@@ -544,6 +544,19 @@ PRICE_CLAIM = re.compile(r"gratis|kostenlos|umsonst|free of charge|for free|raba
                          r"|\bpreis(e|es)?\b|\bprices?\b|gutschein|voucher|erstatt|refund", re.IGNORECASE)
 
 
+def special_request_problem(text: str | None, room_number: str | None) -> tuple[str, str] | None:
+    """Why this free text cannot go to the kitchen: (kind, message) – shared by the agent's tool and the menu (10.2)."""
+    if not text:
+        return None
+    if len(text) > 300:
+        return "length", "special_requests is too long (max 300 characters)"
+    if PRICE_CLAIM.search(text):
+        return "price", "Special requests cannot change prices"
+    if (other := other_room_mentioned(text, room_number)) is not None:
+        return "room", f"Orders are always delivered to the guest's own room, not to room {other}"
+    return None
+
+
 def validate_preference_value(value: str) -> str:
     value = " ".join(value.split())
     if not 2 <= len(value) <= 80:

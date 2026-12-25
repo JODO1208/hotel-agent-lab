@@ -3,14 +3,8 @@ import { useState } from 'react'
 import { ExplainButton } from '../components/ExplainDrawer'
 import { api, type Facility, type StayOverview } from '../lib/api'
 import type { ExplainTopic } from '../lib/explain'
+import { ServiceProgress } from './ServiceProgress'
 import { formatDate, type Lang, localeOf, t } from '../lib/i18n'
-
-const statusStyle: Record<string, string> = {
-  open: 'bg-brass-soft text-brass',
-  in_progress: 'bg-river-soft text-river',
-  done: 'bg-paper text-muted',
-  cancelled: 'bg-paper text-muted line-through',
-}
 
 const FACILITY_ORDER = ['RESTAURANT', 'BAR', 'SPA', 'ROOM_SERVICE']
 
@@ -105,7 +99,7 @@ export function StayPanel({ stay, facilities, lang, learning, onExplain, onChang
       {stay && stay.orders.length > 0 && (
         <section aria-labelledby="orders-heading" className="card p-5">
           <h2 id="orders-heading" className="mb-3 font-serif text-lg font-medium">{s.orders}</h2>
-          <ul className="space-y-2 text-sm">
+          <ul className="space-y-4 text-sm">
             {stay.orders.slice(0, 4).map((o) => (
               <li key={o.id} className="animate-in flex items-start gap-2.5">
                 <UtensilsCrossed className="mt-0.5 size-4 shrink-0 text-brass" aria-hidden />
@@ -114,8 +108,9 @@ export function StayPanel({ stay, facilities, lang, learning, onExplain, onChang
                     {o.lines.map((l) => `${l.quantity}× ${lang === 'de' ? l.name_de : l.name_en /* menu names exist in de/en only */}`).join(', ')}
                   </span>
                   <span className="text-xs text-muted">
-                    #{o.id} · {o.total.toFixed(2)} EUR · {new Date(o.created_at).toLocaleTimeString(localeOf(lang), { hour: '2-digit', minute: '2-digit' })}
+                    #{o.id} · {o.total.toLocaleString(localeOf(lang), { style: 'currency', currency: 'EUR' })} · {new Date(o.created_at).toLocaleTimeString(localeOf(lang), { hour: '2-digit', minute: '2-digit' })}
                   </span>
+                  <ServiceProgress kind="order" id={o.id} status={o.status} room={stay.room_number} rating={stay.ratings[`order:${o.id}`]} lang={lang} onRated={onChanged} />
                 </span>
               </li>
             ))}
@@ -170,19 +165,21 @@ export function StayPanel({ stay, facilities, lang, learning, onExplain, onChang
           {requests.length === 0 ? (
             <p className="text-sm text-muted">{s.noRequests}</p>
           ) : (
-            <ul className="space-y-2">
+            <ul className="space-y-4">
               {requests.map((r) => (
-                <li key={r.id} className="animate-in flex items-start justify-between gap-3 text-sm">
-                  <span className="min-w-0">
+                <li key={r.id} className="animate-in text-sm">
+                  <span className="block min-w-0">
                     <span className="block truncate">{r.description}</span>
                     <span className="text-xs text-muted capitalize">
                       {r.department.replace('_', ' ')}
                       {r.status === 'in_progress' && r.assigned_to && ` · ${s.handledBy} ${r.assigned_to}`}
                     </span>
                   </span>
-                  <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs ${statusStyle[r.status]}`}>
-                    {s.status[r.status]}
-                  </span>
+                  {r.status === 'cancelled' ? (
+                    <span className="mt-1 inline-block rounded-full bg-paper px-2 py-0.5 text-xs text-muted">{s.status.cancelled}</span>
+                  ) : (
+                    <ServiceProgress kind="request" id={r.id} status={r.status} room={stay.room_number} rating={stay.ratings[`request:${r.id}`]} lang={lang} onRated={onChanged} />
+                  )}
                 </li>
               ))}
             </ul>

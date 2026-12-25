@@ -1,6 +1,7 @@
 import { ArrowRight, Check, FlaskConical, Info, Plus } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { api, type RoutingFeedback } from '../lib/api'
+import { AnswerRatings } from './AnswerRatings'
 
 const DEPT: Record<string, string> = { housekeeping: 'Housekeeping', maintenance: 'Technik', front_desk: 'Rezeption' }
 
@@ -135,6 +136,8 @@ export function FeedbackView() {
           </tbody>
         </table>
       </section>
+
+      <AnswerRatings />
 
       <details className="card p-4 text-sm">
         <summary className="flex cursor-pointer items-center gap-2 font-medium">

@@ -354,3 +354,18 @@ CREATE TABLE IF NOT EXISTS proactive_messages (
     responded_at        TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_proactive_booking ON proactive_messages(booking_id);
+
+-- Guest ratings (Version 10): stars for finished requests and orders, thumbs for answers of the agent
+CREATE TABLE IF NOT EXISTS guest_ratings (
+    id                  INTEGER PRIMARY KEY,
+    created_at          TEXT NOT NULL,
+    kind                TEXT NOT NULL CHECK (kind IN ('request', 'order', 'answer')),
+    ref                 TEXT NOT NULL,      -- request id, order id or trace id
+    room_number         TEXT,
+    booking_id          INTEGER REFERENCES bookings(id),
+    score               INTEGER NOT NULL CHECK (score BETWEEN 0 AND 5),  -- 1–5 stars; answers: 0 = no, 1 = helpful
+    comment             TEXT,
+    question            TEXT,               -- answers only, copied from the server's trace
+    answer              TEXT,
+    UNIQUE (kind, ref)
+);
