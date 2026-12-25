@@ -15,7 +15,7 @@ import logging
 from collections.abc import AsyncIterator
 from typing import Any
 
-from langchain_core.messages import AIMessage, BaseMessage
+from langchain_core.messages import AIMessage, BaseMessage, HumanMessage
 from langgraph.types import Command
 
 from app.agent.context import GuestContext
@@ -118,6 +118,14 @@ class AgentRunner:
         state = await self.workflow.aget_state({"configurable": {"thread_id": session_id}})
         return bool((state.values or {}).get("messages"))
 
+    async def _recent_requests(self, session_id: str, message: str | None) -> list[str]:
+        """What the guest wrote: this message and the two before it ("continue" must not reset the output guard)."""
+        if self.meaning_guard is None:
+            return []
+        state = await self.workflow.aget_state({"configurable": {"thread_id": session_id}})
+        earlier = [_text(m.content) for m in (state.values or {}).get("messages", []) if isinstance(m, HumanMessage)]
+        return [*earlier[-2:], *([message] if message else [])]
+
     async def _pending_interrupt_id(self, session_id: str) -> str | None:
         state = await self.workflow.aget_state({"configurable": {"thread_id": session_id}})
         return state.interrupts[0].id if state.interrupts else None
@@ -145,7 +153,7 @@ class AgentRunner:
                 paused.status = "ok"
                 paused.validation = f"guest {'confirmed' if resume.get('approved') else 'declined'} → continued in {trace.id}"
         rec = TraceRecorder(trace)
-        gate = StreamGate(self.meaning_guard)
+        gate = StreamGate(self.meaning_guard, await self._recent_requests(session_id, message))
         config = {"configurable": {"thread_id": session_id}, "recursion_limit": self.recursion_limit}
         yield {"type": "run_started", "trace_id": trace.id, "session_id": session_id, "model": self.model_name,
                "resumed": resume is not None}

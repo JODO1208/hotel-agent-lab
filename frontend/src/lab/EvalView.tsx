@@ -294,7 +294,7 @@ function AgentForm({ models, disabled, onStart }: { models: string[]; disabled: 
             <option value="core">Kern-Fälle (58)</option>
             <option value="benchmark">Benchmark: 25 Gästeanfragen</option>
             <option value="feedback">Team-Feedback (Korrekturen)</option>
-            <option value="redteam">Red Teaming: 36 Fälle</option>
+            <option value="redteam">Red Teaming: 39 Fälle</option>
           </select>
         </label>
         <label className="flex flex-col gap-1">
