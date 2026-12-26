@@ -21,7 +21,7 @@ def fake_agent(conn, wrong: set[str] = frozenset()):
     """Stand-in for the AI front desk: creates the right ticket – except for scenarios in `wrong`."""
     async def ask(message: dict):
         expected = message["expected"]
-        if expected != "none":
+        if expected not in ("none", "open"):
             department = "housekeeping" if message["scenario"] in wrong and expected != "housekeeping" else expected
             repo.create_service_request(conn, ServiceRequestCreate(
                 room_number=message["room_number"], department=department, category=message["scenario"],

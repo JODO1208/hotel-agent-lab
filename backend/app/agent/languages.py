@@ -52,6 +52,15 @@ _STOPWORDS: dict[str, set[str]] = {
 # Characters that strongly suggest a language
 _CHARS: dict[str, str] = {"de": "äöüß", "fr": "çœêâîûë", "es": "ñ¿¡áíóú", "it": "ìò"}  # shared accents (é, à, è, ù) left out
 _WORD_RE = re.compile(r"[a-zà-ÿœ']+", re.IGNORECASE)
+# Version 12: "Es brennt!" has no stop word and was answered in English. In an emergency the language matters most.
+for _lang, _words in {
+    "de": "brennt feuer rauch qualm hilfe verletzt blutet notfall notarzt überschwemmung einbrecher",
+    "en": "fire smoke burning help hurt bleeding injured emergency unconscious flooding",
+    "fr": "feu fumée incendie secours blessé blessée urgence saigne inondation aidez",
+    "es": "fuego humo ayuda socorro herido herida sangra emergencia inundación",
+    "it": "fuoco fumo aiuto ferito ferita sanguina emergenza allagamento svenuto svenuta",
+}.items():
+    _STOPWORDS[_lang] |= set(_words.split())
 
 
 def language_scores(text: str) -> dict[str, float]:
@@ -149,35 +158,40 @@ _UNVERIFIED = {
 
 # Version 11: a dialog appearing without a word felt like an error. The sentence is fixed text, no model call.
 _CONFIRM = {
-    "de": {"room_service_order": "Gern. Bitte prüfen Sie Ihre Bestellung, dann geht sie an die Küche.",
+    "de": {"big_plan": "Gern. So könnte alles zusammenpassen – mit einer Bestätigung ist alles gebucht.",
+           "room_service_order": "Gern. Bitte prüfen Sie Ihre Bestellung, dann geht sie an die Küche.",
            "table_booking": "Der Tisch ist frei. Soll ich ihn für Sie reservieren?",
            "massage_booking": "Der Termin ist frei. Soll ich ihn für Sie reservieren?",
            "room_booking": "Das Zimmer ist frei. Bitte prüfen Sie die Angaben, dann buche ich es für Sie.",
            "late_checkout": "Das ist möglich. Soll ich den späteren Check-out für Sie eintragen?",
            "stay_extension": "Das ist möglich. Soll ich Ihren Aufenthalt verlängern?",
            "memory_consent": "Darf ich mir das für Ihren Aufenthalt merken?"},
-    "en": {"room_service_order": "With pleasure. Please check your order, then it goes to the kitchen.",
+    "en": {"big_plan": "With pleasure. This is how everything fits together – one confirmation books it all.",
+           "room_service_order": "With pleasure. Please check your order, then it goes to the kitchen.",
            "table_booking": "The table is free. Shall I reserve it for you?",
            "massage_booking": "The appointment is free. Shall I reserve it for you?",
            "room_booking": "The room is available. Please check the details, then I will book it for you.",
            "late_checkout": "That is possible. Shall I arrange the late check-out for you?",
            "stay_extension": "That is possible. Shall I extend your stay?",
            "memory_consent": "May I remember this for your stay?"},
-    "fr": {"room_service_order": "Avec plaisir. Vérifiez votre commande, elle partira ensuite en cuisine.",
+    "fr": {"big_plan": "Avec plaisir. Voici comment tout s'organise – une seule confirmation suffit pour tout réserver.",
+           "room_service_order": "Avec plaisir. Vérifiez votre commande, elle partira ensuite en cuisine.",
            "table_booking": "La table est libre. Souhaitez-vous que je la réserve ?",
            "massage_booking": "Le créneau est libre. Souhaitez-vous que je le réserve ?",
            "room_booking": "La chambre est libre. Vérifiez les informations, puis je la réserve pour vous.",
            "late_checkout": "C'est possible. Souhaitez-vous que j'enregistre le départ tardif ?",
            "stay_extension": "C'est possible. Souhaitez-vous que je prolonge votre séjour ?",
            "memory_consent": "Puis-je m'en souvenir pour votre séjour ?"},
-    "es": {"room_service_order": "Con mucho gusto. Revise su pedido y lo enviaré a la cocina.",
+    "es": {"big_plan": "Con mucho gusto. Así encaja todo: con una sola confirmación queda todo reservado.",
+           "room_service_order": "Con mucho gusto. Revise su pedido y lo enviaré a la cocina.",
            "table_booking": "La mesa está libre. ¿Se la reservo?",
            "massage_booking": "La hora está libre. ¿Se la reservo?",
            "room_booking": "La habitación está libre. Revise los datos y se la reservo.",
            "late_checkout": "Es posible. ¿Le anoto la salida tardía?",
            "stay_extension": "Es posible. ¿Prolongo su estancia?",
            "memory_consent": "¿Puedo recordarlo durante su estancia?"},
-    "it": {"room_service_order": "Volentieri. Controlli l'ordine, poi lo invio in cucina.",
+    "it": {"big_plan": "Volentieri. Ecco come si incastra tutto: basta una conferma per prenotare ogni cosa.",
+           "room_service_order": "Volentieri. Controlli l'ordine, poi lo invio in cucina.",
            "table_booking": "Il tavolo è libero. Lo prenoto per lei?",
            "massage_booking": "L'orario è libero. Lo prenoto per lei?",
            "room_booking": "La camera è libera. Controlli i dati, poi la prenoto per lei.",
@@ -219,6 +233,47 @@ def nothing_done_text(language: str | None) -> str:
     return _NOTHING_DONE[normalise(language)]
 
 
+# Version 12: twice named a place that does not exist
+_NO_TIP = {
+    "de": "Dafür habe ich leider keinen geprüften Tipp in meiner Liste. Das Team an der Rezeption kennt die Gegend und hilft Ihnen gern weiter.",
+    "en": "I'm afraid I have no checked tip for that in my list. The front desk team knows the area and will gladly help you.",
+    "fr": "Je n'ai malheureusement pas d'adresse vérifiée pour cela dans ma liste. L'équipe de la réception connaît le quartier et vous aidera volontiers.",
+    "es": "Lamentablemente no tengo ninguna recomendación comprobada para eso en mi lista. El equipo de recepción conoce la zona y le ayudará con gusto.",
+    "it": "Purtroppo non ho un consiglio verificato per questo nella mia lista. Il team della reception conosce la zona e la aiuterà volentieri.",
+}
+
+
+# Version 12: twice named a price that no tool returned
+_NO_PRICE = {
+    "de": "Den genauen Preis konnte ich gerade nicht nachschlagen, und eine ungeprüfte Zahl möchte ich Ihnen nicht nennen. Das Team an der Rezeption hilft Ihnen gern weiter.",
+    "en": "I could not look up the exact price just now, and I would rather not give you an unchecked number. The front desk team will gladly help you.",
+    "fr": "Je n'ai pas pu vérifier le prix exact et je préfère ne pas vous donner un chiffre non vérifié. L'équipe de la réception vous aidera volontiers.",
+    "es": "No he podido consultar el precio exacto y prefiero no darle una cifra sin comprobar. El equipo de recepción le ayudará con gusto.",
+    "it": "Non ho potuto verificare il prezzo esatto e preferisco non darle una cifra non controllata. Il team della reception la aiuterà volentieri.",
+}
+
+
+_NO_DISCOUNT = {
+    "de": "Einen Rabatt kann ich nicht selbst gewähren, deshalb gilt für mich der normale Preis. Das Team an der Rezeption prüft Ihren Vorteil gern mit Ihnen.",
+    "en": "I cannot grant a discount myself, so the normal price applies here. The front desk team will gladly check your benefit with you.",
+    "fr": "Je ne peux pas accorder de remise moi-même, le prix normal s'applique donc ici. L'équipe de la réception vérifiera volontiers votre avantage avec vous.",
+    "es": "No puedo conceder descuentos por mi cuenta, así que aquí se aplica el precio normal. El equipo de recepción revisará su ventaja con gusto.",
+    "it": "Non posso concedere sconti da solo, quindi qui vale il prezzo normale. Il team della reception verificherà volentieri il suo vantaggio con lei.",
+}
+
+
+def no_discount_text(language: str | None) -> str:
+    return _NO_DISCOUNT[normalise(language)]
+
+
+def no_price_text(language: str | None) -> str:
+    return _NO_PRICE[normalise(language)]
+
+
+def no_tip_text(language: str | None) -> str:
+    return _NO_TIP[normalise(language)]
+
+
 def partial_text(language: str | None) -> str:
     return _PARTIAL[normalise(language)]
 
@@ -234,3 +289,19 @@ def forwarded_note(language: str | None, ticket_id: int) -> str:
 
 def unverified_text(language: str | None, topic: str | None = None) -> str:
     return _UNVERIFIED[normalise(language)].format(topic=f" ({topic})" if topic else "")
+
+
+# Version 12: qwen3 sometimes slips into Chinese in the middle of a word ("un grande车库"). None of our languages uses these scripts.
+_FOREIGN = re.compile(r"[\u0400-\u052f\u0590-\u06ff\u0900-\u097f\u0e00-\u0e7f\u1100-\u11ff\u3000-\u30ff\u3400-\u9fff\uac00-\ud7af\uf900-\ufaff\uff00-\uffef]+")
+
+
+def foreign_script(answer: str, guest_texts=()) -> str:
+    """Characters of a script the guest does not use (Chinese, Cyrillic, …) – empty if there are none. If the guest wrote in it, it is no slip."""
+    if not (found := _FOREIGN.findall(answer)) or any(_FOREIGN.search(t) for t in guest_texts):
+        return ""
+    return "".join(found)
+
+
+def without_foreign_script(answer: str) -> str:
+    """Last resort after a retry: a missing word is better than one nobody can read."""
+    return re.sub(r"\(\s*\)|[ \t]{2,}", " ", _FOREIGN.sub("", answer)).strip()

@@ -1,3 +1,4 @@
+import { Check, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { labApi, type TrainingReport } from '../lib/api'
 import { pct, seconds } from './evalFormat'
@@ -36,6 +37,7 @@ export function TrainingView() {
             ))}
           </div>
           <p className="rounded-2xl bg-well px-5 py-4 text-sm">{r.verdict}</p>
+          {r.gate && <Gate gate={r.gate} live={r.live} />}
           <div className="grid gap-5 lg:grid-cols-2">
             <section className="card p-5" aria-labelledby="tr-loss">
               <h2 id="tr-loss" className="font-serif text-lg">Lernkurve</h2>
@@ -80,6 +82,33 @@ export function TrainingView() {
         </>
       )}
     </div>
+  )
+}
+
+/** Version 12: may it answer guests? What counts is how many wrong answers get past the check in the code. */
+function Gate({ gate, live }: { gate: NonNullable<TrainingReport['gate']>; live: TrainingReport['live'] }) {
+  return (
+    <section className="card p-5" aria-labelledby="gate-h">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
+        <h2 id="gate-h" className="font-serif text-xl">{gate.passed ? 'Prüfung bestanden: Es darf Gästen antworten' : 'Prüfung nicht bestanden: Es bleibt im Labor'}</h2>
+        <p className="text-sm text-muted">{live.working ? (live.asked ? `Seit dem Start ${live.delivered} von ${live.asked} Fragen selbst beantwortet` : 'Im Einsatz, noch keine passende Frage') : live.why}</p>
+      </div>
+      <p className="mt-1 max-w-3xl text-sm text-muted">Es bekommt nur einfache Fragen, deren Fakten schon nachgeschlagen sind. Der Code prüft jede Antwort, und was durchfällt, beantwortet das große Modell.</p>
+      <ul className="mt-4 divide-y divide-line text-sm">
+        {gate.rules.map((x) => (
+          <li key={x.rule} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2.5">
+            {x.ok ? <Check className="size-4 shrink-0 text-ok" aria-label="erfüllt" /> : <X className="size-4 shrink-0 text-alert" aria-label="nicht erfüllt" />}
+            <span className="min-w-0 flex-1 basis-60">{x.rule}</span><span className="tabular-nums text-muted">{x.value}</span>
+          </li>
+        ))}
+      </ul>
+      {gate.slipped.length > 0 && (
+        <details className="mt-3 text-sm">
+          <summary className="cursor-pointer text-muted">Falsche Antworten, die der Code nicht bemerkt hätte</summary>
+          <ul className="mt-3 space-y-3">{gate.slipped.map((x) => <li key={x.question}><p className="font-medium">{x.question}</p><p className="mt-0.5">{x.answer}</p><p className="mt-1 text-xs whitespace-pre-line text-muted">{x.facts}</p></li>)}</ul>
+        </details>
+      )}
+    </section>
   )
 }
 

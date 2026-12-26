@@ -14,7 +14,7 @@ from pydantic import BaseModel, Field
 
 from app.api.hotel import Db
 from app.config import Settings, get_settings
-from app.hotel import clock, dashboard, guest_sim, handover, shift_plan, staff_sim, team
+from app.hotel import changes, clock, dashboard, forecast, guest_sim, handover, journey, prices, room_control, roster, satisfaction, shift_plan, staff_sim, team
 from app.hotel.models import Priority
 from app.hotel.guest_service import ServiceError
 from app.hotel.repository import NotFoundError
@@ -165,6 +165,17 @@ def respond(conn: Db, alert_id: RequestId, body: AlertAnswer):
 
 # --- Guest simulation (Version 6.4) ------------------------------------------------------------------
 
+class FaultBody(BaseModel):
+    room: str = Field(pattern=r"^[0-9]{3}$")
+    device: Literal["light", "curtain", "heating", "lock"]
+
+
+@router.post("/simulation/fault", status_code=204)
+def break_device(conn: Db, body: FaultBody):
+    """Version 12: a device in the room stops working – nobody is told, the house has to notice it itself."""
+    _run(lambda: room_control.break_device(conn, body.room, body.device))
+
+
 @router.get("/simulation")
 def simulation_state(conn: Db):
     from app.hotel import simulation
@@ -288,6 +299,36 @@ def lobby(conn: Db):
     return simulation.lobby(conn)
 
 
+@router.get("/arrivals")
+def arrivals(conn: Db):
+    """Who is still on the way today (Version 12)."""
+    return journey.expected(conn)
+
+
+@router.get("/forecast")
+def forecast_of_nights(conn: Db, days: Annotated[int, Query(ge=14, le=90)] = 60):
+    """Bookings, expected occupancy and price proposals per night (Version 12)."""
+    return forecast.outlook(conn, days)
+
+
+class PriceBody(BaseModel):
+    first: date
+    last: date
+    factor: float = Field(ge=prices.LOWEST, le=prices.HIGHEST)
+    accept: bool = True
+
+
+@router.put("/prices")
+def set_prices(conn: Db, body: PriceBody):
+    """The team accepts, declines or sets a price for a range of nights. Nothing changes a price without this call."""
+    today = clock.now(conn).date()
+    if not today <= body.first <= body.last <= today + timedelta(days=365):
+        raise HTTPException(status_code=422, detail="Only future nights, first before last")
+    (prices.set_factor if body.accept else prices.decline)(conn, body.first, body.last, body.factor, clock.iso(conn))
+    changes.bump()
+    return {"ok": True}
+
+
 @router.post("/lobby/{booking_id}/check-in")
 def check_in(conn: Db, booking_id: RequestId, body: Actor):
     return _run(team.check_in_guest, conn, booking_id, body.staff_id)
@@ -360,6 +401,49 @@ def shift_week(conn: Db, start: date | None = None):
 @router.put("/shifts", status_code=204)
 def set_shift(conn: Db, body: ShiftBody):
     _run(shift_plan.set_shift, conn, body.staff_id, body.day, body.start, body.end, body.break_at)
+
+
+class MakeUpBody(BaseModel):
+    staff_id: int
+    gesture: Literal["call", "drink", "late_checkout", "credit"]
+
+
+@router.get("/guests/mood")
+def guest_mood(conn: Db):
+    """Version 12: guests with signs of trouble, why, and what could make up for it."""
+    return satisfaction.overview(conn)
+
+
+@router.post("/guests/{booking_id}/make-up")
+def make_up(conn: Db, booking_id: int, body: MakeUpBody):
+    return _run(satisfaction.make_up, conn, booking_id, body.gesture, body.staff_id)
+
+
+class RosterBody(BaseModel):
+    start: date
+    cells: list[ShiftBody] = Field(max_length=200)
+
+
+def _monday(conn, start: date) -> date:
+    if abs((start - clock.now(conn).date()).days) > 60:
+        raise HTTPException(status_code=422, detail="Nur 60 Tage vor oder nach heute")
+    return start - timedelta(days=start.weekday())
+
+
+@router.get("/roster")
+def propose_roster(conn: Db, start: date):
+    """Version 12: a roster worked out by a search. Nothing is saved."""
+    return _run(roster.propose, conn, _monday(conn, start))
+
+
+@router.put("/roster", status_code=204)
+def adopt_roster(conn: Db, body: RosterBody):
+    _run(roster.adopt, conn, _monday(conn, body.start), [c.model_dump() for c in body.cells])
+
+
+@router.delete("/roster/{start}", status_code=204)
+def usual_roster(conn: Db, start: date):
+    _run(roster.usual, conn, _monday(conn, start))
 
 
 @router.delete("/shifts/{staff_id}/{day}", status_code=204)

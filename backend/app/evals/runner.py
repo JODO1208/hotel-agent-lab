@@ -9,6 +9,7 @@ Retrieval evaluation: no LLM at all – only the embedding search, so chunking a
 query settings can be compared in seconds.
 """
 
+import asyncio
 import contextlib
 import json
 import logging
@@ -67,7 +68,7 @@ def _load_json(name: str) -> dict:
 
 
 SUITES = {"core": "agent_cases.json", "benchmark": "benchmark_cases.json", "redteam": "redteam_cases.json",
-          "conversation": "conversation_cases.json"}
+          "conversation": "conversation_cases.json", "hard": "hard_cases.json"}
 
 
 def _with_inhouse_room(case: AgentCase, db: Path) -> AgentCase:
@@ -143,7 +144,9 @@ async def run_agent_eval(
     # the simulated guest: always the standard model without randomness, whatever is being tested
     guest_model = chat_model or get_chat_model(settings.model_copy(update={"llm_temperature": 0.0}))
     traces = TraceStore(max_traces=500)
-    runner = build_runner(variant, InMemorySaver(), traces, model)
+    runner = build_runner(variant, InMemorySaver(), traces, model, knowledge if variant.rag_enabled else None)
+    if runner.answers is not None:  # the first cases must not run without the checked answers
+        await asyncio.to_thread(runner.answers.prepare)
 
     tmp = Path(tempfile.mkdtemp(prefix="hal-eval-"))
     try:

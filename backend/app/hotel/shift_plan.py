@@ -185,16 +185,17 @@ def _suggest(people: list[dict], days: list[date], overrides: dict, waits: dict)
     return sorted(grouped.values(), key=lambda s: (-s["wait_minutes"], -s["gain_minutes"] * len(s["days"])))[:6]
 
 
-def week(conn: sqlite3.Connection, start: date) -> dict:
+def week(conn: sqlite3.Connection, start: date, trial: dict | None = None) -> dict:
+    """`trial`: a proposal on top of the stored plan (app/hotel/roster.py) – shown and checked, not saved."""
     days = [start + timedelta(days=i) for i in range(7)]
     people = _people(conn)
-    overrides = _overrides(conn, start - timedelta(days=1), days[-1])
+    overrides = _overrides(conn, start - timedelta(days=1), days[-1]) | (trial or {})
     waits = waiting_by_hour(conn)
     problems = []
     for day in days:
         for dept, slots in _gaps(people, day, overrides).items():
             for a, b in _ranges(slots):
-                problems.append({"kind": "gap", "day": day, "department": dept,
+                problems.append({"kind": "gap", "day": day, "department": dept, "minutes": b - a,
                                  "text": f"{DEPARTMENTS[dept]}: von {_hhmm(a)} bis {_hhmm(b) if b < 1440 else '24:00'} Uhr ist niemand eingeplant."})
     problems += _rest_problems(people, days, overrides)
     if tired := _without_day_off(people, days, overrides):
@@ -211,7 +212,7 @@ def week(conn: sqlite3.Connection, start: date) -> dict:
         rows.append({**{k: p[k] for k in ("id", "name", "department", "covers")}, "usual": list(p["usual"]), "days": cells,
                      "hours": round(sum(c["hours"] for c in cells), 1)})
     return {"start": start, "days": days, "today": clock.now(conn).date(), "staff": rows, "problems": problems,
-            "suggestions": _suggest(people, future, overrides, waits) + _suggest_days_off(people, days, future, overrides),
+            "suggestions": [] if trial else _suggest(people, future, overrides, waits) + _suggest_days_off(people, days, future, overrides),
             "waiting": [{"department": d, "hour": h, "minutes": m} for (d, h), m in sorted(waits.items())]}
 
 
@@ -232,16 +233,20 @@ def set_shift(conn: sqlite3.Connection, staff_id: int, day: date, start: str | N
             break_at = None
         if break_at is None and length > 6 * 60:  # more than six hours need a break
             break_at = _hhmm(_m(start) + length // 2 // SLOT * SLOT)
-    if (start, end, break_at) == person["usual"]:
-        conn.execute("DELETE FROM shift_overrides WHERE staff_id = ? AND day = ?", (staff_id, day.isoformat()))
-    else:
-        conn.execute("INSERT INTO shift_overrides (staff_id, day, shift_start, shift_end, break_at) VALUES (?, ?, ?, ?, ?) "
-                     "ON CONFLICT (staff_id, day) DO UPDATE SET shift_start = excluded.shift_start, "
-                     "shift_end = excluded.shift_end, break_at = excluded.break_at",
-                     (staff_id, day.isoformat(), start, end, break_at))
+    store(conn, person, day, (start, end, break_at))
     conn.commit()
     apply(conn)
     changes.bump()
+
+
+def store(conn: sqlite3.Connection, person: dict, day: date, shift: tuple) -> None:
+    """Only differences from the usual shift are kept. The caller commits."""
+    if shift == person["usual"]:
+        conn.execute("DELETE FROM shift_overrides WHERE staff_id = ? AND day = ?", (person["id"], day.isoformat()))
+    else:
+        conn.execute("INSERT INTO shift_overrides (staff_id, day, shift_start, shift_end, break_at) VALUES (?, ?, ?, ?, ?) "
+                     "ON CONFLICT (staff_id, day) DO UPDATE SET shift_start = excluded.shift_start, "
+                     "shift_end = excluded.shift_end, break_at = excluded.break_at", (person["id"], day.isoformat(), *shift))
 
 
 def reset_shift(conn: sqlite3.Connection, staff_id: int, day: date) -> None:
@@ -255,9 +260,12 @@ _OFF = (None, None, None)
 
 
 def day_off(conn: sqlite3.Connection, staff_id: int) -> bool:
-    """Planned as free today (different from "has no shift plan at all")."""
-    return conn.execute("SELECT 1 FROM shift_overrides WHERE staff_id = ? AND day = ? AND shift_start IS NULL",
-                        (staff_id, clock.now(conn).date().isoformat())).fetchone() is not None
+    """Free today (different from "has no shift plan at all"): planned as free, or a stand-in nobody has called (Version 12)."""
+    row = conn.execute("SELECT shift_start FROM shift_overrides WHERE staff_id = ? AND day = ?", (staff_id, clock.now(conn).date().isoformat())).fetchone()
+    if row is not None:
+        return row["shift_start"] is None
+    person = conn.execute("SELECT first_name, last_name FROM staff WHERE id = ?", (staff_id,)).fetchone()
+    return bool(person) and (usual := _defaults().get(tuple(person))) is not None and usual[4] is None
 
 
 def apply(conn: sqlite3.Connection) -> bool:

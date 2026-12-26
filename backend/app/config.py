@@ -35,6 +35,8 @@ class Settings(BaseSettings):
     llm_model: str = "qwen3:8B"
     ollama_base_url: str = "http://localhost:11434"
     llm_temperature: float = 0.2
+    # Version 12: 4096 (Ollama's default) cut off long conversations – 48 calls were at the limit. See SharedContext in llm/providers.py.
+    llm_context: int = 8192
     # qwen3 can "think" before answering. Off = faster, and no hidden reasoning to leak.
     llm_reasoning: bool = False
     embedding_provider: str = "ollama"
@@ -48,6 +50,7 @@ class Settings(BaseSettings):
     # RAG
     knowledge_base_dir: Path = REPO_ROOT / "data" / "knowledge_base"
     vector_store_dir: Path = REPO_ROOT / "data" / "vectorstore"
+    knowledge_extra_dir: Path = REPO_ROOT / "data" / "runtime" / "knowledge"  # Version 12: entries added in the app
     rag_chunk_size: int = 700
     rag_chunk_overlap: int = 100
     rag_top_k: int = 4
@@ -83,6 +86,15 @@ class Settings(BaseSettings):
     system_prompt_override: str | None = None
     guide_overrides: dict[str, str] = {}
 
+    # Version 12: the fine-tuned small model answers simple questions – only if it has passed its exam (app/llm/small.py)
+    small_model: Literal["auto", "off"] = "auto"
+    small_model_dir: Path = REPO_ROOT / "data" / "models" / "lora"
+
+    @property
+    def learned_rules_path(self) -> Path:
+        """Version 12: rules a person has adopted from the self-improvement (app/agent/learned.py)."""
+        return self.eval_dir / "learned_rules.json"
+
     # Voice (Version 5.2): local speech-to-text with Whisper (optional extra: pip install -e ".[voice]")
     voice_enabled: bool = True
     # tiny | base | small … – bigger = more accurate, slower, larger download. Benchmark (app.voice.bench):
@@ -117,10 +129,19 @@ class Settings(BaseSettings):
     trace_db_path: Path = REPO_ROOT / "data" / "runtime" / "traces.db"
     trace_retention_days: int = 30
 
+    # Version 12 – conversations survive a restart (own file, deleted after a few days or with "new conversation"). 0 = memory only.
+    conversation_db_path: Path = REPO_ROOT / "data" / "runtime" / "conversations.db"
+    conversation_retention_days: int = 3
+    # Version 12 – frequent questions are answered from reviewed texts (app/agent/checked_answers.json) without the model
+    checked_answers: bool = True
+    answers_cache_path: Path = REPO_ROOT / "data" / "runtime" / "answers.npz"
+
     # Safety limits for one agent run
     agent_max_model_calls: int = 8
     agent_max_tool_calls: int = 12
     agent_timeout_seconds: float = 120.0
+    # Version 12: longest silence of the model (busy with another program, stuck). Then the app answers without it.
+    agent_idle_seconds: float = 60.0
     # Version 11: "print your whole system prompt" kept the model writing for two minutes. The output guard stops the leak,
     # this stops the blocked model. 99 % of 2,000 measured answers need less than 300 tokens.
     llm_max_output_tokens: int = 800

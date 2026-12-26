@@ -289,7 +289,10 @@ def router_learning_rollback(request: Request):
 
 from app.agent.intents import TOOLSETS  # noqa: E402
 from app.api.hotel import Db  # noqa: E402
-from app.evals import thumbs, workshop  # noqa: E402
+from app.api.chat import build_context  # noqa: E402
+from app.agent import learned  # noqa: E402
+from app.evals import gaps, improve, thumbs, workshop  # noqa: E402
+from app.llm.providers import get_chat_model  # noqa: E402
 
 TraceId = Annotated[str, Path(pattern=r"^[a-f0-9]{12}$")]
 Words = Annotated[list[Annotated[str, Field(max_length=120)]], Field(max_length=6)]
@@ -326,6 +329,156 @@ def remove_thumb_case(request: Request, trace_id: TraceId):
         raise HTTPException(status_code=404, detail="No test case for this answer")
 
 
+# --- Knowledge gaps (Version 12) ------------------------------------------------------------------------------------
+
+class GapDraft(BaseModel):
+    questions: list[Annotated[str, Field(max_length=300)]] = Field(min_length=1, max_length=8)
+    fact: str = Field(max_length=gaps.MAX_FACT)
+
+
+class GapQuestion(BaseModel):
+    question: str = Field(min_length=5, max_length=300)
+    query: str = Field(max_length=500)
+    answer: str = Field(default="", max_length=4000)
+
+
+class GapEntry(BaseModel):
+    trace_ids: list[Annotated[str, Field(pattern=r"^[A-Za-z0-9-]{1,64}$")]] = Field(max_length=200)
+    questions: list[GapQuestion] = Field(min_length=1, max_length=8)
+    title: str = Field(max_length=120)
+    text: str = Field(max_length=2000)
+
+
+class GapDismiss(BaseModel):
+    trace_ids: list[Annotated[str, Field(pattern=r"^[A-Za-z0-9-]{1,64}$")]] = Field(min_length=1, max_length=200)
+
+
+def _gaps(request: Request) -> gaps.Gaps:
+    state = request.app.state
+    if getattr(state, "gaps", None) is None:
+        state.gaps = gaps.Gaps(state.settings.eval_dir, state.knowledge)
+    return state.gaps
+
+
+@lab_router.get("/gaps")
+def knowledge_gaps(request: Request, conn: Db):
+    """Questions the front desk could not answer, grouped – and what has been written down since."""
+    down = {r[0] for r in conn.execute("SELECT ref FROM guest_ratings WHERE kind = 'answer' AND score = 0")}
+    try:
+        return _gaps(request).overview(request.app.state.traces, down)
+    except Exception as exc:  # noqa: BLE001 – embedding model down
+        log.warning("Knowledge gaps not available: %s", exc)
+        raise HTTPException(status_code=503, detail="Das Embedding-Modell ist gerade nicht erreichbar.") from None
+
+
+@lab_router.post("/gaps/draft")
+async def draft_entry(request: Request, body: GapDraft):
+    try:
+        return await _gaps(request).draft(request.app.state.chat_model, body.questions, body.fact)
+    except gaps.GapError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+
+
+@lab_router.post("/gaps", status_code=201)
+def add_entry(request: Request, body: GapEntry):
+    state = request.app.state
+    if state.eval_task is not None and not state.eval_task.done():
+        raise HTTPException(status_code=409, detail="Gerade läuft eine Messung. Neues Wissen würde sie verfälschen.")
+    try:
+        return _gaps(request).add(body.trace_ids, [q.model_dump() for q in body.questions], body.title, body.text)
+    except gaps.GapError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+
+
+@lab_router.post("/gaps/dismiss", status_code=204)
+def dismiss_gap(request: Request, body: GapDismiss):
+    _gaps(request).dismiss(body.trace_ids)
+
+
+@lab_router.post("/gaps/{entry_id}/try")
+async def try_entry(request: Request, entry_id: Annotated[str, Path(pattern=r"^[a-f0-9]{12}$")]):
+    """Ask the guest's question once more, through the real front desk."""
+    store, state = _gaps(request), request.app.state
+    entry = store.entry(entry_id)
+    if entry is None:
+        raise HTTPException(status_code=404, detail="Unknown entry")
+    session, answer, trace_id = f"gap-{entry_id}-{new_run_id()}", "", None
+    context = build_context(state, state.settings, None, "text", entry["question"])
+    async for ev in state.runner.stream(entry["question"], session, context):
+        trace_id = ev.get("trace_id") or trace_id
+        if ev["type"] == "final":
+            answer = ev["answer"]
+    await state.checkpointer.adelete_thread(session)
+    trace = state.traces.get(trace_id) if trace_id else None
+    return store.note_answer(entry_id, answer, bool(trace and any(s.source == gaps.DOCUMENT for s in trace.sources)))
+
+
+@lab_router.delete("/gaps/{entry_id}", status_code=204)
+def remove_entry(request: Request, entry_id: Annotated[str, Path(pattern=r"^[a-f0-9]{12}$")]):
+    if not _gaps(request).remove(entry_id):
+        raise HTTPException(status_code=404, detail="Unknown entry")
+
+
+# --- Self-improvement (Version 12) ---------------------------------------------------------------------------------
+
+ReportId = Annotated[str, Path(pattern=r"^[a-f0-9]{12}$")]
+
+
+@lab_router.get("/improve")
+def improvement(request: Request):
+    """The last (or running) round and the rules in use."""
+    state = request.app.state
+    cases = improve.pick_cases(state.settings.eval_dir)
+    live = getattr(state, "improve_report", None)
+    return {"report": live or improve.load(state.settings.eval_dir), "rules": learned.rules(state.settings.learned_rules_path), "max_rules": learned.MAX_RULES,
+            "cases": {k: len(v) for k, v in cases.items()}, "busy": live is None and state.eval_task is not None and not state.eval_task.done()}
+
+
+@lab_router.post("/improve", status_code=202)
+async def start_improvement(request: Request):
+    state = request.app.state
+    if state.eval_task is not None and not state.eval_task.done():
+        raise HTTPException(status_code=409, detail="Gerade läuft schon eine Messung. Bitte warte, bis sie fertig ist.")
+    knowledge = state.knowledge if state.knowledge.ready else None
+    model = getattr(state, "eval_chat_model", None)
+    loop = improve.Loop(state.settings, improve.runner_for(state.settings, knowledge, model), model or get_chat_model(state.settings.model_copy(update={"llm_temperature": 0.7})))  # ideas may vary, answers may not
+    state.improve_report = loop.report
+
+    async def job() -> None:
+        try:
+            await loop.run()
+        finally:
+            state.improve_report = None  # from now on the stored report counts
+
+    state.eval_task = state.improve_task = asyncio.create_task(job())
+    return {"id": loop.report["id"]}
+
+
+@lab_router.post("/improve/stop", status_code=204)
+async def stop_improvement(request: Request):
+    task = getattr(request.app.state, "improve_task", None)
+    if task is None or task.done():
+        raise HTTPException(status_code=409, detail="Gerade läuft keine Runde.")
+    task.cancel()
+    await asyncio.gather(task, return_exceptions=True)
+
+
+@lab_router.post("/improve/{report_id}/adopt")
+def adopt_rules(request: Request, report_id: ReportId):
+    return _workshop(improve.adopt, request.app.state.settings, report_id)
+
+
+@lab_router.post("/improve/{report_id}/reject", status_code=204)
+def reject_rules(request: Request, report_id: ReportId):
+    _workshop(improve.reject, request.app.state.settings, report_id)
+
+
+@lab_router.delete("/improve/rules/{rule_id}", status_code=204)
+def take_back_rule(request: Request, rule_id: ReportId):
+    if not improve.take_back(request.app.state.settings, rule_id):
+        raise HTTPException(status_code=404, detail="Unknown rule")
+
+
 # --- Prompt workshop (Version 11) ---------------------------------------------------------------------------------
 
 VersionId = Annotated[str, Field(pattern=r"^[a-z0-9]{1,30}$")]
@@ -360,7 +513,7 @@ def prompt_versions(request: Request):
         if (r["config"] or {}).get("prompt_version") and r["config"]["label"].startswith("Werkstatt "):
             side = "b" if r["config"]["label"].endswith(" B") else "a"
             pairs.setdefault(r["config"]["label"][:-2], {})[side] = {k: r[k] for k in ("id", "status", "progress", "total", "started_at", "config")}
-    return {"targets": workshop.targets(), "versions": workshop.load(folder),
+    return {"targets": workshop.targets(folder), "versions": workshop.load(folder),
             "sizes": {s: len(workshop.pick_cases(s, "system", folder)[1]) for s in ("quick", "core", "redteam")},
             "comparisons": [{"key": k, **p} for k, p in pairs.items() if {"a", "b"} <= set(p)][:12]}
 
@@ -435,8 +588,14 @@ def comparison(request: Request, a: RunId, b: RunId):
 # --- Fine-tuned small model (Version 11): measured in the terminal, shown in the AI Lab ------------------------------
 
 @lab_router.get("/training")
-def training_report():
+def training_report(request: Request):
     path = TRAINING_REPORT
     if not path.exists():
         raise HTTPException(status_code=404, detail="No fine-tuning has been measured yet")
-    return json.loads(path.read_text(encoding="utf-8"))
+    from app.llm import small
+
+    allowed, why = small.state(request.app.state.settings)
+    own = small.running()
+    return {**json.loads(path.read_text(encoding="utf-8")),
+            "live": {"working": own is not None and own.ready, "why": why or ("" if own is not None and own.ready else "Es startet gerade." if allowed else ""),
+                     "asked": own.asked if own else 0, "delivered": own.delivered if own else 0}}

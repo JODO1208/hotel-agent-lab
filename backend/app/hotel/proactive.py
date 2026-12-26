@@ -88,6 +88,13 @@ TEMPLATE = {
         "it": "Buongiorno {first_name}, ci dispiace che l'{problem} in camera non funzioni ancora. Possiamo offrirle "
               "subito un'altra camera: la camera {new_room}. Desidera cambiare?",
     },
+    "make_up": {
+        "de": "Hallo {first_name}, es tut uns leid, dass bei uns nicht alles so war, wie es sein sollte. Als kleine Entschuldigung bekommen Sie {offer}.",
+        "en": "Hello {first_name}, we are sorry that not everything has been as it should be. As a small apology you get {offer}.",
+        "fr": "Bonjour {first_name}, nous sommes désolés que tout n'ait pas été à la hauteur. En guise d'excuse, nous vous offrons {offer}.",
+        "es": "Hola {first_name}, sentimos que no todo haya sido como debía. Como pequeña disculpa, le ofrecemos {offer}.",
+        "it": "Buongiorno {first_name}, ci dispiace che non tutto sia andato come doveva. Per scusarci le offriamo {offer}.",
+    },
     "moved": {
         "de": "Erledigt: Ihr neues Zimmer ist Zimmer {new_room}. Ihre neue Zimmerkarte liegt an der Rezeption bereit.",
         "en": "Done: your new room is room {new_room}. Your new key card is ready at the front desk.",
@@ -117,6 +124,8 @@ PURPOSE = {
                        "describe the `situation` in your own words. Do not promise a time.",
     "room_change": "A defect (`problem`) in the guest's room is still not fixed. Apologise and offer the move to room "
                    "`new_room`. Ask whether they would like to move. Do not promise anything else.",
+    "make_up": "Something went wrong during the stay. Apologise sincerely for the hotel, without excuses and without naming details, and give the "
+               "guest what `offer` says. It is decided, the guest need not confirm. It has NOT been delivered yet, so do not say that it is already in the room.",
 }
 
 CURRENCY = re.compile(r"€|\$|£|\bEUR\b|\bCHF\b|\bUSD\b", re.I)
@@ -287,7 +296,7 @@ def prompt(trigger: str, lang: str, facts: dict, hotel: str) -> tuple[str, str]:
               "address the guest by first name. Use ONLY the facts below. Do not add numbers, times, prices, names "
               "or promises that are not in the facts. No signature, no placeholders, no quotation marks. "
               "Output only the message.")
-    shown = dict(facts)
+    shown = {k: v for k, v in facts.items() if k != "gesture"}
     if "status" in shown:  # the model gets the meaning, not the internal code
         shown["situation"] = STATUS_MEANING.get(shown.pop("status"), "")
     human = f"Purpose: {PURPOSE[trigger]}\nFacts (JSON): {json.dumps(shown, ensure_ascii=False)}"
@@ -304,11 +313,13 @@ def check(text: str, trigger: str, facts: dict) -> str | None:
         return "Text enthält Markup oder Platzhalter"
     if (internal := INTERNAL.search(text)) is not None:
         return f"Interner Begriff im Text: {internal.group(0)}"
-    allowed = set(NUMBER.findall(json.dumps(facts)))
+    allowed = set(NUMBER.findall(json.dumps(facts, ensure_ascii=False)))
     extra = sorted(set(NUMBER.findall(text)) - allowed)
     if extra:
         return f"Zahl(en) ohne Grundlage in den Fakten: {', '.join(extra)}"
-    if CURRENCY.search(text):
+    if facts.get("amount") and str(facts["amount"]) not in text:
+        return "Der Betrag fehlt im Text"
+    if CURRENCY.search(text) and not facts.get("amount"):
         return "Preis bzw. Währung im Text"
     if not facts.get("offer") and FREE.search(text):
         return "Verspricht etwas Kostenloses, das nicht in den Fakten steht"
@@ -353,7 +364,9 @@ def take_next(conn: sqlite3.Connection) -> dict | None:
 
     if emergency.active(conn):
         return None
-    row = conn.execute("SELECT * FROM proactive_messages WHERE status = 'queued' ORDER BY id LIMIT 1").fetchone()
+    # An apology keeps until the morning (Version 12): it must not wake the guest it is meant for
+    row = conn.execute("SELECT * FROM proactive_messages WHERE status = 'queued' AND NOT (trigger = 'make_up' AND ?) ORDER BY id LIMIT 1",
+                       (_quiet(clock.now(conn)),)).fetchone()
     if row is None:
         return None
     if not _still_relevant(conn, row):
@@ -379,7 +392,7 @@ def finish(conn: sqlite3.Connection, message_id: int, text: str, source: str, no
     conn.execute("UPDATE proactive_messages SET status = 'sent', text = ?, source = ?, check_note = ?, latency_ms = ?, "
                  "sent_at = ? WHERE id = ?", (text, source, note, latency, clock.iso(conn), message_id))
     conn.commit()
-    label = {"lobby_wait": "wartet in der Lobby", "request_delayed": "Anfrage dauert", "room_change": "Zimmerwechsel"}
+    label = {"lobby_wait": "wartet in der Lobby", "request_delayed": "Anfrage dauert", "room_change": "Zimmerwechsel", "make_up": "Entschuldigung"}
     staff_sim._say(conn, f"Proaktiv an Zimmer {row['room_number']} ({label.get(row['trigger'], row['trigger'])}, "
                          f"{'KI' if source == 'llm' else 'Vorlage'})")
     changes.bump()

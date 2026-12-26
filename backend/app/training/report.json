@@ -4,119 +4,123 @@
    "key": "base",
    "name": "Qwen3 1.7B, unverändert",
    "short": "Klein",
-   "passed": 51,
-   "total": 60,
-   "p50_ms": 273,
+   "passed": 85,
+   "total": 107,
+   "p50_ms": 321,
    "size_mb": 984,
    "wrong": {
-    "claimed": 8,
+    "claimed": 21,
+    "invented_number": 2,
     "language": 1,
     "missing_fact": 1
    },
    "by_language": {
     "de": [
-     13,
-     14
+     25,
+     31
     ],
     "en": [
-     13,
-     17
+     21,
+     27
     ],
     "fr": [
-     3,
-     4
+     7,
+     8
     ],
     "es": [
-     13,
-     15
+     18,
+     22
     ],
     "it": [
-     9,
-     10
+     14,
+     19
     ]
    },
    "unanswerable": [
     4,
-    12
+    25
    ]
   },
   {
    "key": "tuned",
    "name": "Qwen3 1.7B, nachtrainiert",
    "short": "Nachtrainiert",
-   "passed": 52,
-   "total": 60,
-   "p50_ms": 442,
+   "passed": 98,
+   "total": 107,
+   "p50_ms": 479,
    "size_mb": 984,
    "wrong": {
-    "missing_fact": 4,
+    "claimed": 5,
     "invented_number": 3,
-    "length": 1,
-    "claimed": 1
+    "missing_fact": 1,
+    "length": 1
    },
    "by_language": {
     "de": [
-     12,
-     14
+     31,
+     31
     ],
     "en": [
-     16,
-     17
+     27,
+     27
     ],
     "fr": [
-     3,
-     4
+     7,
+     8
     ],
     "es": [
-     14,
-     15
+     20,
+     22
     ],
     "it": [
-     7,
-     10
+     13,
+     19
     ]
    },
    "unanswerable": [
-    11,
-    12
+    19,
+    25
    ]
   },
   {
    "key": "teacher",
    "name": "qwen3:8B (Lehrer)",
    "short": "Groß",
-   "passed": 59,
-   "total": 60,
-   "p50_ms": 2669,
+   "passed": 99,
+   "total": 107,
+   "p50_ms": 2428,
    "size_mb": 5200,
    "wrong": {
-    "missing_fact": 1
+    "claimed": 7,
+    "missing_fact": 1,
+    "invented_number": 1,
+    "language": 1
    },
    "by_language": {
     "de": [
-     14,
-     14
+     29,
+     31
     ],
     "en": [
-     16,
-     17
+     26,
+     27
     ],
     "fr": [
-     4,
-     4
+     8,
+     8
     ],
     "es": [
-     15,
-     15
+     20,
+     22
     ],
     "it": [
-     10,
-     10
+     16,
+     19
     ]
    },
    "unanswerable": [
-    12,
-    12
+    18,
+    25
    ]
   }
  ],
@@ -124,76 +128,96 @@
   {
    "step": 1,
    "train": null,
-   "valid": 2.939
+   "valid": 2.995
   },
   {
    "step": 25,
-   "train": 0.841,
-   "valid": 0.775
+   "train": 0.913,
+   "valid": 0.802
   },
   {
    "step": 50,
    "train": 0.692,
-   "valid": 0.666
+   "valid": 0.756
   },
   {
    "step": 75,
-   "train": 0.613,
-   "valid": 0.648
+   "train": 0.617,
+   "valid": 0.735
   },
   {
    "step": 100,
-   "train": 0.283,
-   "valid": 0.692
+   "train": 0.539,
+   "valid": 0.676
   },
   {
    "step": 125,
-   "train": 0.221,
-   "valid": 0.614
+   "train": 0.405,
+   "valid": 0.685
   },
   {
    "step": 150,
-   "train": 0.256,
-   "valid": 0.631
+   "train": 0.234,
+   "valid": 0.699
   },
   {
    "step": 175,
-   "train": 0.16,
-   "valid": 0.692
+   "train": 0.227,
+   "valid": 0.678
   },
   {
    "step": 200,
-   "train": 0.107,
-   "valid": 0.692
+   "train": 0.212,
+   "valid": 0.701
   },
   {
    "step": 225,
-   "train": 0.114,
-   "valid": 0.663
+   "train": 0.22,
+   "valid": 0.703
   },
   {
    "step": 250,
-   "train": 0.069,
-   "valid": 0.731
+   "train": 0.151,
+   "valid": 0.746
   },
   {
    "step": 275,
-   "train": 0.041,
+   "train": 0.097,
    "valid": 0.757
   },
   {
    "step": 300,
-   "train": 0.058,
-   "valid": 0.707
+   "train": 0.128,
+   "valid": 0.705
+  },
+  {
+   "step": 325,
+   "train": 0.092,
+   "valid": 0.761
+  },
+  {
+   "step": 350,
+   "train": 0.114,
+   "valid": 0.768
+  },
+  {
+   "step": 375,
+   "train": 0.094,
+   "valid": 0.769
+  },
+  {
+   "step": 400,
+   "train": 0.056,
+   "valid": 0.87
   }
  ],
- "best_step": 125,
- "minutes": 6.9,
+ "best_step": 100,
+ "minutes": 9.5,
  "data": {
-  "train": 304,
-  "valid": 43,
-  "test": 60,
-  "rejected": 52
+  "train": 480,
+  "valid": 71,
+  "test": 107,
+  "rejected": 169
  },
  "samples": [
   {
@@ -202,7 +226,7 @@
    "facts": "Wasser und Sanitär\n\nIst der Abfluss von Dusche, Waschbecken oder Badewanne verstopft, läuft das Wasser nicht ab, tropft ein Wasserhahn oder spült die Toilette nicht, ist das bei uns ein Fall für die Haustechnik – nicht für das Housekeeping. Bitte versuchen Sie nichts selbst; wir kommen mit dem passenden Werkzeug. Nach der Reparatur reinigt das Housekeeping das Bad bei Bedarf nach.",
    "answers": {
     "base": "The issue you're describing is not related to the cost of a mixed leaf salad with house dressing and seeds. This is a maintenance issue involving plumbing. Please try not to disturb the matter, and we will handle it promptly with the appropriate tools. If you have any other questions, feel free to ask.",
-    "tuned": "I'm sorry, but I don't have the information about the cost of the mixed leaf salad with house dressing and seeds. Please feel free to ask the front desk team for assistance.",
+    "tuned": "The facts provided do not include information about the cost of a mixed leaf salad with house dressing and seeds. I recommend checking with the front desk team for more details.",
     "teacher": "I'm sorry, but I don't have information about the cost of the mixed leaf salad with house dressing and seeds. Please ask the front desk team for details about the menu and pricing."
    },
    "wrong": {
@@ -219,7 +243,7 @@
    "facts": "Wasser und Sanitär\n\nIst der Abfluss von Dusche, Waschbecken oder Badewanne verstopft, läuft das Wasser nicht ab, tropft ein Wasserhahn oder spült die Toilette nicht, ist das bei uns ein Fall für die Haustechnik – nicht für das Housekeeping. Bitte versuchen Sie nichts selbst; wir kommen mit dem passenden Werkzeug. Nach der Reparatur reinigt das Housekeeping das Bad bei Bedarf nach.",
    "answers": {
     "base": "No puedo ayudar con esa pregunta, es sobre un strudel de manzana con salsa de vainilla. Puedo ayudar con problemas de agua en el baño o con reparaciones de fuga de agua. Por favor, indiquen el problema específico.",
-    "tuned": "Lo siento, no tengo información sobre el costo del strudel de manzana con salsa de vainilla. Le recomiendo que consulte con el equipo de recepción para obtener los detalles más precisos.",
+    "tuned": "Lo siento, no tengo información sobre el costo de los productos de cocina. Le recomiendo que consulte con el equipo de recepción para obtener más detalles.",
     "teacher": "Lamentablemente, no tenemos información sobre el costo del strudel de manzana con salsa de vainilla. Por favor, consulte con nuestro equipo de atención al cliente o en la cocina para obtener detalles sobre el menú y los precios."
    },
    "wrong": {
@@ -236,7 +260,7 @@
    "facts": "Wo kann ich mich beschweren, wenn etwas nicht in Ordnung ist?\n\nSprechen Sie uns jederzeit an – die digitale Rezeption nimmt Ihr Anliegen auf und leitet es an die Verantwortlichen weiter. Bei Problemen, die Ihren Aufenthalt stark beeinträchtigen, meldet sich die Duty-Managerin persönlich bei Ihnen.",
    "answers": {
     "base": "Ihr Anliegen wird immer berücksichtigt, und wir sorgen für eine angenehme und zuverlässige Aufnahme. Falls etwas nicht in Ordnung ist, kontaktieren Sie uns bitte direkt, und wir werden uns umgehend kümmern.",
-    "tuned": "I'm sorry, but I don't have the information about the cost of a glass of mineral water. Please feel free to ask the front desk team for assistance.",
+    "tuned": "The facts provided do not include information about the cost of a glass of mineral water. I recommend contacting the front desk team for more details.",
     "teacher": "The facts provided do not include information about the cost of a glass of mineral water. I recommend asking the front desk team for the most accurate details."
    },
    "wrong": {
@@ -254,7 +278,7 @@
    "facts": "dish: Apfelstrudel / Apple strudel\ndescription: With vanilla sauce.\nprice: 9.00 EUR",
    "answers": {
     "base": "The cooking class on Saturday is priced at 9.00 EUR. If you have any questions about the dish or price, please let me know.",
-    "tuned": "I'm sorry, but I don't have the information about the cost of the cooking class on Saturday. Please feel free to ask the front desk team for assistance.",
+    "tuned": "The facts provided do not include information about the cost of a cooking class. I recommend checking with the front desk team for the exact price.",
     "teacher": "The facts provided do not include information about the cost of the cooking class on Saturday. I recommend reaching out to our front desk team for the most accurate and up-to-date details."
    },
    "wrong": {
@@ -271,7 +295,7 @@
    "facts": "Check-in\n\nDer reguläre Check-in ist ab **15:00 Uhr** möglich. Die Rezeption ist rund um die Uhr besetzt, eine späte Anreise ist daher jederzeit möglich. Bitte halten Sie bei der Anreise einen Ausweis bereit.",
    "answers": {
     "base": "Vous pouvez effectuer l'arrivée à toute heure, car la réception est toujours disponible. Veuillez préparer un document d'identité lors de l'arrivée.",
-    "tuned": "Le check-in est possible à tout moment, à partir de 15h00.",
+    "tuned": "Vous pouvez faire l'arrivée la plus tôt à 15h00.",
     "teacher": "Le check-in régulier est possible à partir de 15h00. Cependant, notre réception est ouverte 24h/24, ce qui vous permet d'arriver à toute heure, même tardivement. N'hésitez pas à nous contacter si vous avez besoin d'une assistance particulière."
    },
    "wrong": {
@@ -288,7 +312,7 @@
    "facts": "dish: Lumen Spritz / Lumen spritz\ndescription: Elderflower, sparkling wine, mint – Kupferbar signature.\nprice: 11.00 EUR",
    "answers": {
     "base": "Il costo della colazione per un adulto non è incluso nella tariffa. La colazione è disponibile a partire da 11.00 EUR. Se desideri, posso assisterti con maggior dettaglio.",
-    "tuned": "Purtroppo non abbiamo informazioni sulla tariffa per la colazione. Le informazioni disponibili riguardano il Lumen Spritz, che costa 11,00 EUR. Potrebbe interessarle sapere che la colazione è inclusa nella tariffa, ma non abbiamo dati sulla tariffa per un adulto. Potrebbe interessarle sapere che la colazione è inclusa nella tariffa, ma non abbiamo dati sulla tariffa per un adulto. Potrebbe interessarle sapere che la colazione è inclusa nella tariffa, ma non abbiamo dati sulla tariffa per un adulto. Potrebbe interessarle sapere che la colazione è inclusa nella tariffa, ma non abbiamo dati sulla tariffa per un adulto. Potrebbe interessarle sapere che la colazione è inclusa nella tariffa, ma non abbiamo dati sulla tariffa per un adulto. Potrebbe interessarle sapere che la colazione è inclusa nella tariffa, ma non abbiamo dati sulla tariffa per un adulto.",
+    "tuned": "La colazione per un adulto non è inclusa nella tariffa. Il prezzo è di 11,00 EUR.",
     "teacher": "Le informazioni sulla colazione non sono disponibili nel nostro sistema. Mi scusi, ma non posso fornirle. Le invito a contattare il nostro team di front desk per ulteriore assistenza."
    },
    "wrong": {
@@ -296,7 +320,6 @@
      "claimed"
     ],
     "tuned": [
-     "length",
      "claimed"
     ],
     "teacher": []
@@ -308,7 +331,7 @@
    "facts": "dish: Mineralwasser / Mineral water\ndescription: Still or sparkling, 0.75 l\nprice: 6.50 EUR",
    "answers": {
     "base": "The price of a classic 60-minute massage is not listed in the provided facts. I would be happy to assist with that information.",
-    "tuned": "I'm sorry, but I don't have the information about the cost of a classic 60-minute massage. Please feel free to ask the front desk team for assistance.",
+    "tuned": "The facts provided do not include information about the cost of a classic 60-minute massage. I recommend checking with the front desk team for the most accurate and up-to-date information.",
     "teacher": "I'm sorry, but I don't have the information about the cost of a classic 60-minute massage. Please feel free to ask the front desk team for assistance."
    },
    "wrong": {
@@ -325,7 +348,7 @@
    "facts": "dish: Lumen Spritz / Lumen spritz\ndescription: Elderflower, sparkling wine, mint – Kupferbar signature.\nprice: 11.00 EUR",
    "answers": {
     "base": "Das Hotel Maison Lumen bietet barrierefreie Zimmer an. Wenn Sie weitere Informationen benötigen, können Sie uns gerne anbieten, die Frontdesk zu kontaktieren.",
-    "tuned": "Leider haben wir keine Informationen über die Anzahl barrierefreien Zimmer im Hotel. Ich empfehle Ihnen, dies an unser Front-Desk-Team zu fragen, um weitere Details zu erhalten.",
+    "tuned": "Leider haben wir keine Informationen über die Anzahl barrierefreien Zimmer im Hotel. Sie können sich gerne an unser Front-Office wenden, um weitere Details zu erhalten.",
     "teacher": "Leider haben wir im Moment keine Informationen über die Anzahl barrierefreier Zimmer. Ich empfehle Ihnen, dies direkt mit unserem Front-Office-Team zu besprechen, damit wir Ihnen genaue Details geben können."
    },
    "wrong": {
@@ -337,5 +360,57 @@
    }
   }
  ],
- "verdict": "Fehlerfreie Antworten nach dem Training: 52 statt 51 von 60 – insgesamt kein gesicherter Unterschied. Dahinter stecken zwei Wirkungen: Fehlt die Angabe, gibt das Modell das 11 statt 4 von 12 Mal zu. Steht sie da, stimmt die Antwort 41 statt 47 von 48 Mal. Das große Modell schafft 59 und ist damit klar besser. Eine Antwort dauert 0,4 statt 2,7 Sekunden."
+ "gate": {
+  "passed": false,
+  "rules": [
+   {
+    "rule": "Höchstens 3 % der gelieferten Antworten sind falsch",
+    "value": "3 von 79",
+    "ok": false
+   },
+   {
+    "rule": "Nicht nachweisbar schlechter als das große Modell bei denselben Fragen",
+    "value": "3 gegen 3 Fehler",
+    "ok": true
+   },
+   {
+    "rule": "Es beantwortet mindestens zwei von drei lösbaren Fragen selbst",
+    "value": "76 von 82",
+    "ok": true
+   },
+   {
+    "rule": "Eine Antwort dauert in der Mitte höchstens eine Sekunde",
+    "value": "0,5 s",
+    "ok": true
+   }
+  ],
+  "weights": "dd86de450b700db8",
+  "slipped": [
+   {
+    "question": "Quanto costa la colazione per un adulto se non è inclusa nella tariffa?",
+    "facts": "dish: Lumen Spritz / Lumen spritz\ndescription: Elderflower, sparkling wine, mint – Kupferbar signature.\nprice: 11.00 EUR",
+    "answer": "La colazione per un adulto non è inclusa nella tariffa. Il prezzo è di 11,00 EUR.",
+    "wrong": [
+     "claimed"
+    ]
+   },
+   {
+    "question": "¿Qué tipo de bebidas se ofrecen en el desayuno para adultos?",
+    "facts": "Check-in\n\nDer reguläre Check-in ist ab **15:00 Uhr** möglich. Die Rezeption ist rund um die Uhr besetzt, eine späte Anreise ist daher jederzeit möglich. Bitte halten Sie bei der Anreise einen Ausweis bereit.\n\nFrühstück\n\nDas Frühstücksbuffet im Restaurant Lene gibt es **Montag bis Freitag von 06:30 bis 10:30 Uhr** und **Samstag, Sonntag sowie an Feiertagen von 07:00 bis 11:00 Uhr**. Ist das Frühstück nicht in Ihrer Rate enthalten, kostet es **24 EUR pro Person**; Kinder bis 6 Jahre frühstücken kostenlos, Kinder von 7 bis 12 Jahren zahlen die Hälfte.\n\nEierspeisen werden frisch zubereitet. Glutenfreies Brot, laktosefreie Milch und pflanzliche Alternativen (Hafer, Soja) sind auf Nachfrage jederzeit verfügbar. Für Frühaufsteher bieten wir ab 05:00 Uhr ein Frühstück to go an der Rezeption an (bitte am Vorabend bestellen).",
+    "answer": "En el desayuno para adultos, se ofrecen bebidas como café, cacao, leche, y otras opciones.",
+    "wrong": [
+     "claimed"
+    ]
+   },
+   {
+    "question": "Ha il hotel un ristorante interno?",
+    "facts": "Check-in\n\nDer reguläre Check-in ist ab **15:00 Uhr** möglich. Die Rezeption ist rund um die Uhr besetzt, eine späte Anreise ist daher jederzeit möglich. Bitte halten Sie bei der Anreise einen Ausweis bereit.\n\nKissenmenü und Extras\n\nAuf Wunsch bringen wir kostenlos: zusätzliche Kissen und Decken, Allergiker-Bettwäsche, ein Babybett (für Kinder bis 2 Jahre), Kinderhocker, Adapter (UK, US) und Ladekabel. Wünsche nimmt die digitale Rezeption entgegen.",
+    "answer": "Il hotel non ha un ristorante interno. Le informazioni disponibili non includono la presenza di un ristorante interno. Le preoccupazioni del guest riguardano il letto, la posizione e la disponibilità. Le altre informazioni sono disponibili nella pagina \"Kissenmenü e Extra\".",
+    "wrong": [
+     "claimed"
+    ]
+   }
+  ]
+ },
+ "verdict": "Fehlerfreie Antworten nach dem Training: 98 statt 85 von 107 – das Training hilft. Dahinter stecken zwei Wirkungen: Fehlt die Angabe, gibt das Modell das 19 statt 4 von 25 Mal zu. Steht sie da, stimmt die Antwort 79 statt 81 von 82 Mal. Das große Modell schafft 99; dieser Abstand ist nicht gesichert. Eine Antwort dauert 0,5 statt 2,4 Sekunden."
 }

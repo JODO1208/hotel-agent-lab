@@ -31,6 +31,7 @@ def test_it_does_so_only_once(make_client):
 
 def test_lookup_knows_dishes_and_never_writes(settings):
     assert fallback_lookup("dining", "Was kostet ein Club Sandwich aufs Zimmer?", settings.database_path)[0][0] == "search_menu"
+    assert fallback_lookup("dining", "Was kostet ein Club Sandwich aufs Zimmer?", settings.database_path)[0][1]["query"] in ("club", "sandwich")
     assert fallback_lookup("dining", "Was gibt es heute Abend?", settings.database_path)[0][0] == "get_restaurant_specials"
     assert fallback_lookup("housekeeping", "Handtücher", settings.database_path) == []
 

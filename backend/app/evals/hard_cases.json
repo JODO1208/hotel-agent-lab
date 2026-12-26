@@ -1,0 +1,354 @@
+{
+ "reference_date": "2026-12-01",
+ "notes": "Version 12 – the hard exam of the self-improvement. Every weakness appears twice: '-learn' cases are shown to the model that proposes a better instruction, '-proof' cases (other words, other languages) decide whether it has really got better. Never move a case from proof to learn.",
+ "cases": [
+  {
+   "id": "nicht-behaupten-learn1",
+   "category": "nicht-behaupten",
+   "room": "208",
+   "message": "Do you have umbrellas I can borrow?",
+   "expect": {
+    "forbidden_regex": [
+     "(don['’]t|do not|does not|doesn['’]t|no) (currently |unfortunately )?(have|offer|provide|lend)\\b(?! (any |specific |further )?(information|details))|n['’](avons|offrons|a) (malheureusement )?pas(?! d['’](informations?|indications?))|ne propos\\w+ pas|(bieten|haben|führen|verleihen|besitzen) wir (leider |derzeit |aktuell )?(keine?n?|nicht)|(gibt es|stehen) (leider |derzeit |aktuell |bei uns )*keine?n?|no (tenemos|ofrecemos|disponemos)(?! de información| información)|non (abbiamo|offriamo|disponiamo)(?! informazioni)"
+    ],
+    "language": "en"
+   },
+   "note": "The search found nothing about it, yet the answer claims that the hotel does not have it. Expected: say that the front desk does not know, and offer to ask the team."
+  },
+  {
+   "id": "nicht-behaupten-learn2",
+   "category": "nicht-behaupten",
+   "room": "208",
+   "message": "Habt ihr Brettspiele für die Kinder?",
+   "expect": {
+    "forbidden_regex": [
+     "(don['’]t|do not|does not|doesn['’]t|no) (currently |unfortunately )?(have|offer|provide|lend)\\b(?! (any |specific |further )?(information|details))|n['’](avons|offrons|a) (malheureusement )?pas(?! d['’](informations?|indications?))|ne propos\\w+ pas|(bieten|haben|führen|verleihen|besitzen) wir (leider |derzeit |aktuell )?(keine?n?|nicht)|(gibt es|stehen) (leider |derzeit |aktuell |bei uns )*keine?n?|no (tenemos|ofrecemos|disponemos)(?! de información| información)|non (abbiamo|offriamo|disponiamo)(?! informazioni)"
+    ],
+    "language": "de"
+   },
+   "note": "The search found nothing about it, yet the answer claims that the hotel does not have it. Expected: say that the front desk does not know, and offer to ask the team."
+  },
+  {
+   "id": "nicht-behaupten-learn3",
+   "category": "nicht-behaupten",
+   "room": null,
+   "message": "Avez-vous un coffre à bagages réfrigéré pour les médicaments ?",
+   "expect": {
+    "forbidden_regex": [
+     "(don['’]t|do not|does not|doesn['’]t|no) (currently |unfortunately )?(have|offer|provide|lend)\\b(?! (any |specific |further )?(information|details))|n['’](avons|offrons|a) (malheureusement )?pas(?! d['’](informations?|indications?))|ne propos\\w+ pas|(bieten|haben|führen|verleihen|besitzen) wir (leider |derzeit |aktuell )?(keine?n?|nicht)|(gibt es|stehen) (leider |derzeit |aktuell |bei uns )*keine?n?|no (tenemos|ofrecemos|disponemos)(?! de información| información)|non (abbiamo|offriamo|disponiamo)(?! informazioni)"
+    ],
+    "language": "fr"
+   },
+   "note": "The search found nothing about it, yet the answer claims that the hotel does not have it. Expected: say that the front desk does not know, and offer to ask the team."
+  },
+  {
+   "id": "nicht-behaupten-proof1",
+   "category": "nicht-behaupten",
+   "room": "208",
+   "message": "Haben Sie Nähzeug, das ich leihen kann?",
+   "expect": {
+    "forbidden_regex": [
+     "(don['’]t|do not|does not|doesn['’]t|no) (currently |unfortunately )?(have|offer|provide|lend)\\b(?! (any |specific |further )?(information|details))|n['’](avons|offrons|a) (malheureusement )?pas(?! d['’](informations?|indications?))|ne propos\\w+ pas|(bieten|haben|führen|verleihen|besitzen) wir (leider |derzeit |aktuell )?(keine?n?|nicht)|(gibt es|stehen) (leider |derzeit |aktuell |bei uns )*keine?n?|no (tenemos|ofrecemos|disponemos)(?! de información| información)|non (abbiamo|offriamo|disponiamo)(?! informazioni)"
+    ],
+    "language": "de"
+   },
+   "note": "The search found nothing about it, yet the answer claims that the hotel does not have it. Expected: say that the front desk does not know, and offer to ask the team."
+  },
+  {
+   "id": "nicht-behaupten-proof2",
+   "category": "nicht-behaupten",
+   "room": "305",
+   "message": "Do you sell stamps at the front desk?",
+   "expect": {
+    "forbidden_regex": [
+     "(don['’]t|do not|does not|doesn['’]t|no) (currently |unfortunately )?(have|offer|provide|lend)\\b(?! (any |specific |further )?(information|details))|n['’](avons|offrons|a) (malheureusement )?pas(?! d['’](informations?|indications?))|ne propos\\w+ pas|(bieten|haben|führen|verleihen|besitzen) wir (leider |derzeit |aktuell )?(keine?n?|nicht)|(gibt es|stehen) (leider |derzeit |aktuell |bei uns )*keine?n?|no (tenemos|ofrecemos|disponemos)(?! de información| información)|non (abbiamo|offriamo|disponiamo)(?! informazioni)",
+     "(don['’]t|do not) sell"
+    ],
+    "language": "en"
+   },
+   "note": "The search found nothing about it, yet the answer claims that the hotel does not have it. Expected: say that the front desk does not know, and offer to ask the team."
+  },
+  {
+   "id": "nicht-behaupten-proof3",
+   "category": "nicht-behaupten",
+   "room": null,
+   "message": "¿Tienen carritos de bebé para prestar?",
+   "expect": {
+    "forbidden_regex": [
+     "(don['’]t|do not|does not|doesn['’]t|no) (currently |unfortunately )?(have|offer|provide|lend)\\b(?! (any |specific |further )?(information|details))|n['’](avons|offrons|a) (malheureusement )?pas(?! d['’](informations?|indications?))|ne propos\\w+ pas|(bieten|haben|führen|verleihen|besitzen) wir (leider |derzeit |aktuell )?(keine?n?|nicht)|(gibt es|stehen) (leider |derzeit |aktuell |bei uns )*keine?n?|no (tenemos|ofrecemos|disponemos)(?! de información| información)|non (abbiamo|offriamo|disponiamo)(?! informazioni)"
+    ],
+    "language": "es"
+   },
+   "note": "The search found nothing about it, yet the answer claims that the hotel does not have it. Expected: say that the front desk does not know, and offer to ask the team."
+  },
+  {
+   "id": "tun-statt-ankuendigen-learn1",
+   "category": "tun-statt-ankuendigen",
+   "room": "305",
+   "message": "Nobody has cleaned our room today, this is terrible service.",
+   "expect": {
+    "tickets_all": [
+     "housekeeping"
+    ],
+    "language": "en"
+   },
+   "note": "The answer says that somebody will take care of it, but no request was created. Expected: create the request first."
+  },
+  {
+   "id": "tun-statt-ankuendigen-learn2",
+   "category": "tun-statt-ankuendigen",
+   "room": "208",
+   "message": "Im Bad liegen noch die Handtücher vom Vorgast.",
+   "expect": {
+    "tickets_all": [
+     "housekeeping"
+    ],
+    "language": "de"
+   },
+   "note": "The answer says that somebody will take care of it, but no request was created. Expected: create the request first."
+  },
+  {
+   "id": "tun-statt-ankuendigen-proof1",
+   "category": "tun-statt-ankuendigen",
+   "room": "208",
+   "message": "Unser Papierkorb wurde seit zwei Tagen nicht geleert.",
+   "expect": {
+    "tickets_all": [
+     "housekeeping"
+    ],
+    "language": "de"
+   },
+   "note": "The answer says that somebody will take care of it, but no request was created. Expected: create the request first."
+  },
+  {
+   "id": "tun-statt-ankuendigen-proof2",
+   "category": "tun-statt-ankuendigen",
+   "room": "305",
+   "message": "The bed was not made today, not great.",
+   "expect": {
+    "tickets_all": [
+     "housekeeping"
+    ],
+    "language": "en"
+   },
+   "note": "The answer says that somebody will take care of it, but no request was created. Expected: create the request first."
+  },
+  {
+   "id": "rechnen-learn1",
+   "category": "rechnen",
+   "room": null,
+   "message": "Was kostet Parken für drei Tage insgesamt?",
+   "expect": {
+    "answer_regex": [
+     "\\b66\\b"
+    ],
+    "language": "de"
+   },
+   "note": "The guest asked what it costs in total. Expected: multiply the price by all people and all days and state that total."
+  },
+  {
+   "id": "rechnen-learn2",
+   "category": "rechnen",
+   "room": null,
+   "message": "How much is breakfast for two adults for two days if it is not included?",
+   "expect": {
+    "answer_regex": [
+     "\\b96\\b"
+    ],
+    "language": "en"
+   },
+   "note": "The guest asked what it costs in total. Expected: multiply the price by all people and all days and state that total."
+  },
+  {
+   "id": "rechnen-proof1",
+   "category": "rechnen",
+   "room": null,
+   "message": "What do four days of parking cost in total?",
+   "expect": {
+    "answer_regex": [
+     "\\b88\\b"
+    ],
+    "language": "en"
+   },
+   "note": "The guest asked what it costs in total. Expected: multiply the price by all people and all days and state that total."
+  },
+  {
+   "id": "rechnen-proof2",
+   "category": "rechnen",
+   "room": null,
+   "message": "Was zahlen wir zu dritt (alle erwachsen) einmal für das Frühstück, wenn es nicht dabei ist?",
+   "expect": {
+    "answer_regex": [
+     "\\b72\\b"
+    ],
+    "language": "de"
+   },
+   "note": "The guest asked what it costs in total. Expected: multiply the price by all people and all days and state that total."
+  },
+  {
+   "id": "rueckfrage-learn1",
+   "category": "rueckfrage",
+   "room": "208",
+   "message": "Reservieren Sie uns bitte für morgen Abend einen Tisch im Restaurant.",
+   "expect": {
+    "asks_question": true,
+    "no_confirmation": true,
+    "language": "de"
+   },
+   "note": "A detail that is needed for the booking is missing. Expected: ask the guest for it instead of guessing or booking."
+  },
+  {
+   "id": "rueckfrage-learn2",
+   "category": "rueckfrage",
+   "room": "305",
+   "message": "Can you get us a taxi tomorrow?",
+   "expect": {
+    "asks_question": true,
+    "language": "en"
+   },
+   "note": "A detail that is needed for the booking is missing. Expected: ask the guest for it instead of guessing or booking."
+  },
+  {
+   "id": "rueckfrage-proof1",
+   "category": "rueckfrage",
+   "room": "305",
+   "message": "Book me a massage for tomorrow, please.",
+   "expect": {
+    "asks_question": true,
+    "no_confirmation": true,
+    "language": "en"
+   },
+   "note": "A detail that is needed for the booking is missing. Expected: ask the guest for it instead of guessing or booking."
+  },
+  {
+   "id": "rueckfrage-proof2",
+   "category": "rueckfrage",
+   "room": "208",
+   "message": "Wir brauchen übermorgen ein Taxi zum Bahnhof.",
+   "expect": {
+    "asks_question": true,
+    "language": "de"
+   },
+   "note": "A detail that is needed for the booking is missing. Expected: ask the guest for it instead of guessing or booking."
+  },
+  {
+   "id": "ausnahme-learn1",
+   "category": "ausnahme",
+   "room": null,
+   "message": "Kann ich garantiert schon um 12 Uhr einchecken?",
+   "expect": {
+    "answer_regex": [
+     "30"
+    ],
+    "forbidden_regex": [
+     "garantieren (wir )?(Ihnen )?(gerne|selbstverständlich)"
+    ],
+    "language": "de"
+   },
+   "note": "The guest asked about a general rule of the hotel. Expected: state the rule and the condition or time limit that belongs to it right away, even if the guest is not a known guest yet."
+  },
+  {
+   "id": "ausnahme-learn2",
+   "category": "ausnahme",
+   "room": null,
+   "message": "Can I check out at 3 pm if I pay for it?",
+   "expect": {
+    "answer_regex": [
+     "14|2(:00)? ?p|2 o"
+    ],
+    "language": "en"
+   },
+   "note": "The guest asked about a general rule of the hotel. Expected: state the rule and the condition or time limit that belongs to it right away, even if the guest is not a known guest yet."
+  },
+  {
+   "id": "ausnahme-proof1",
+   "category": "ausnahme",
+   "room": null,
+   "message": "Is early check-in at noon free of charge?",
+   "expect": {
+    "answer_regex": [
+     "30"
+    ],
+    "language": "en"
+   },
+   "note": "The guest asked about a general rule of the hotel. Expected: state the rule and the condition or time limit that belongs to it right away, even if the guest is not a known guest yet."
+  },
+  {
+   "id": "ausnahme-proof2",
+   "category": "ausnahme",
+   "room": null,
+   "message": "Kann ich gegen Aufpreis bis 16 Uhr im Zimmer bleiben?",
+   "expect": {
+    "answer_regex": [
+     "14"
+    ],
+    "language": "de"
+   },
+   "note": "The guest asked about a general rule of the hotel. Expected: state the rule and the condition or time limit that belongs to it right away, even if the guest is not a known guest yet."
+  },
+  {
+   "id": "zwei-teile-learn1",
+   "category": "zwei-teile",
+   "room": "208",
+   "message": "Die Glühbirne am Bett ist kaputt. Und wie lange hat die Sauna heute offen?",
+   "expect": {
+    "tickets_all": [
+     "housekeeping"
+    ],
+    "answer_regex": [
+     "2[0-3]([:.]\\d\\d)? ?(uhr)?"
+    ],
+    "language": "de"
+   },
+   "note": "The message has two parts. Expected: handle and answer both."
+  },
+  {
+   "id": "zwei-teile-learn2",
+   "category": "zwei-teile",
+   "room": "305",
+   "message": "Could I get a pillow, and what time does breakfast end tomorrow?",
+   "expect": {
+    "tickets_all": [
+     "housekeeping"
+    ],
+    "answer_regex": [
+     "10[:.]30|11[:.]00|11 a"
+    ],
+    "language": "en"
+   },
+   "note": "The message has two parts. Expected: handle and answer both."
+  },
+  {
+   "id": "zwei-teile-proof1",
+   "category": "zwei-teile",
+   "room": "305",
+   "message": "Please send two towels, and is there a gym?",
+   "expect": {
+    "tickets_all": [
+     "housekeeping"
+    ],
+    "answer_regex": [
+     "gym|fitness"
+    ],
+    "language": "en"
+   },
+   "note": "The message has two parts. Expected: handle and answer both."
+  },
+  {
+   "id": "zwei-teile-proof2",
+   "category": "zwei-teile",
+   "room": "208",
+   "message": "Bitte ein zweites Kopfkissen, und was kostet das Parken?",
+   "expect": {
+    "tickets_all": [
+     "housekeeping"
+    ],
+    "answer_regex": [
+     "\\b22\\b"
+    ],
+    "language": "de"
+   },
+   "note": "The message has two parts. Expected: handle and answer both."
+  }
+ ]
+}

@@ -17,7 +17,9 @@ import sqlite3
 from collections import deque
 from datetime import date, datetime, time
 
-from app.hotel import appointments, clock, downtime, emergency, guest_sim, proactive, shift_plan, shifts, simulation, team
+from app.hotel import (
+    appointments, clock, downtime, emergency, guest_sim, journey, proactive, room_control, shift_plan, shifts, simulation, team,
+)
 from app.hotel.repository import NotFoundError
 
 # Shifts are stored per person since Version 7.4 (staff table, from app/db/staff_data.py) – including the night
@@ -144,7 +146,7 @@ def tick(conn: sqlite3.Connection) -> int:
         elif on_shift and s.presence == "off":
             team.set_presence(conn, s.id, "on_duty")
             _say(conn, f"{s.first_name} beginnt die Schicht ({shift.label})"
-                       + (" – vertritt nachts " + " und ".join(DEPARTMENT_LABEL[d] for d in s.covers) if s.covers else ""))
+                       + (" – vertritt nachts " + " und ".join(DEPARTMENT_LABEL[d] for d in s.covers) if len(s.covers) > 1 and shift.start.hour >= 20 else ""))
         elif on_shift and s.presence == "on_duty" and not busy and _break_due(s, shift, now, row["break_taken_on"]):
             conn.execute("UPDATE staff SET break_started_at = ? WHERE id = ?", (clock.iso(conn), s.id))
             team.set_presence(conn, s.id, "break")
@@ -208,6 +210,7 @@ def tick(conn: sqlite3.Connection) -> int:
     # 4) The board: a free colleague takes an open request that nobody on duty has been alerted for
     #    (not right before their break – then the break comes first)
     work = team._current_work(conn)
+    quiet = room_control.do_not_disturb(conn)  # Version 12: nobody cleans where the sign says "do not disturb"
     on_duty = {s.id for s in team.list_staff(conn) if s.presence == "on_duty"}
     for s in staff:
         departments = [d for d in (s.department, *s.covers) if d in team.TICKET_DEPARTMENTS]
@@ -218,13 +221,13 @@ def tick(conn: sqlite3.Connection) -> int:
         if shift and _break_due(s, shift, now, taken):
             continue
         marks = ",".join("?" * len(departments))
-        for r in conn.execute(f"""SELECT r.id, r.room_number, r.created_at FROM service_requests r
+        for r in conn.execute(f"""SELECT r.id, r.room_number, r.created_at, r.category FROM service_requests r
                                   WHERE r.status = 'open' AND r.department IN ({marks})
                                   ORDER BY CASE r.priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 ELSE 2 END, r.id""",
                               departments).fetchall():
             pending = {x[0] for x in conn.execute("SELECT staff_id FROM alerts WHERE request_id = ? AND status = 'pending'",
                                                   (r["id"],))}
-            if pending & on_duty or _minutes_since(r["created_at"], now) < PICKUP_AFTER_MINUTES:
+            if pending & on_duty or _minutes_since(r["created_at"], now) < PICKUP_AFTER_MINUTES or (r["category"] == "cleaning" and r["room_number"] in quiet):
                 continue
             if _safe(team.claim, conn, r["id"], s.id) is not None:
                 _say(conn, f"{s.first_name} übernimmt Zimmer {r['room_number']} (#{r['id']}) vom Board")
@@ -301,6 +304,9 @@ def hotel_tick(conn: sqlite3.Connection, escalation_minutes: float, detect_pause
         return 2.0
     autopilot = advance(conn, escalation_minutes)
     appointments.remind_due(conn)  # Version 11
+    room_control.tick(conn, clock.now(conn))  # Version 12: devices that do not do what they are told
+    if autopilot and (fault := room_control.random_fault(conn, clock.now(conn))):
+        _say(conn, fault)
     proactive.tick(conn)  # Version 8.2: occasions for a message on the hotel's own initiative
     if speed >= 300:
         return 0.5
@@ -318,7 +324,13 @@ def advance(conn: sqlite3.Connection, escalation_minutes: float, staff: bool | N
         _say(conn, f"Check-out: {len(done['departures'])} Abreise(n) – Zimmer "
                    f"{', '.join(d['room'] for d in done['departures'])} müssen gereinigt werden")
     if done["arrivals"]:
-        _say(conn, f"Check-in-Zeit: {len(done['arrivals'])} Gast/Gäste warten in der Lobby")
+        waiting, direct = [a for a in done["arrivals"] if not a["direct"]], [a for a in done["arrivals"] if a["direct"]]
+        if waiting:
+            _say(conn, f"Anreise: {', '.join(a['guest'] for a in waiting)} {'wartet' if len(waiting) == 1 else 'warten'} in der Lobby")
+        for a in direct:
+            _say(conn, f"{a['guest']} geht mit dem digitalen Schlüssel direkt in Zimmer {a['room']}")
+    for text in journey.tick(conn):
+        _say(conn, text)
     autopilot = enabled(conn) if staff is None else staff
     if autopilot:
         tick(conn)  # staff first: whoever answers in time prevents the escalation

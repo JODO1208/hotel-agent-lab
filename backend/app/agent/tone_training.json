@@ -1,0 +1,57 @@
+{
+  "notes": "Version 12 – is a guest upset? Hand-written in five languages. 'calm' holds many near misses on purpose: a broken heater reported politely is a problem, not an angry guest. The sentences in 'test' are never trained on.",
+  "upset": [
+    "Das ist jetzt das dritte Mal, dass ich nachfrage!", "Ich warte seit einer Stunde und niemand kommt.", "Das ist wirklich eine Frechheit.",
+    "Für diesen Preis erwarte ich etwas anderes.", "Ich bin sehr enttäuscht von diesem Hotel.", "So etwas habe ich noch nie erlebt, unmöglich!",
+    "Kümmert sich hier eigentlich irgendjemand?", "Ich möchte mein Geld zurück, das ist inakzeptabel.", "Wo bleiben denn die Handtücher? Das dauert ewig!",
+    "Ich habe die ganze Nacht nicht geschlafen, weil es so laut war. Das geht so nicht.", "Das Zimmer ist dreckig, ekelhaft.",
+    "Ich werde eine schlechte Bewertung schreiben.", "Mir reicht es langsam mit diesen Ausreden.", "Ihr Bot versteht mich nicht, das ist nervig, ich will einen Menschen!",
+    "Schon wieder ist die Dusche kalt, das kann doch nicht wahr sein.",
+    "This is the third time I have asked for this!", "I have been waiting for over an hour and nobody has come.", "This is completely unacceptable.",
+    "I am really disappointed with this hotel.", "For the money we paid this is a joke.", "Does anybody here actually care?", "I want a refund, this is ridiculous.",
+    "Where are the towels? This is taking forever!", "We could not sleep all night because of the noise. This is terrible.", "The room is filthy, it's disgusting.",
+    "I'm going to leave a bad review.", "I've had enough of these excuses.", "Your bot is useless, let me talk to a real person!", "Again no hot water, are you serious?",
+    "Worst service I have ever had.",
+    "C'est la troisième fois que je demande !", "J'attends depuis une heure et personne ne vient.", "C'est inadmissible.", "Je suis très déçu de cet hôtel.",
+    "Pour ce prix, c'est une honte.", "Est-ce que quelqu'un s'occupe de nous, à la fin ?", "Je veux être remboursé, c'est scandaleux.", "La chambre est sale, c'est dégoûtant.",
+    "Nous n'avons pas dormi de la nuit à cause du bruit, c'est insupportable.", "J'en ai assez de vos excuses.",
+    "¡Es la tercera vez que lo pido!", "Llevo una hora esperando y no viene nadie.", "Esto es inaceptable.", "Estoy muy decepcionada con este hotel.",
+    "Por este precio es una vergüenza.", "¿Hay alguien que se ocupe de esto?", "Quiero que me devuelvan el dinero, es ridículo.", "La habitación está sucia, qué asco.",
+    "No hemos dormido en toda la noche por el ruido, es insoportable.", "Ya estoy harto de excusas.",
+    "È la terza volta che lo chiedo!", "Aspetto da un'ora e non arriva nessuno.", "È inaccettabile.", "Sono molto delusa da questo albergo.", "Per questo prezzo è una vergogna.",
+    "Ma qualcuno si occupa di noi?", "Voglio il rimborso, è ridicolo.", "La camera è sporca, che schifo.", "Non abbiamo dormito tutta la notte per il rumore, è insopportabile.",
+    "Sono stufo delle vostre scuse."
+  ],
+  "calm": [
+    "Ich hätte gerne zwei zusätzliche Handtücher.", "Die Heizung funktioniert nicht, könnten Sie bitte jemanden schicken?", "Der Fernseher geht nicht an.",
+    "Im Bad ist eine Lampe kaputt.", "Wann gibt es Frühstück?", "Vielen Dank, das ging ja schnell!", "Könnten Sie mir ein Taxi für 8 Uhr bestellen?",
+    "Ich warte gerne, kein Problem.", "Wie lange dauert es ungefähr, bis jemand kommt?", "Kann ich das Zimmer heute eine Stunde später verlassen?",
+    "Es ist etwas laut nebenan, können Sie bitte nachsehen?", "Die Klimaanlage kühlt nicht richtig.", "Kein Problem, morgen reicht auch.", "Wo finde ich die Sauna?",
+    "Bitte heute keine Reinigung.", "Wie ist der Stand meiner Anfrage?", "Der Abfluss in der Dusche ist verstopft.", "Bitte stornieren Sie den Tisch für heute Abend.",
+    "Kann ich mit der Rezeption sprechen?", "Alles wunderbar, danke.", "Was kostet das Parken?", "Wir haben heute Hochzeitstag und möchten schön essen.",
+    "Could I get two extra towels, please?", "The heating is not working, could you send someone?", "The TV does not turn on.", "What time is breakfast?",
+    "Thank you, that was quick!", "Could you book a taxi for 8 am?", "No rush, tomorrow is fine.", "How long will it take, roughly?", "It is a bit noisy next door, could you check?",
+    "The air conditioning is not cooling properly.", "What is the status of my request?", "Please cancel my table for tonight.", "Can I speak to the front desk?",
+    "Everything is lovely, thank you.", "How much is parking?", "The shower drain is blocked.", "Is the pool open late?", "Can I get a refund if I cancel in time?",
+    "Pourriez-vous m'apporter deux serviettes ?", "Le chauffage ne marche pas, pourriez-vous envoyer quelqu'un ?", "À quelle heure est le petit-déjeuner ?", "Merci beaucoup, c'est parfait.",
+    "La télévision ne s'allume pas.", "Ce n'est pas pressé.", "Où en est ma demande ?", "Combien coûte le parking ?", "Il y a un peu de bruit à côté, pourriez-vous vérifier ?",
+    "¿Me podrían traer dos toallas, por favor?", "La calefacción no funciona, ¿podrían enviar a alguien?", "¿A qué hora es el desayuno?", "Muchas gracias, todo perfecto.",
+    "La televisión no enciende.", "No hay prisa.", "¿Cómo va mi solicitud?", "¿Cuánto cuesta el aparcamiento?", "Hay un poco de ruido al lado, ¿pueden mirar?",
+    "Potreste portarmi due asciugamani?", "Il riscaldamento non funziona, potete mandare qualcuno?", "A che ora è la colazione?", "Grazie mille, tutto perfetto.",
+    "La televisione non si accende.", "Non c'è fretta.", "A che punto è la mia richiesta?", "Quanto costa il parcheggio?", "C'è un po' di rumore accanto, potete controllare?"
+  ],
+  "test": {
+    "upset": [
+      "Seit gestern sage ich Bescheid und es passiert nichts!", "Das ist doch ein Witz, oder?", "Ich finde das einfach nur schlecht organisiert hier.", "Jetzt habe ich schon zweimal angerufen und immer noch keine Heizung!",
+      "Wir reisen ab, wenn das nicht sofort behoben wird.", "I called twice already and still no heating!", "Honestly, this is very poor service.", "We will leave if this is not fixed right now.",
+      "Nobody has shown up since this morning, what is going on?", "J'ai déjà appelé deux fois et toujours rien !", "Franchement, le service est lamentable.",
+      "¡He llamado dos veces y todavía nada!", "La verdad, el servicio es pésimo.", "Ho già chiamato due volte e ancora niente!", "Sinceramente il servizio è pessimo."
+    ],
+    "calm": [
+      "Die Dusche wird nicht richtig warm, können Sie das bitte prüfen?", "Ich habe vorhin Handtücher bestellt, kommen die noch?", "Danke für die schnelle Hilfe gestern.", "Können Sie den Tisch auf 20 Uhr verschieben?",
+      "Das Fenster lässt sich nicht schließen.", "Ist es möglich, ein ruhigeres Zimmer zu bekommen?", "The shower is not getting warm, could you have a look?", "I ordered towels earlier, are they on their way?",
+      "Thanks for your help yesterday.", "The window does not close.", "Would a quieter room be possible?", "La fenêtre ne ferme pas.", "Merci pour votre aide hier.", "J'ai commandé des serviettes, elles arrivent bientôt ?",
+      "La ventana no cierra.", "Gracias por la ayuda de ayer.", "Pedí toallas antes, ¿ya vienen?", "La finestra non si chiude.", "Grazie per l'aiuto di ieri.", "Ho chiesto degli asciugamani, stanno arrivando?"
+    ]
+  }
+}

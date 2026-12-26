@@ -20,6 +20,10 @@ describe('chat store', () => {
     })
     expect(loadChat('102', s)?.messages.map((m) => m.status)).toEqual(['done', 'error', 'awaiting'])
   })
+  it('keeps the last answer open if its run can be followed', () => {
+    const open = msg({ status: 'streaming', runId: 'r1' })
+    expect(loadChat('102', storage({ room: '102', sessionId: 'x', messages: [open, open] }))?.messages.map((m) => m.status)).toEqual(['error', 'streaming'])
+  })
   it('ignores broken data', () => {
     expect(loadChat('102', storage('{nope'))).toBeNull()
     expect(loadChat('102', storage('null'))).toBeNull()

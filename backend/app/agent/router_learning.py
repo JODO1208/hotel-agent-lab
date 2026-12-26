@@ -32,13 +32,13 @@ from pathlib import Path
 
 import numpy as np
 
-from app.agent.router import LinearRouter, cross_validate, holdout_set, test_set, training_set
+from app.agent.router import LinearRouter, base_id as base_fingerprint, cross_validate, holdout_set, test_set, training_set
 
 log = logging.getLogger("hotel_agent_lab.router_learning")
 _LOCK = threading.RLock()
 
 LEARNABLE = {"hotel_info", "my_stay", "availability", "dining", "housekeeping", "maintenance", "concierge",
-             "complaint", "preferences", "smalltalk"}  # the router's classes – emergencies stay with the rules
+             "complaint", "preferences", "smalltalk", "room_control"}  # the router's classes – emergencies stay with the rules
 TEAM_INTENT = {"housekeeping": "housekeeping", "maintenance": "maintenance"}  # front desk = many intents → skipped
 MAX_TEXT = 300
 MAX_PENDING = 300
@@ -276,6 +276,16 @@ def _version_path(store: LearningStore, n: int) -> Path:
     return store.versions / f"v{n}.npz"
 
 
+def has_learned(settings) -> bool:
+    return LearningStore(settings.router_model_path.parent).load().get("live_version") is not None
+
+
+def accepted_examples(settings) -> list[tuple[str, str]]:
+    """What the live model has learned so far (Version 12: kept when a new class forces a fresh training)."""
+    data, known = LearningStore(settings.router_model_path.parent).load(), {_norm(t) for t, _ in training_set()}
+    return [(c["text"], c["label"]) for c in data["candidates"] if c["status"] == "accepted" and c.get("trained_in") is not None and _norm(c["text"]) not in known]
+
+
 def learn(settings, embeddings, conn=None, force: bool = False) -> dict:
     """One pass of the loop: collect team labels, retrain on everything accepted, gate, promote or reject."""
     store = LearningStore(settings.router_model_path.parent)
@@ -287,7 +297,7 @@ def learn(settings, embeddings, conn=None, force: bool = False) -> dict:
         # Version 11: an update of the app can bring new hand-written sentences (tables, massages, bills). A model that has
         # already learned something keeps its version line and is retrained behind the same gate.
         base = training_set()
-        base_id = hashlib.sha256(json.dumps(sorted(base), ensure_ascii=False).encode()).hexdigest()[:12]
+        base_id = base_fingerprint()
         base_new = data.get("live_version") is not None and data.get("base_id") != base_id
         if not force and not base_new and len(new) < settings.router_learn_min_new:
             return {"status": "waiting", "new": len(new), "needed": settings.router_learn_min_new}
@@ -315,7 +325,7 @@ def learn(settings, embeddings, conn=None, force: bool = False) -> dict:
         train_and_save(settings, embeddings)
     current = LinearRouter.load(model_path)
     candidate = LinearRouter.train(vectors, labels, settings.embedding_model)
-    candidate.temperature = cross_validate(vectors, labels)["temperature"]
+    candidate.temperature, candidate.base = cross_validate(vectors, labels)["temperature"], base_id
 
     th = settings.router_threshold
     cur, cand = score(current, test_vectors, accepted, th), score(candidate, test_vectors, accepted, th)

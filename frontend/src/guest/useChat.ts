@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { type AgentEvent, api, type Confirmation, type ExternalSource, newSessionId, type Source, streamChat, streamConfirm, type VoiceMeta } from '../lib/api'
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
+import { type AgentEvent, api, type Confirmation, type ExternalSource, followRun, newSessionId, type ServedFrom, type Source, streamChat, streamConfirm, type VoiceMeta } from '../lib/api'
 import { loadChat, saveChat } from '../lib/chatStore'
+import { type Connect, listen } from '../lib/liveRun'
 
 export interface ToolStepView {
   id: string
@@ -29,12 +30,17 @@ export interface ChatMessage {
   voice?: VoiceMeta
   /** Version 10.4: the guest's thumbs up/down */
   helpful?: boolean
+  /** Version 12: the run on the server that writes this answer – after a reload it is picked up again */
+  runId?: string
+  servedFrom?: ServedFrom
+  /** the guest pressed "stop" */
+  stopped?: boolean
+  /** why it takes longer than usual */
+  delay?: 'busy' | 'retry' | 'offline'
 }
 
 /** Nodes whose model output is (part of) the answer to the guest – see backend runner.ANSWER_NODES. */
 const ANSWER_NODES = new Set(['agent', 'model', 'specialist', 'synthesize'])
-
-type Starter = (signal: AbortSignal, onEvent: (ev: AgentEvent) => void) => Promise<void>
 
 /**
  * Chat state for one guest session. Agent events are folded into the last
@@ -50,7 +56,7 @@ export function useChat(roomNumber: string | null, onSettled?: () => void, onCon
   // Version 10.4: after a reload the conversation of this tab and room is still there
   const [restored] = useState(() => loadChat(roomNumber))
   const [messages, setMessages] = useState<ChatMessage[]>(restored?.messages ?? [])
-  const [busy, setBusy] = useState(false)
+  const [busy, setBusy] = useState(() => restored?.messages.at(-1)?.status === 'streaming')
   const [sessionId, setSessionId] = useState(() => restored?.sessionId ?? newSessionId())
   const abortRef = useRef<AbortController | null>(null)
   useEffect(() => saveChat({ room: roomNumber, sessionId, messages }), [roomNumber, sessionId, messages])
@@ -61,7 +67,20 @@ export function useChat(roomNumber: string | null, onSettled?: () => void, onCon
   const pending = messages.some((m) => m.status === 'awaiting')
 
   const handler = (agentId: string) => (ev: AgentEvent) => {
+    if (ev.type !== 'waiting' && ev.type !== 'retrying') {
+      // something moves again
+      setMessages((all) => (all.some((m) => m.id === agentId && m.delay) ? all.map((m) => (m.id === agentId ? { ...m, delay: undefined } : m)) : all))
+    }
     switch (ev.type) {
+      case 'waiting':
+        updateAgent(agentId, (m) => ({ ...m, delay: 'busy' }))
+        break
+      case 'retrying':
+        updateAgent(agentId, (m) => ({ ...m, text: '', delay: 'retry' }))
+        break
+      case 'stopped':
+        updateAgent(agentId, (m) => ({ ...m, status: 'done', stopped: true, steps: m.steps.filter((x) => x.status !== 'running') }))
+        break
       case 'context_lost':
         onContextLost?.()
         break
@@ -118,6 +137,7 @@ export function useChat(roomNumber: string | null, onSettled?: () => void, onCon
           intent: ev.intent ?? m.intent,
           sources: ev.sources,
           externalSources: ev.external_sources,
+          servedFrom: ev.served_from,
         }))
         break
       case 'error':
@@ -126,38 +146,64 @@ export function useChat(roomNumber: string | null, onSettled?: () => void, onCon
     }
   }
 
-  const run = async (agentId: string, start: Starter) => {
+  const run = async (agentId: string, runId: string, start: Connect | null) => {
     setBusy(true)
     const controller = new AbortController()
     abortRef.current = controller
     try {
-      await start(controller.signal, handler(agentId))
-      updateAgent(agentId, (m) => (m.status === 'streaming' ? { ...m, status: 'done' } : m))
+      await listen({
+        start,
+        again: (signal, onEvent) => followRun(sessionId, roomNumber, runId, onEvent, signal),
+        onEvent: handler(agentId),
+        onRestart: () => updateAgent(agentId, (m) => ({ ...m, text: '', steps: [] })),
+        onOffline: () => updateAgent(agentId, (m) => ({ ...m, delay: 'offline' })),
+        signal: controller.signal,
+      })
     } catch (err) {
       const aborted = err instanceof DOMException && err.name === 'AbortError'
-      updateAgent(agentId, (m) => ({ ...m, status: aborted ? 'done' : 'error', text: aborted ? m.text || '…' : '' }))
+      updateAgent(agentId, (m) => ({
+        ...m,
+        delay: undefined,
+        steps: m.steps.filter((x) => x.status !== 'running'),
+        status: aborted ? 'done' : 'error',
+        text: aborted ? m.text : '',
+        stopped: aborted,
+      }))
     } finally {
-      setBusy(false)
-      abortRef.current = null
+      if (abortRef.current === controller) {
+        setBusy(false)
+        abortRef.current = null
+      }
       onSettled?.()
     }
   }
+
+  // Version 12: the page was reloaded in the middle of an answer – the run went on without us, listen again
+  const pickUp = useEffectEvent(() => {
+    const last = messages.at(-1)
+    if (last?.status === 'streaming' && last.runId) void run(last.id, last.runId, null)
+  })
+  useEffect(() => {
+    pickUp()
+    return () => abortRef.current?.abort()
+  }, [])
 
   /** Send typed text – or, with `voice`, a transcript of spoken input (the agent then answers for the ear). */
   const send = async (text: string, voice?: VoiceMeta) => {
     const message = text.trim()
     if (!message || busy || pending) return
     const agentId = crypto.randomUUID()
+    const runId = newSessionId()
     const channel = voice ? 'voice' : 'text'
     setMessages((all) => [
       ...all,
       { id: crypto.randomUUID(), role: 'guest', text: message, status: 'done', steps: [], channel, voice },
-      { id: agentId, role: 'agent', text: '', status: 'streaming', steps: [], channel },
+      { id: agentId, role: 'agent', text: '', status: 'streaming', steps: [], channel, runId },
     ])
-    await run(agentId, (signal, onEvent) =>
+    await run(agentId, runId, (signal, onEvent) =>
       // `continues`: the chat shows earlier messages – the server checks that it still has them
       streamChat(
-        { message, session_id: sessionId, room_number: roomNumber, channel, voice, continues: messages.length > 0 },
+        { message, session_id: sessionId, room_number: roomNumber, channel, voice, continues: messages.length > 0, run_id: runId },
         onEvent,
         signal,
       ),
@@ -169,15 +215,16 @@ export function useChat(roomNumber: string | null, onSettled?: () => void, onCon
     const waiting = messages.find((m) => m.status === 'awaiting')
     if (!waiting || busy) return
     const agentId = crypto.randomUUID()
+    const runId = newSessionId()
     const decision: ChatMessage['decision'] = approved ? 'approved' : 'rejected'
     setMessages((all) => [
       ...all.map((m) => (m.id === waiting.id ? { ...m, status: 'done' as const, decision } : m)),
       { id: crypto.randomUUID(), role: 'guest', text: label, status: 'done', steps: [], isDecision: true },
-      { id: agentId, role: 'agent', text: '', status: 'streaming', steps: [], intent: waiting.intent, channel: waiting.channel },
+      { id: agentId, role: 'agent', text: '', status: 'streaming', steps: [], intent: waiting.intent, channel: waiting.channel, runId },
     ])
-    await run(agentId, (signal, onEvent) =>
+    await run(agentId, runId, (signal, onEvent) =>
       streamConfirm(
-        { session_id: sessionId, room_number: roomNumber, approved, trace_id: waiting.traceId, channel: waiting.channel },
+        { session_id: sessionId, room_number: roomNumber, approved, trace_id: waiting.traceId, channel: waiting.channel, run_id: runId },
         onEvent,
         signal,
       ),
@@ -186,7 +233,11 @@ export function useChat(roomNumber: string | null, onSettled?: () => void, onCon
 
   const setHelpful = (id: string, helpful: boolean) => updateAgent(id, (m) => ({ ...m, helpful }))
 
-  const stop = useCallback(() => abortRef.current?.abort(), [])
+  /** Closing the connection does not end a run any more – the server has to be told. */
+  const stop = useCallback(() => {
+    const line = abortRef.current
+    void api.stopRun(sessionId, roomNumber).catch(() => undefined).then(() => setTimeout(() => line?.abort(), 1500))
+  }, [sessionId, roomNumber])
 
   const reset = useCallback(async () => {
     abortRef.current?.abort()

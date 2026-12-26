@@ -399,3 +399,55 @@ def test_simulated_only_one_always_accepts(conn, monkeypatch):
         assert not [e for e in team.get_request(conn, req.id).events if e.kind == "declined"]
         conn.execute("UPDATE service_requests SET status = 'done' WHERE id = ?", (req.id,))
         conn.commit()
+
+
+# --- Hotel plan with guests (Version 12) --------------------------------------------------------------------
+
+def _plan_room(conn, number):
+    return next(r for f in team.hotel_plan(conn)["floors"] for r in f["rooms"] if r["number"] == number)
+
+
+def test_plan_shows_the_worst_problem_and_how_the_guest_feels(conn):
+    from datetime import datetime, timedelta
+
+    from app.hotel import clock
+
+    at = datetime.fromisoformat("2026-08-14T15:00:00")
+    room = conn.execute("SELECT room_number FROM bookings WHERE status = 'checked_in' ORDER BY id").fetchone()[0]
+    conn.execute("UPDATE service_requests SET status = 'done' WHERE room_number = ?", (room,))
+    clock._anchor(conn, at - timedelta(minutes=50), 0)
+    old = _new_prio(conn, "housekeeping", "normal", room=room, text="Handtücher")
+    clock._anchor(conn, at - timedelta(minutes=5), 0)
+    urgent = _new_prio(conn, "maintenance", "urgent", room=room, text="Wasser läuft aus")
+    clock._anchor(conn, at, 0)
+    r = _plan_room(conn, room)
+    assert r["problem"]["id"] == urgent.id and r["problem"]["minutes"] == 5 and r["urgent"]
+    assert r["party"]["mood"] == "upset"  # 50 minutes without anyone taking the towels
+    conn.execute("UPDATE service_requests SET status = 'done' WHERE id = ?", (old.id,))
+    assert _plan_room(conn, room)["party"]["mood"] == "waiting"
+    conn.execute("UPDATE service_requests SET status = 'done' WHERE id = ?", (urgent.id,))
+    assert _plan_room(conn, room)["party"]["mood"] == "happy" and _plan_room(conn, room)["problem"] is None
+
+
+def test_whereabouts_known_facts_beat_the_simulated_rhythm(conn):
+    from datetime import datetime
+
+    from app.hotel import whereabouts
+
+    b = conn.execute("SELECT id, room_number FROM bookings WHERE status = 'checked_in' ORDER BY id").fetchone()
+    day = datetime.fromisoformat("2026-08-14T00:00:00")
+    conn.execute("INSERT INTO appointments (booking_id, room_number, kind, day, time, people, status, created_at) "
+                 "VALUES (?, ?, 'massage', '2026-08-14', '15:00', 1, 'booked', '2026-08-14T09:00:00')", (b["id"], b["room_number"]))
+    at = lambda h, m=0: whereabouts.places(conn, day.replace(hour=h, minute=m))[b["room_number"]]
+    assert at(15, 30) == {"place": "spa", "asleep": False} and at(3) == {"place": "room", "asleep": True}
+    # the same question gives the same answer, and every place is one the plan knows
+    seen = {at(h)["place"] for h in range(24)}
+    assert seen <= set(whereabouts.LABEL_DE) and [at(h) for h in range(24)] == [at(h) for h in range(24)]
+
+
+def test_plan_puts_every_guest_somewhere_exactly_once(conn):
+    plan = team.hotel_plan(conn)
+    rooms = [r for f in plan["floors"] for r in f["rooms"] if r["party"]]
+    away = [g["room"] for z in plan["zones"] for g in z.get("guests", [])]
+    assert sorted(away) == sorted(r["number"] for r in rooms if r["party"]["place"] != "room") and len(set(away)) == len(away)
+    assert len(rooms) == conn.execute("SELECT COUNT(*) FROM bookings WHERE status = 'checked_in'").fetchone()[0]

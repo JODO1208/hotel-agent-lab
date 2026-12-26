@@ -29,10 +29,12 @@ import {
 import { formatHotelTime, HotelClockContext, useHotelClockSource, useHotelNow } from '../lib/hotelClock'
 import { isTyping, matchesFilter, neighbour } from '../lib/teamFilter'
 import { useTeamEvents } from '../lib/teamEvents'
+import { ForecastView } from './ForecastView'
 import { PAGES, type TeamPage } from '../lib/nav'
 import { DayReportView } from './DayReportView'
 import { DashboardView } from './DashboardView'
 import { EmergencyPanel } from './EmergencyPanel'
+import { GuestMoodView } from './GuestMoodView'
 import { ProactivePanel } from './ProactivePanel'
 import { HandoverView } from './HandoverView'
 import { HotelPlan } from './HotelPlan'
@@ -84,7 +86,7 @@ function readStaffId(): number | null {
 }
 
 const TITLE: Record<TeamPage, string> = {
-  overview: 'Leitstand', tasks: 'Aufgaben', plan: 'Hotelplan', shifts: 'Schichtplan', handover: 'Übergabe & Wartung', report: 'Tagesbericht',
+  overview: 'Leitstand', tasks: 'Aufgaben', plan: 'Hotelplan', guests: 'Gästestimmung', forecast: 'Prognose & Preise', shifts: 'Schichtplan', handover: 'Übergabe & Wartung', report: 'Tagesbericht',
 }
 const SHOW_DONE_HOURS = 24
 
@@ -247,7 +249,7 @@ export function TeamView({ page: tab, onPage: setTab }: { page: TeamPage; onPage
 
   return (
     <HotelClockContext.Provider value={hotelClock}>
-    <div className="mx-auto flex min-h-full max-w-6xl flex-col px-4 pb-8 sm:px-8">
+    <div className={`mx-auto flex min-h-full flex-col px-4 pb-8 sm:px-8 ${tab === 'plan' ? 'max-w-[92rem]' : 'max-w-6xl'}`}>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-3 pt-5 pb-3">
         <h1 className="page-title">{TITLE[tab]}</h1>
         <span className="ml-auto flex items-center gap-1.5">
@@ -301,7 +303,7 @@ export function TeamView({ page: tab, onPage: setTab }: { page: TeamPage; onPage
             {me?.shift && (
               <span className="block text-[11px] text-muted">
                 Schicht {me.shift}
-                {me.covers.length > 0 && ` · vertritt nachts ${me.covers.map((d) => DEPT[d] ?? d).join(' und ')}`}
+                {me.covers.length > 0 && ` · ${me.covers.length > 1 ? 'vertritt nachts' : 'hilft auch bei'} ${me.covers.map((d) => DEPT[d] ?? d).join(' und ')}`}
               </span>
             )}
           </label>
@@ -370,6 +372,10 @@ export function TeamView({ page: tab, onPage: setTab }: { page: TeamPage; onPage
         <DashboardView version={changes} onPage={setTab} />
       ) : tab === 'shifts' ? (
         <ShiftPlanView version={changes} />
+      ) : tab === 'guests' ? (
+        <GuestMoodView me={me} staff={staff} version={changes} />
+      ) : tab === 'forecast' ? (
+        <ForecastView version={changes} />
       ) : tab === 'handover' ? (
         <HandoverView version={changes} />
       ) : tab === 'report' ? (

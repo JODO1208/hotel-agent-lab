@@ -13,7 +13,7 @@ KB_DIR = REPO_ROOT / "data" / "knowledge_base"
 
 def test_chunks_have_contextual_header_and_no_disclaimer():
     docs = load_documents(KB_DIR)
-    assert len(docs) == 10
+    assert len(docs) == 11
     chunks = chunk_documents(docs, chunk_size=700, chunk_overlap=100)
     assert all(c.text.startswith(f"{c.title} › {c.section}\n") for c in chunks)
     assert not any("Fiktives Demo-Dokument" in c.content for c in chunks)
@@ -63,7 +63,7 @@ def test_min_score_separates_results(tmp_path):
 
 def test_rag_lab_api(client):
     status = client.get("/api/rag/status").json()
-    assert status["ready"] is True and status["report"]["documents"] == 10
+    assert status["ready"] is True and status["report"]["documents"] == 11
     found = client.get("/api/rag/search", params={"q": "Tiefgarage Stellplätze Parken", "k": 3}).json()
     assert found["results"][0]["source"] == "parken-anreise.md"
     chunks = client.get("/api/rag/documents/haustiere.md/chunks").json()

@@ -1,13 +1,18 @@
 import { Check, ChevronLeft, ChevronRight, Minus, Plus } from 'lucide-react'
 import { type FormEvent, useEffect, useRef, useState } from 'react'
 import { RoomArt } from '../components/Art'
-import { api, ApiError, type CalendarDay, type NewBooking, type RoomOffer } from '../lib/api'
+import { api, ApiError, type CalendarDay, type NewBooking, type RoomOffer, type RoomTypeInfo } from '../lib/api'
 import { euro } from '../lib/confirmI18n'
 import { formatDate, type Lang, localeOf } from '../lib/i18n'
+import { storeTrip } from '../lib/tripStore'
 import { errorText, monthGrid, nightsBetween, st } from '../lib/stayText'
 
 /** Book a room without a login: dates in the calendar, a room, a name. No e-mail, no card – nothing else is asked. */
-export function BookRoomPage({ lang }: { lang: Lang }) {
+export function BookRoomPage({ lang, onTrip }: { lang: Lang; onTrip: () => void }) {
+  const [types, setTypes] = useState<RoomTypeInfo[]>([])
+  useEffect(() => {
+    api.roomTypes().then(setTypes).catch(() => undefined)
+  }, [])
   const [days, setDays] = useState<CalendarDay[]>([])
   const [month, setMonth] = useState<string | null>(null)
   const [from, setFrom] = useState<string | null>(null)
@@ -67,7 +72,9 @@ export function BookRoomPage({ lang }: { lang: Lang }) {
     setBusy(true)
     setError(null)
     try {
-      setDone(await api.bookRoom({ room_type: offer.room_type.code, check_in: from, check_out: to, guests, first_name: first, last_name: last, language: lang, expected_total: offer.total_price }))
+      const booked = await api.bookRoom({ room_type: offer.room_type.code, check_in: from, check_out: to, guests, first_name: first, last_name: last, language: lang, expected_total: offer.total_price })
+      storeTrip({ code: booked.confirmation_code, last_name: booked.last_name })
+      setDone(booked)
     } catch (err) {
       setError(errorText(lang, err instanceof ApiError ? err.code : undefined))
       setReload((x) => x + 1)
@@ -87,7 +94,8 @@ export function BookRoomPage({ lang }: { lang: Lang }) {
           <p className="mt-1 font-mono text-3xl tracking-widest select-all">{done.confirmation_code}</p>
           <p className="mt-6 text-sm text-ink/80">{st(lang, 'checkInFrom')}</p>
           <p className="mt-1 text-xs text-ink/70">{st(lang, 'payNote')}</p>
-          <button type="button" className="btn mt-7 !px-5 !py-2.5" onClick={() => { setDone(null); setFrom(null); setTo(null); setRoom(null); setFirst(''); setLast(''); setReload((x) => x + 1) }}>{st(lang, 'newSearch')}</button>
+          <button type="button" className="btn btn-primary mt-7 mr-2 !px-5 !py-2.5" onClick={onTrip}>{st(lang, 'tripNow')}</button>
+          <button type="button" className="btn mt-2 !px-5 !py-2.5" onClick={() => { setDone(null); setFrom(null); setTo(null); setRoom(null); setFirst(''); setLast(''); setReload((x) => x + 1) }}>{st(lang, 'newSearch')}</button>
         </section>
       </div>
     )
@@ -144,7 +152,7 @@ export function BookRoomPage({ lang }: { lang: Lang }) {
         <div className="space-y-4">
           {!key && (
             <div className="grid gap-4 sm:grid-cols-2">
-              {['CLASSIC', 'DELUXE', 'FAMILY', 'SUITE'].map((c) => <div key={c} className="card overflow-hidden opacity-80"><RoomArt code={c} /></div>)}
+              {types.map((r) => <RoomTypeCard key={r.code} type={r} lang={lang} />)}
             </div>
           )}
           {key && !list && <p className="text-sm text-muted">{st(lang, 'loading')}</p>}
@@ -162,7 +170,7 @@ export function BookRoomPage({ lang }: { lang: Lang }) {
                       <p className="mt-1 flex-1 text-sm text-muted">{lang === 'de' ? r.description_de : r.description_en}</p>
                       <p className="mt-2 text-xs text-muted">{r.size_sqm} m² · {r.max_guests} {st(lang, 'people')}{o.available_rooms <= 3 && <span className="text-alert"> · {st(lang, 'onlyLeft', { n: o.available_rooms })}</span>}</p>
                       <div className="mt-3 flex items-end justify-between gap-3">
-                        <p><span className="block text-xl font-semibold tabular-nums">{money(o.total_price)}</span><span className="text-xs text-muted">{money(r.base_price)} {st(lang, 'perNight')}</span></p>
+                        <p><span className="block text-xl font-semibold tabular-nums">{money(o.total_price)}</span><span className="text-xs text-muted">{new Set(o.nightly).size > 1 && 'Ø '}{money(o.price_per_night)} {st(lang, 'perNight')}</span></p>
                         <button type="button" aria-pressed={on} className={`btn ${on ? 'btn-primary' : ''} !px-4 !py-2`} onClick={() => { setRoom(r.code); requestAnimationFrame(() => nameRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })) }}>
                           {on && <Check className="size-4" aria-hidden />}{st(lang, on ? 'chosen' : 'choose')}
                         </button>
@@ -187,5 +195,19 @@ export function BookRoomPage({ lang }: { lang: Lang }) {
         </div>
       </div>
     </div>
+  )
+}
+
+/** What we have, before any date is chosen (also on the visitor's start page). */
+export function RoomTypeCard({ type: r, lang }: { type: RoomTypeInfo; lang: Lang }) {
+  return (
+    <article className="card overflow-hidden">
+      <RoomArt code={r.code} />
+      <div className="p-4">
+        <h3 className="font-serif text-lg">{lang === 'de' ? r.name_de : r.name_en}</h3>
+        <p className="mt-1 line-clamp-2 text-sm text-muted">{lang === 'de' ? r.description_de : r.description_en}</p>
+        <p className="mt-2 text-xs text-muted">{r.size_sqm} m² · {r.max_guests} {st(lang, 'people')} · {st(lang, 'from')} {euro(r.base_price, lang)}</p>
+      </div>
+    </article>
   )
 }

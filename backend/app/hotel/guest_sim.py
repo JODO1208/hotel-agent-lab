@@ -104,6 +104,19 @@ SCENARIOS: tuple[Scenario, ...] = (
         "fr": ("Combien coûte le parking par jour ?",),
         "es": ("¿Cuánto cuesta el aparcamiento por día?",),
         "it": ("Quanto costa il parcheggio al giorno?",)}),
+    # Version 12: now and then a question the knowledge base has no answer to – these end up in the AI Lab under "Wissenslücken"
+    Scenario("umbrella-question", "open", (8, 19), .5, {
+        "de": ("Gibt es Regenschirme zum Ausleihen?", "Kann ich mir bei euch einen Regenschirm leihen?"), "en": ("Do you have umbrellas I can borrow?",),
+        "fr": ("Prêtez-vous des parapluies ?",), "es": ("¿Prestan paraguas?",), "it": ("Avete ombrelli da prestare?",)}),
+    Scenario("cash-question", "open", (9, 21), .4, {
+        "de": ("Wo ist der nächste Geldautomat?",), "en": ("Where is the nearest cash machine?",), "fr": ("Où se trouve le distributeur le plus proche ?",),
+        "es": ("¿Dónde está el cajero más cercano?",), "it": ("Dov'è il bancomat più vicino?",)}),
+    Scenario("games-question", "open", (14, 21), .4, {
+        "de": ("Habt ihr Brettspiele für die Kinder?",), "en": ("Do you have board games for the kids?",), "fr": ("Avez-vous des jeux de société pour les enfants ?",),
+        "es": ("¿Tienen juegos de mesa para los niños?",), "it": ("Avete giochi da tavolo per i bambini?",)}),
+    Scenario("pharmacy-question", "open", (8, 22), .4, {
+        "de": ("Wo ist die nächste Apotheke?",), "en": ("Where is the nearest pharmacy?",), "fr": ("Où est la pharmacie la plus proche ?",),
+        "es": ("¿Dónde está la farmacia más cercana?",), "it": ("Dov'è la farmacia più vicina?",)}),
 )
 SCENARIO_BY_ID = {s.id: s for s in SCENARIOS}
 
@@ -181,6 +194,8 @@ def generate_due(conn: sqlite3.Connection) -> list[int]:
             (slot.isoformat(), guest["room_number"], guest["booking_id"], guest["name"], language, scenario.id,
              scenario.expected, text, "skipped" if queued >= MAX_QUEUE else "queued"))
         created.append(cur.lastrowid)
+    created += _impatient(conn, now)
+    _rate(conn, now)
     conn.execute("UPDATE simulation SET guests_until = ? WHERE id = 1", (now.isoformat(timespec="seconds"),))
     conn.commit()
     if created:
@@ -188,6 +203,50 @@ def generate_due(conn: sqlite3.Connection) -> list[int]:
 
         changes.bump()
     return created
+
+
+IMPATIENT = {  # Version 12: who waits too long writes again – and not as politely as the first time
+    "de": ("Ich warte jetzt seit Ewigkeiten und niemand kommt. Kümmert sich hier jemand?", "Ich habe mich schon vor einer Stunde gemeldet, das dauert viel zu lange!"),
+    "en": ("I have been waiting forever and nobody has come. Does anyone care?", "I asked about this an hour ago, this is taking far too long!"),
+    "fr": ("J'attends depuis une éternité et personne ne vient. Quelqu'un s'en occupe ?",),
+    "es": ("Llevo una eternidad esperando y no viene nadie. ¿Alguien se ocupa?",),
+    "it": ("Aspetto da un'eternità e non arriva nessuno. Qualcuno se ne occupa?",)}
+IMPATIENT_AFTER = 60  # minutes
+
+
+def _impatient(conn: sqlite3.Connection, now: datetime) -> list[int]:
+    created = []
+    for r in conn.execute("""SELECT s.id, s.created_at, b.id AS booking_id, b.room_number, g.first_name || ' ' || g.last_name AS name, g.language
+                             FROM service_requests s JOIN bookings b ON b.id = s.booking_id AND b.status = 'checked_in' JOIN guests g ON g.id = b.guest_id
+                             WHERE s.status = 'open' AND s.created_by = 'agent' AND s.created_at <= ? AND EXISTS
+                             (SELECT 1 FROM guest_messages m, json_each(m.request_ids) j WHERE m.booking_id = b.id AND j.value = s.id)""",
+                          ((now - timedelta(minutes=IMPATIENT_AFTER)).isoformat(timespec="seconds"),)).fetchall():
+        scenario = f"still-waiting:{r['id']}"
+        if random.Random(scenario).random() < .4 or conn.execute("SELECT 1 FROM guest_messages WHERE scenario = ?", (scenario,)).fetchone():
+            continue  # some guests simply wait
+        lang = writing_language(r["booking_id"], r["language"])
+        created.append(conn.execute(
+            "INSERT INTO guest_messages (created_at, room_number, booking_id, guest_name, language, scenario, expected, message, status) "
+            "VALUES (?, ?, ?, ?, ?, ?, 'open', ?, 'queued')",
+            (now.isoformat(timespec="seconds"), r["room_number"], r["booking_id"], r["name"], lang, scenario,
+             random.Random(scenario).choice(IMPATIENT[lang]))).lastrowid)
+    return created
+
+
+def _rate(conn: sqlite3.Connection, now: datetime) -> None:
+    """Simulated guests give stars, too: the longer they waited, the fewer. Only for their own requests, never for a real visitor's."""
+    since = (now - timedelta(hours=2)).isoformat(timespec="seconds")
+    for r in conn.execute("""SELECT s.id, s.created_at, s.completed_at, s.room_number, s.booking_id FROM service_requests s
+                             WHERE s.status = 'done' AND s.completed_at >= ? AND s.booking_id IS NOT NULL
+                             AND EXISTS (SELECT 1 FROM guest_messages m, json_each(m.request_ids) j WHERE m.booking_id = s.booking_id AND j.value = s.id)
+                             AND NOT EXISTS (SELECT 1 FROM guest_ratings g WHERE g.kind = 'request' AND g.ref = CAST(s.id AS TEXT))""", (since,)).fetchall():
+        rng = random.Random(f"stars:{r['id']}")
+        if rng.random() > .5:
+            continue  # most people do not rate
+        took = (datetime.fromisoformat(r["completed_at"]) - datetime.fromisoformat(r["created_at"])).total_seconds() / 60
+        stars = rng.choice((5, 5, 4) if took <= 25 else (5, 4, 4) if took <= 50 else (4, 3, 2) if took <= 100 else (2, 2, 1))
+        conn.execute("INSERT OR IGNORE INTO guest_ratings (created_at, kind, ref, room_number, booking_id, score) VALUES (?, 'request', ?, ?, ?, ?)",
+                     (now.isoformat(timespec="seconds"), str(r["id"]), r["room_number"], r["booking_id"], stars))
 
 
 def take_next(conn: sqlite3.Connection) -> dict | None:
@@ -210,6 +269,8 @@ def grade(expected: str, departments: list[str], status: str) -> str:
         return "error"
     if status == "waiting":
         return "confirmation"  # the agent asked the guest to confirm something – not expected in these scenarios
+    if expected == "open":  # Version 12: an impatient follow-up. Passing it to the front desk is as right as a friendly status
+        return "confirmation" if departments else "correct"
     if expected == "none":
         return "correct" if not departments else "unexpected_ticket"
     if not departments:

@@ -8,6 +8,8 @@ import { EvalView } from './EvalView'
 import { FeedbackView } from './FeedbackView'
 import { JudgeView } from './JudgeView'
 import { MonitoringView } from './MonitoringView'
+import { KnowledgeGaps } from './KnowledgeGaps'
+import { SelfImprovement } from './SelfImprovement'
 import { PromptWorkshop } from './PromptWorkshop'
 import { RouterView } from './RouterView'
 import { IntegrationsView } from './IntegrationsView'
@@ -103,6 +105,10 @@ export function LabView({ page, selectedId, onSelect, sessionId, room, learning,
         <AnalyticsView />
       ) : page === 'evals' ? (
         <EvalView />
+      ) : page === 'gaps' ? (
+        <KnowledgeGaps />
+      ) : page === 'improve' ? (
+        <SelfImprovement />
       ) : page === 'prompts' ? (
         <PromptWorkshop />
       ) : page === 'training' ? (
@@ -191,7 +197,7 @@ function RunsPanel({
                 <span className="mt-0.5 block pl-4 font-mono text-[11px] text-muted">
                   {new Date(tr.started_at).toLocaleTimeString()} · {tr.room_number ? `#${tr.room_number}` : '—'} ·{' '}
                   {tr.duration_ms != null ? `${(tr.duration_ms / 1000).toFixed(1).replace('.', ',')} s` : '…'} · {tr.intent ?? '—'} ·{' '}
-                  {tr.steps.filter((st) => st.type === 'tool_call').length} tools
+                  {tr.steps.filter((st) => st.type === 'tool_call').length} × Tool
                 </span>
               </button>
             </li>

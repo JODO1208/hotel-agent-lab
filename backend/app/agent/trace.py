@@ -79,6 +79,12 @@ class Trace(BaseModel):
     voice: dict | None = None  # speech-to-text result: model, language, confidence, timings
     # External services (Version 5.4): [{tool, source, simulated}]
     external_sources: list[dict] = Field(default_factory=list)
+    # Fast and fail-safe (Version 12)
+    served_from: Literal["model", "lookup", "checked", "command", "plan", "small", "fallback"] | None = None  # who gave the answer
+    topic: str | None = None  # of a checked answer
+    first_token_ms: float | None = None  # when the guest saw the first word
+    retries: int = 0  # the model failed and the run went on from the last saved step
+    waited: bool = False  # nothing moved for a while (model busy with another program)
 
 
 class TraceRecorder:
@@ -112,6 +118,12 @@ class TraceRecorder:
             self.trace.tokens.output_tokens += tokens.output_tokens
             self.trace.tokens.total_tokens += tokens.total_tokens
         return step
+
+    def interrupt(self, error: str) -> None:
+        """The model failed in the middle: open steps end here, the run goes on (Version 12)."""
+        for step in self.trace.steps:
+            if step.status == "running":
+                self.end_step(step.id, error=f"interrupted, tried again: {error}")
 
     def finish(self, status: str, final_answer: str | None = None, error: str | None = None) -> Trace:
         self.trace.status = status

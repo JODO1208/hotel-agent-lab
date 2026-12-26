@@ -4,6 +4,8 @@ The guest login is simulated (a room number), so like the other demo endpoints t
 with a real login the room would come from the session instead of the request body.
 """
 
+import time as timer
+from collections import defaultdict, deque
 from datetime import date
 from typing import Annotated, Literal
 
@@ -11,7 +13,7 @@ from fastapi import APIRouter, HTTPException, Path, Query, Request
 from pydantic import BaseModel, Field
 
 from app.api.hotel import Db
-from app.hotel import appointments, clock, dayplan, guest_service, stay
+from app.hotel import appointments, clock, dayplan, guest_service, journey, room_control, stay
 from app.hotel.models import OrderLine, RoomServiceOrder
 from app.hotel.repository import MAX_ORDER_LINES, NotFoundError
 from app.integrations.http import IntegrationError
@@ -169,3 +171,117 @@ def day_plan(request: Request, conn: Db, day: date, room: Annotated[str | None, 
         pass  # the plan works without the weather
     return {**dayplan.build(conn, day, forecast, room, variant), "weather_simulated": simulated,
             "places": dayplan.map_places(conn), "hotel": dayplan.HOTEL_POSITION}
+
+
+# --- Version 12: the room itself – light, temperature, curtains, door sign, key -----------------------------------------
+
+class RoomBody(BaseModel):
+    room_number: RoomNumber
+    scene: Literal["bright", "cosy", "reading", "movie", "night", "off", "morning"] | None = None
+    ceiling: int | None = Field(default=None, ge=0, le=100)
+    bedside: int | None = Field(default=None, ge=0, le=100)
+    curtain: int | None = Field(default=None, ge=0, le=100)
+    target_temp: float | None = Field(default=None, ge=10, le=35)
+    door_sign: Literal["none", "dnd", "clean"] | None = None
+
+
+class DoorBody(BaseModel):
+    room_number: RoomNumber
+
+
+@lab_router.get("/guest/room")
+def room_state(conn: Db, room: Room):
+    _run(guest_service.current_booking, conn, room)
+    return {**room_control.state(conn, room), "key": room_control.key(conn, room), "now": clock.iso(conn)}
+
+
+@lab_router.put("/guest/room")
+def change_room(conn: Db, body: RoomBody):
+    changes = body.model_dump(exclude={"room_number"}, exclude_none=True)
+    if not changes:
+        raise HTTPException(status_code=422, detail="Nothing to change")
+    return {**_run(lambda: room_control.change(conn, body.room_number, **changes)), "now": clock.iso(conn)}
+
+
+@lab_router.post("/guest/room/open")
+def open_door(conn: Db, body: DoorBody):
+    """The digital key. A button only – the agent has no tool for this (see room_control.py)."""
+    return _run(room_control.open_door, conn, body.room_number)
+
+
+# --- Version 12: the journey – online check-in, arrival, welcome, look back ---------------------------------------------
+# The booking code and the last name open a booking. They come in the body, never in the address: addresses end up in logs.
+
+MAX_WRONG, WRONG_SECONDS = 10, 300
+
+
+class Trip(BaseModel):
+    code: str = Field(pattern=r"^\s*[A-Za-z0-9-]{5,14}\s*$")
+    last_name: str = Field(min_length=1, max_length=40)
+
+
+class OnlineCheckIn(Trip):
+    room: RoomNumber
+    arrival: Time
+    wishes: list[Literal["baby_cot", "allergy_pillow", "extra_blanket", "kettle"]] = Field(default=[], max_length=4)
+
+
+class Arrival(Trip):
+    accept_fee: float = Field(default=0, ge=0, le=1000)
+
+
+class StayRating(Trip):
+    score: int = Field(ge=1, le=5)
+
+
+def _trip(request: Request, action):
+    """Run `action`, and slow down whoever keeps guessing codes."""
+    state = request.app.state
+    if not hasattr(state, "wrong_codes"):
+        state.wrong_codes = defaultdict(deque)
+    who = request.client.host if request.client else "?"
+    wrong, now = state.wrong_codes[who], timer.monotonic()
+    while wrong and now - wrong[0] > WRONG_SECONDS:
+        wrong.popleft()
+    if len(wrong) >= MAX_WRONG:
+        raise HTTPException(status_code=429, detail={"code": "slow_down", "message": "Too many attempts, please wait a few minutes"})
+    try:
+        return action()
+    except guest_service.ServiceError as exc:
+        if exc.code == "no_booking":
+            wrong.append(now)
+        raise HTTPException(status_code=409, detail={"code": exc.code, "message": str(exc)}) from None
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+
+
+@lab_router.post("/guest/trip")
+def trip(request: Request, conn: Db, body: Trip):
+    def look():
+        booking = journey.find(conn, body.code, body.last_name)
+        data = journey.overview(conn, booking)
+        return {**data, "rooms": journey.floor_plan(conn, booking) if data["phase"] in ("checkin", "ready") else [],
+                "look_back": journey.look_back(conn, booking) if data["phase"] == "left" else None}
+
+    return _trip(request, look)
+
+
+@lab_router.post("/guest/trip/check-in")
+def online_check_in(request: Request, conn: Db, body: OnlineCheckIn):
+    return _trip(request, lambda: journey.check_in_online(conn, body.code, body.last_name, body.room, body.arrival, body.wishes))
+
+
+@lab_router.post("/guest/trip/arrive")
+def arrive(request: Request, conn: Db, body: Arrival):
+    return _trip(request, lambda: journey.arrive(conn, body.code, body.last_name, body.accept_fee))
+
+
+@lab_router.put("/guest/trip/rating", status_code=204)
+def rate_stay(request: Request, conn: Db, body: StayRating):
+    _trip(request, lambda: journey.rate_stay(conn, journey.find(conn, body.code, body.last_name), body.score))
+
+
+@lab_router.get("/guest/welcome")
+def welcome(conn: Db, room: Room):
+    """null when the guest has been here for a while."""
+    return _run(lambda: journey.welcome(conn, guest_service.current_booking(conn, room)))

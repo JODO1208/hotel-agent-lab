@@ -1,7 +1,9 @@
-import { Check, ShieldQuestion, X } from 'lucide-react'
+import { CalendarHeart, Check, ShieldQuestion, X } from 'lucide-react'
 import type { Confirmation } from '../lib/api'
 import { detailValue, euro, localize } from '../lib/confirmI18n'
 import type { Lang } from '../lib/i18n'
+import { planText } from '../lib/planText'
+import { PlanTimeline } from './PlanTimeline'
 
 interface Props {
   confirmation: Confirmation
@@ -26,6 +28,7 @@ const TEXT = {
 export function ConfirmationCard({ confirmation: c, lang, decision, disabled, onDecide }: Props) {
   const tx = TEXT[lang]
   const consent = c.kind === 'memory_consent'
+  const plan = c.kind === 'big_plan' ? planText(lang) : null
   const headingId = `confirm-${c.kind}`
 
   return (
@@ -34,9 +37,10 @@ export function ConfirmationCard({ confirmation: c, lang, decision, disabled, on
       className={`mt-2 rounded-2xl border-2 bg-card p-4 ${decision ? 'border-line opacity-80' : 'border-brass'}`}
     >
       <h3 id={headingId} className="mb-3 flex items-center gap-2 font-serif text-base">
-        <ShieldQuestion className="size-4 text-brass" aria-hidden />
+        {plan ? <CalendarHeart className="size-5 text-brass" aria-hidden /> : <ShieldQuestion className="size-4 text-brass" aria-hidden />}
         {localize(c.title_de, c.title_en, lang)}
       </h3>
+      {c.items && <PlanTimeline items={c.items} impossible={c.impossible ?? []} lang={lang} />}
       <dl className="space-y-1.5 text-sm">
         {c.details.map((d, i) => (
           <div key={i} className="flex justify-between gap-4">
@@ -69,7 +73,7 @@ export function ConfirmationCard({ confirmation: c, lang, decision, disabled, on
             className="inline-flex items-center gap-1.5 rounded-xl bg-river px-4 py-2 text-sm text-onfill hover:bg-river-dark disabled:opacity-50"
           >
             <Check className="size-4" aria-hidden />
-            {consent ? tx.allow : tx.confirm}
+            {consent ? tx.allow : plan ? plan.confirm : tx.confirm}
           </button>
           <button
             type="button"
@@ -78,7 +82,7 @@ export function ConfirmationCard({ confirmation: c, lang, decision, disabled, on
             className="inline-flex items-center gap-1.5 rounded-xl border border-line px-4 py-2 text-sm hover:bg-paper disabled:opacity-50"
           >
             <X className="size-4" aria-hidden />
-            {consent ? tx.deny : tx.cancel}
+            {consent ? tx.deny : plan ? plan.change : tx.cancel}
           </button>
         </div>
       )}

@@ -112,6 +112,38 @@
   {
    "text": "Darf mein Hund mit ins Zimmer?",
    "intent": "hotel_info"
+  },
+  {
+   "text": "Mach es im Zimmer bitte ein paar Grad kühler",
+   "intent": "room_control"
+  },
+  {
+   "text": "Ich möchte ungestört bleiben",
+   "intent": "room_control"
+  },
+  {
+   "text": "Turn my heating down before I sleep",
+   "intent": "room_control"
+  },
+  {
+   "text": "Can you dim everything? We're watching a movie",
+   "intent": "room_control"
+  },
+  {
+   "text": "Pouvez-vous ouvrir les rideaux ?",
+   "intent": "room_control"
+  },
+  {
+   "text": "¿Puede apagar las lámparas de mi habitación?",
+   "intent": "room_control"
+  },
+  {
+   "text": "Fa freddo qui dentro",
+   "intent": "room_control"
+  },
+  {
+   "text": "Der Thermostat zeigt einen Fehler an und nichts passiert",
+   "intent": "maintenance"
   }
  ]
 }

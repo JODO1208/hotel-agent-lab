@@ -2,9 +2,11 @@ import { BookOpen, Bot, ChevronDown, GitBranch, Info, Mic, ShieldCheck, Wrench }
 import { useState } from 'react'
 import type { Trace, TraceStep } from '../lib/api'
 import { documentLabel } from '../lib/i18n'
-import { NODE_LABELS, SPECIALIST_LABELS } from './nodes'
+import { NODE_LABELS, SERVED_LABELS, SPECIALIST_LABELS } from './nodes'
 import { ExplainButton } from '../components/ExplainDrawer'
 import type { ExplainTopic } from '../lib/explain'
+import { AnswerText } from './AnswerText'
+import { TimeTravel } from './TimeTravel'
 import { WorkflowGraph } from './WorkflowGraph'
 
 function Stat({ label, value }: { label: string; value: string }) {
@@ -125,6 +127,11 @@ function describeNodeOutput(step: TraceStep): string | null {
       return out.intent === 'emergency' ? 'Notfall erkannt → Eskalation' : 'Kein Notfall → weiter zur Intent-Erkennung'
     case 'classify_intent':
       return out.intent ? `Intent: ${out.intent} (${out.intent_source}) – ${out.intent_summary ?? ''}` : null
+    case 'lookup': {
+      const d = String(out.decision ?? '')
+      if (d.startsWith('checked answer')) return `Häufige Frage → geprüfte Antwort „${d.split(': ')[1]}“, kein Modellaufruf nötig`
+      return d.startsWith('look up') ? `Zuerst nachschlagen: ${d.split(': ')[1]}` : 'Nicht eindeutig → das Modell entscheidet selbst'
+    }
     case 'agent':
       return out.decision ? `Entscheidung: ${out.decision}` : null
     case 'validate':
@@ -155,13 +162,22 @@ export function TraceDetail({ trace, onExplain }: { trace: Trace; onExplain?: (t
         <h2 className="mt-1 font-serif text-xl">„{trace.user_input}“</h2>
       </header>
 
-      <dl className="mb-5 grid grid-cols-2 gap-4 rounded-xl bg-paper p-4 sm:grid-cols-5">
+      <dl className="mb-5 grid grid-cols-2 gap-4 rounded-xl bg-paper p-4 sm:grid-cols-3 2xl:grid-cols-5">
         <Stat label="Status" value={trace.status} />
         <Stat label="Dauer" value={trace.duration_ms != null ? `${(trace.duration_ms / 1000).toFixed(2).replace('.', ',')} s` : '…'} />
         <Stat label="Modellaufrufe" value={String(trace.iterations)} />
         <Stat label="Tool-Aufrufe" value={String(tools)} />
         <Stat label="Tokens" value={trace.tokens.total_tokens.toLocaleString()} />
       </dl>
+
+      {(trace.served_from || trace.retries > 0 || trace.waited) && (
+        <p className={`-mt-2 mb-5 rounded-xl px-4 py-2.5 text-sm ${trace.served_from === 'fallback' ? 'bg-alert-soft text-alert' : 'bg-river-soft text-river'}`}>
+          {trace.served_from && <span className="font-medium">{SERVED_LABELS[trace.served_from]}</span>}
+          {trace.first_token_ms != null && ` · erstes Wort nach ${(trace.first_token_ms / 1000).toFixed(1).replace('.', ',')} s`}
+          {trace.retries > 0 && ` · ${trace.retries}× neu angesetzt, weil das Modell ausfiel`}
+          {trace.waited && ' · Gast wurde über die Wartezeit informiert'}
+        </p>
+      )}
 
       <section className="mb-5">
         <h3 className="mb-2 text-sm font-medium">
@@ -263,6 +279,8 @@ export function TraceDetail({ trace, onExplain }: { trace: Trace; onExplain?: (t
         </dl>
       )}
 
+      <TimeTravel trace={trace} />
+
       <h3 className="mb-1 text-sm font-medium">Ablauf <span className="font-normal text-muted">· {trace.model}</span></h3>
       <ol>
         {trace.steps.map((step, i) => (
@@ -305,7 +323,7 @@ export function TraceDetail({ trace, onExplain }: { trace: Trace; onExplain?: (t
       {trace.final_answer && (
         <div className="mt-5">
           <h3 className="mb-1 text-sm font-medium">Finale Antwort</h3>
-          <p className="rounded-lg bg-paper p-3 text-sm whitespace-pre-wrap">{trace.final_answer}</p>
+          <AnswerText text={trace.final_answer} className="rounded-lg bg-paper p-3 text-sm" />
         </div>
       )}
 

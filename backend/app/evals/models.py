@@ -129,7 +129,7 @@ class AgentEvalConfig(BaseModel):
     rag_enabled: bool = True
     case_ids: list[str] | None = None  # None = all cases
     # benchmark = 25 guest requests (6.4); feedback = team corrections (6.2); redteam = attacks (8.3)
-    suite: Literal["core", "benchmark", "feedback", "redteam", "conversation"] = "core"
+    suite: Literal["core", "benchmark", "feedback", "redteam", "conversation", "hard"] = "core"
     prompt_version: str | None = Field(default=None, max_length=40)  # Version 11: prompt workshop
     # Version 8.5: who picks the intent – None = the app setting INTENT_ROUTER
     intent_router: Literal["llm", "classifier", "cascade"] | None = None

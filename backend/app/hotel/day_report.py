@@ -72,6 +72,8 @@ def build(conn: sqlite3.Connection, day: date) -> dict:
     def source(r: dict) -> str:
         if r["category"] == "departure_cleaning":
             return "Abreise"
+        if r["category"] == "device_fault":
+            return "Haus (automatisch)"
         return {"agent": "KI-Rezeption", "staff": "Team", "seed": "Startdaten"}.get(r["created_by"], r["created_by"])
 
     reaction = [m for r in requests if (m := mins(r["created_at"], r["claimed_at"])) is not None]
@@ -119,7 +121,7 @@ def build(conn: sqlite3.Connection, day: date) -> dict:
     per = defaultdict(lambda: {"total": 0, "correct": 0})
     per_lang = defaultdict(lambda: {"total": 0, "correct": 0})
     for m in graded:
-        for bucket in (per[m["scenario"]], per_lang[m["language"]]):
+        for bucket in (per[m["scenario"].split(":")[0]], per_lang[m["language"]]):
             bucket["total"] += 1
             bucket["correct"] += m["outcome"] == "correct"
     ai = {

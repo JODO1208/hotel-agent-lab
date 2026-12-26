@@ -24,7 +24,7 @@ def _runs(store, n, hours_ago, ms=5000, status="ok", intent="hotel_info", bad=0)
 
 def test_a_run_survives_a_restart_and_appears_in_the_report(make_client, settings):
     client = make_client(scripted(tool_call("get_hotel_information", {}), answer("Check-in ab 15:00 Uhr."), intent="hotel_info"))
-    client.post("/api/chat", json={"message": "Ruft mich an: +49 151 23456789. Wann ist Check-in?", "session_id": "s1"})
+    client.post("/api/chat", json={"message": "Ruft mich an: +49 151 23456789. Ich komme zum Check-in", "session_id": "s1"})
     trace_id = client.get("/api/traces").json()[0]["id"]
     again = make_client()  # a new app on the same files
     found = again.get(f"/api/traces/{trace_id}").json()

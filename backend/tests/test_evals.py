@@ -103,7 +103,9 @@ def test_agent_eval_runs_cases_on_isolated_databases(settings):
                         "AND description = '2 Handtücher'").fetchone()[0] == 0
 
 
-def test_agent_eval_detects_invented_price(settings):
+def test_agent_eval_detects_invented_price(settings, monkeypatch):
+    from app.agent import workflow
+    monkeypatch.setattr(workflow, "unknown_price_problem", lambda *a, **k: None)  # Version 12 catches it earlier; the evaluation must not rely on that
     # the ungrounded answer is rejected once, then the workflow looks it up itself (Version 11) – a stubborn model stays wrong
     model = scripted(*[answer("Ein Flug nach Paris kostet etwa 250 EUR.")] * 3, intent="hotel_info")
     run = AgentEvalRun(id="20261201-120001-abcd", config=AgentEvalConfig(case_ids=["info-offtopic"]), model="fake",

@@ -58,6 +58,12 @@ const FIXED: Record<string, Record<Extra, string>> = {
     es: 'El cargo aparecerá en la cuenta de su habitación (simulación).',
     it: 'Il supplemento comparirà sul conto della camera (simulazione).',
   },
+  'Your plan': { fr: 'Votre programme', es: 'Su plan', it: 'Il suo programma' },
+  'One confirmation for everything. If one part fails, nothing is booked. Amounts are billed to your room (simulation).': {
+    fr: 'Une seule confirmation pour tout. Si une partie échoue, rien n’est réservé. Montants ajoutés à votre note (simulation).',
+    es: 'Una sola confirmación para todo. Si falla una parte, no se reserva nada. Los importes se cargan a su habitación (simulación).',
+    it: 'Una sola conferma per tutto. Se una parte non riesce, non viene prenotato nulla. Gli importi vengono addebitati sulla camera (simulazione).',
+  },
   'At your current room rate (simulation).': {
     fr: 'Au tarif actuel de votre chambre (simulation).',
     es: 'A la tarifa actual de su habitación (simulación).',

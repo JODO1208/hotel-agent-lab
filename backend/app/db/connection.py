@@ -61,6 +61,10 @@ _ADDED_COLUMNS = {
         ("arrived_at", "TEXT"),
         ("checked_in_by", "INTEGER REFERENCES staff(id)"),
         ("checked_in_at", "TEXT"),
+        ("online_checkin_at", "TEXT"),
+        ("arrival_time", "TEXT"),
+        ("wishes", "TEXT"),
+        ("early_fee", "REAL"),
     ],
 }
 
@@ -109,10 +113,12 @@ def migrate(conn: sqlite3.Connection) -> None:
         row = conn.execute("SELECT id FROM staff WHERE first_name = ? AND last_name = ?", (first, last)).fetchone()
         if row is None:
             conn.execute("INSERT INTO staff (first_name, last_name, department, role, shift_start, shift_end, break_at, "
-                         "covers) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", (first, last, dept, role, start, end, brk, covers))
+                         "covers, presence) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", (first, last, dept, role, start, end, brk, covers, "on_duty" if start else "off"))
         else:
             conn.execute("UPDATE staff SET shift_start = ?, shift_end = ?, break_at = ?, covers = ? WHERE id = ?",
                          (start, end, brk, covers, row["id"]))
+    # Until Version 11 requests the workflow opened itself began with a technical note that staff had to read (Version 12)
+    conn.execute("UPDATE service_requests SET description = substr(description, 23) WHERE description LIKE '(created by workflow) %'")
     conn.commit()
 
 

@@ -1,8 +1,7 @@
 import {
-  Activity, BarChart3, BedDouble, BookOpen, Brain, CalendarCheck, CalendarRange, ClipboardList, ConciergeBell, Dumbbell, FileText,
-  FlaskConical, Gauge, Gavel, GraduationCap, HeartPulse, Home, Hotel, LayoutDashboard, Luggage, Map, MapPinned, MessageSquareWarning,
-  Monitor, Moon, PenLine, Plug, Route, Settings2, Sun, Users,
-} from 'lucide-react'
+  Activity, BarChart3, BedDouble, BookOpen, Brain, CalendarCheck, CalendarRange, ClipboardList, ConciergeBell, DoorOpen, Dumbbell, FileText,
+  FlaskConical, Gauge, Gavel, GraduationCap, HeartPulse, Home, Hotel, LayoutDashboard, Luggage, Map, Smile, Sprout, BookOpenCheck, MapPinned, MessageSquareWarning,
+  Monitor, Moon, PenLine, Plug, Route, Settings2, Sun, Users, TrendingUp } from 'lucide-react'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import type { DemoGuest, Health } from '../lib/api'
 import { LANGUAGES, type Lang, t } from '../lib/i18n'
@@ -32,17 +31,19 @@ export function Monogram({ className = 'size-9' }: { className?: string }) {
   )
 }
 
-const GUEST_PAGES: { page: GuestPage; label: StayKey; visitor?: StayKey; icon: Icon; visitorIcon?: Icon }[] = [
+const GUEST_PAGES: { page: GuestPage; label: StayKey; visitor?: StayKey; icon: Icon; visitorIcon?: Icon; visitorOnly?: boolean }[] = [
   { page: 'home', label: 'home', icon: Home },
   { page: 'chat', label: 'chat', icon: ConciergeBell },
+  { page: 'room', label: 'room', icon: DoorOpen },
   { page: 'book', label: 'book', visitor: 'bookRoom', icon: CalendarCheck, visitorIcon: BedDouble },
   { page: 'day', label: 'day', visitor: 'dayVisitor', icon: MapPinned },
+  { page: 'trip', label: 'trip', icon: Luggage, visitorOnly: true },
   { page: 'stay', label: 'stay', icon: Luggage },
 ]
 
 /** Pages of the guest area. Visitors without a room have no stay and book a room instead of a table. */
 export function guestLinks(lang: Lang, hasRoom: boolean): Link[] {
-  return GUEST_PAGES.filter((p) => hasRoom || p.page !== 'stay').map((p) => ({
+  return GUEST_PAGES.filter((p) => hasRoom ? !p.visitorOnly : (p.page !== 'stay' && p.page !== 'room')).map((p) => ({
     page: p.page,
     label: st(lang, !hasRoom && p.visitor ? p.visitor : p.label),
     icon: !hasRoom && p.visitorIcon ? p.visitorIcon : p.icon,
@@ -53,13 +54,13 @@ const link = <P extends string>(page: P, label: string, icon: Icon): Link => ({ 
 
 export const SIDE: Record<'team' | 'lab', Group[]> = {
   team: [
-    { title: 'Heute', links: [link<TeamPage>('overview', 'Leitstand', LayoutDashboard), link<TeamPage>('tasks', 'Aufgaben', ClipboardList), link<TeamPage>('plan', 'Hotelplan', Map)] },
-    { title: 'Planen & prüfen', links: [link<TeamPage>('shifts', 'Schichtplan', CalendarRange), link<TeamPage>('handover', 'Übergabe & Wartung', HeartPulse), link<TeamPage>('report', 'Tagesbericht', FileText)] },
+    { title: 'Heute', links: [link<TeamPage>('overview', 'Leitstand', LayoutDashboard), link<TeamPage>('tasks', 'Aufgaben', ClipboardList), link<TeamPage>('plan', 'Hotelplan', Map), link<TeamPage>('guests', 'Gästestimmung', Smile)] },
+    { title: 'Planen & prüfen', links: [link<TeamPage>('forecast', 'Prognose & Preise', TrendingUp), link<TeamPage>('shifts', 'Schichtplan', CalendarRange), link<TeamPage>('handover', 'Übergabe & Wartung', HeartPulse), link<TeamPage>('report', 'Tagesbericht', FileText)] },
   ],
   lab: [
     { title: 'Beobachten', links: [link<LabPage>('runs', 'Agent-Läufe', Activity), link<LabPage>('monitoring', 'Überwachung', HeartPulse), link<LabPage>('analytics', 'Betrieb & Benchmark', BarChart3), link<LabPage>('state', 'State & Gedächtnis', Brain), link<LabPage>('rag', 'Wissen (RAG)', BookOpen)] },
     { title: 'Messen', links: [link<LabPage>('evals', 'Evaluation', Gauge), link<LabPage>('judge', 'KI-Prüfer', Gavel), link<LabPage>('feedback', 'Feedback', MessageSquareWarning)] },
-    { title: 'Verbessern', links: [link<LabPage>('prompts', 'Prompt-Werkstatt', PenLine), link<LabPage>('training', 'Eigenes Modell', Dumbbell), link<LabPage>('router', 'Routing', Route), link<LabPage>('integrations', 'Integrationen', Plug)] },
+    { title: 'Verbessern', links: [link<LabPage>('gaps', 'Wissenslücken', BookOpenCheck), link<LabPage>('improve', 'Selbstverbesserung', Sprout), link<LabPage>('prompts', 'Prompt-Werkstatt', PenLine), link<LabPage>('training', 'Eigenes Modell', Dumbbell), link<LabPage>('router', 'Routing', Route), link<LabPage>('integrations', 'Integrationen', Plug)] },
   ],
 }
 
@@ -101,14 +102,14 @@ export function Header({ area, page, onArea, onPage, lang, onLang, guests, room,
         </button>
 
         {area === 'guest' && (
-          <nav className="mx-auto hidden items-center gap-1 lg:flex" aria-label="Maison Lumen">
+          <nav className="mx-auto hidden items-center lg:flex xl:gap-1" aria-label="Maison Lumen">
             {guestLinks(lang, !!room).map((l) => (
               <button
                 key={l.page}
                 type="button"
                 onClick={() => onPage(l.page)}
                 aria-current={page === l.page ? 'page' : undefined}
-                className={`relative rounded-xl px-3.5 py-2 text-sm whitespace-nowrap transition-colors ${page === l.page ? 'font-semibold text-river-dark after:absolute after:inset-x-3.5 after:bottom-0.5 after:h-0.5 after:rounded-full after:bg-brass' : 'text-muted hover:text-ink'}`}
+                className={`relative rounded-xl px-2 py-2 text-sm whitespace-nowrap xl:px-3.5 transition-colors ${page === l.page ? 'font-semibold text-river-dark after:absolute after:inset-x-2 xl:after:inset-x-3.5 after:bottom-0.5 after:h-0.5 after:rounded-full after:bg-brass' : 'text-muted hover:text-ink'}`}
               >
                 {l.label}
               </button>
@@ -123,7 +124,7 @@ export function Header({ area, page, onArea, onPage, lang, onLang, guests, room,
               title={s.guestAs}
               value={room ?? ''}
               onChange={(e) => onRoom(e.target.value || null)}
-              className={`w-full max-w-[10.5rem] min-w-0 px-2 py-2 text-sm ${control}`}
+              className={`w-full max-w-[10.5rem] min-w-[4.5rem] px-2 lg:min-w-[8.25rem] py-2 text-sm ${control}`}
             >
               <option value="">{s.notGuest}</option>
               {guests.map((g) => (

@@ -41,6 +41,16 @@ Please do **not** open a public issue. Use GitHub's
 | Stored runs | Runs are kept for 30 days in a git-ignored local database; e-mail addresses, phone and card numbers are masked before storing; messages and answers leave the app in the OpenTelemetry export only when explicitly ticked; lab-only |
 | Prompt workshop | Edited instructions are used only inside evaluation runs on throw-away databases, never for guests; length and placeholders validated |
 | Fine-tuning | Training examples come from fictional hotel facts only, never from guest messages; data, model and adapter stay local and git-ignored |
+| Conversations on disk | The agent needs the wording, so conversations cannot be masked like stored runs. They stay in their own git-ignored database for 3 days at most; "new conversation" deletes them at once. The number of answers written at the same time is limited (429) |
+| Online check-in | Booking code and last name are sent only in POST bodies, never in an address. The same error for a wrong code and a wrong name; 10 wrong attempts in 5 minutes lead to 429. On the guest's device the key stays in local storage and can be removed |
+| Room control | Simulated devices, no real door. A guest can only switch the room they are bound to; limits (temperature, times) are checked in code, not by the model |
+| Big orders | Every part is checked before the dialog and again inside the bookings. If one part fails or the power goes off halfway, everything already booked is taken back |
+| Prices and shifts | The forecast and the shift planner only make proposals. Prices and shifts change when a member of the team accepts them; confirmed bookings keep their price |
+| Mood of guests | Only upset messages leave a signal: the strength and a quote of at most 160 characters (no quote if the text contains contact or payment data). Deleted after 48 hours, visible to the team only. Every signal comes with its reason; a gesture is always given by a person |
+| Knowledge entries | Facts come from a person; the model only words them, and code refuses numbers or "free of charge" that the person has not written. Entries stay in a git-ignored folder next to the documents of the repository and can be removed |
+| Self-improvement | The model may propose one short rule; code refuses rules that touch the safety rules, name tools or contain numbers. A rule is tested against attacks as well and goes live only when a person adopts it; it can be taken back at any time |
+| Time travel | Continues a stored run in memory on a copy of the database; nothing reaches the hotel. Lab-only |
+| Own small model | Separate process, bound to 127.0.0.1 on a random port, ends with the app. Works only with the exact weights that passed the exam; every answer is checked in code; questions are not logged |
 | Error handling | Generic error messages to clients; details only in local logs/traces |
 | Production mode | `APP_ENV=production` disables `/docs`, `/openapi.json` and all lab endpoints (traces, booking lists) |
 | Dependencies | Dependabot for pip, npm and GitHub Actions; least-privilege CI permissions |
@@ -50,8 +60,8 @@ Please do **not** open a public issue. Use GitHub's
 - **No authentication.** The simulated "logged-in guest" is a request field. Lab endpoints are therefore only
   enabled in development. Before any public deployment, real guest authentication and an authenticated
   admin area are required.
-- **No rate limiting** yet – LLM calls are expensive; add a limiter (or a reverse proxy limit) before exposing the API.
+- **No rate limiting per guest** yet – only the number of simultaneous answers is limited. LLM calls are expensive; add a limiter (or a reverse proxy limit) before exposing the API.
 - **Prompt injection** can still influence the model's wording; it cannot bypass server-side checks
   (room binding, tool allow-lists, validation, limits, human-in-the-loop confirmations).
-- Short-term memory lives in process memory and is lost on restart; long-term preferences persist in the local SQLite database (git-ignored).
+- Long-term preferences persist in the local SQLite database (git-ignored), unencrypted.
 - Allergies are health data (a special category under GDPR). This demo stores them only with explicit consent and only fictional guests exist; a real deployment would additionally need a legal basis, retention limits and access control.

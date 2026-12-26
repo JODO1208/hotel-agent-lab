@@ -6,6 +6,7 @@ Docs: http://localhost:8010/docs
 
 import asyncio
 import logging
+from datetime import date
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
@@ -14,6 +15,9 @@ from langchain_core.embeddings import Embeddings
 from langchain_core.language_models import BaseChatModel
 from langgraph.checkpoint.memory import InMemorySaver
 
+from app.agent.live_runs import RunHub
+from app.agent.memory import DiskSaver
+from app.agent.prompts import render_system_prompt
 from app.agent.trace import TraceStore
 from app.api import chat, demo, evals, health, hotel, rag, voice
 from app.api import integrations as integrations_api
@@ -27,8 +31,10 @@ from app.config import Settings, get_settings
 from app.db.connection import connect, create_schema, is_initialized
 from app.db.seed import build_database
 from app.evals.store import EvalStore
+from app.llm.providers import WarmUp
 from app.observability import PersistentTraceStore
 from app.integrations.services import Integrations, build_integrations
+from app.llm import small
 from app.services import build_services
 from app.voice.transcriber import Transcriber, WhisperTranscriber
 
@@ -90,6 +96,23 @@ async def _hotel_loop(settings: Settings) -> None:
         finally:
             conn.close()
 
+    def wake_market() -> None:
+        """Version 12: a hotel from an earlier version has only a handful of bookings ahead. Without waiting for midnight, guests start to book."""
+        from app.hotel import clock, demand, simulation
+
+        conn = connect(settings.database_path)
+        try:
+            today = clock.now(conn).date()
+            if demand.nearly_empty(conn, today):
+                log.info("The market wakes up: %d new bookings", len(simulation.start_day(conn, today)))
+        finally:
+            conn.close()
+
+    if settings.real_time_clock:
+        try:
+            await asyncio.to_thread(wake_market)
+        except Exception as exc:  # noqa: BLE001
+            log.warning("No bookings from the market: %s", exc)
     while True:
         try:
             delay = await asyncio.to_thread(run)
@@ -97,6 +120,18 @@ async def _hotel_loop(settings: Settings) -> None:
             log.warning("Hotel loop failed: %s", exc)
             delay = 5.0
         await asyncio.sleep(delay)
+
+
+def _finish_plans(settings: Settings) -> None:
+    """Version 12: a big order that a power failure cut in half is taken back."""
+    from app.hotel import big_plan
+
+    conn = connect(settings.database_path)
+    try:
+        if n := big_plan.recover(conn):
+            log.warning("%d unfinished plan(s) taken back", n)
+    finally:
+        conn.close()
 
 
 async def _guest_loop(app: FastAPI, settings: Settings) -> None:
@@ -216,6 +251,17 @@ async def _learning_loop(app: FastAPI, settings: Settings) -> None:
             log.warning("Router learning failed: %s", exc)
 
 
+def _tone_listener(settings: Settings):
+    """Version 12: every message of a guest in the house is checked for its tone, after the answer has gone out."""
+    from functools import partial
+
+    from app.agent.tone import ToneDetector, listen
+    from app.llm.providers import get_embeddings
+
+    detector = ToneDetector.from_settings(settings, get_embeddings(settings))
+    return partial(listen, detector, connect=lambda: connect(settings.database_path)) if detector else None
+
+
 def _build_speaker(settings: Settings):
     """Piper is optional (GPL, separate program): without it – or without voices – the browser reads aloud."""
     from app.voice.speaker import Speaker, piper_installed
@@ -248,12 +294,16 @@ def create_app(
     async def lifespan(app: FastAPI):
         ensure_database(settings)
         sync_clock(settings)
-        # Short-term memory: conversation state per session (thread_id), kept in RAM.
-        app.state.checkpointer = InMemorySaver()
+        _finish_plans(settings)  # Version 12: before anybody can book
+        # Short-term memory: conversation state per session (thread_id). Version 12: on disk, so a restart forgets nothing.
+        keep = settings.conversation_retention_days
+        app.state.checkpointer = DiskSaver(settings.conversation_db_path, keep) if keep > 0 else InMemorySaver()
+        app.state.hub = RunHub()  # Version 12: answers go on when the page is closed
         app.state.traces = PersistentTraceStore(settings.trace_db_path, settings.trace_retention_days) \
             if settings.trace_retention_days > 0 else TraceStore()
         app.state.settings = settings
-        app.state.session_rooms = {}  # session_id -> room, see api/chat.py
+        # session_id -> room, see api/chat.py
+        app.state.session_rooms = app.state.checkpointer.rooms() if isinstance(app.state.checkpointer, DiskSaver) else {}
         app.state.evals = EvalStore(settings.eval_dir)
         app.state.eval_task = None
         app.state.transcriber = transcriber or _build_transcriber(settings)
@@ -268,23 +318,31 @@ def create_app(
         )
         app.state.runner = services.runner
         app.state.chat_model = services.model
+        if chat_model is None and settings.team_enabled:
+            app.state.runner.listener = await asyncio.to_thread(_tone_listener, settings)
+        app.state.warm_up = WarmUp(services.model, lambda: render_system_prompt(date.today().isoformat(), "", None, None))
         app.state.agent_mode = settings.agent_mode
         app.state.knowledge = services.knowledge
         app.state.knowledge_error = services.knowledge_error
         guest_loop = asyncio.create_task(_guest_loop(app, settings)) if settings.team_enabled else None
+        own_model = asyncio.create_task(small.start(settings)) if chat_model is None else None  # Version 12: takes a few seconds, nobody waits for it
         learning = settings.router_learning and settings.intent_router != "llm" and chat_model is None
         learning_loop = asyncio.create_task(_learning_loop(app, settings)) if learning else None
         try:
             yield
         finally:
-            for task in (hotel_loop, guest_loop, learning_loop):
+            small.stop()
+            for task in (hotel_loop, guest_loop, learning_loop, own_model):
                 if task:
                     task.cancel()
+            await app.state.hub.close()
+            if isinstance(app.state.checkpointer, DiskSaver):
+                app.state.checkpointer.close()
 
     production = settings.app_env == "production"
     app = FastAPI(
         title=settings.app_name,
-        version="0.33.0",
+        version="0.34.0",
         lifespan=lifespan,
         # Interactive docs reveal the whole API surface – development only.
         docs_url=None if production else "/docs",

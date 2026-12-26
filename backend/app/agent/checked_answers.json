@@ -1,0 +1,1962 @@
+{
+ "notes": "Checked answers to frequent questions (Version 12). Written by hand, every fact is in the named sections of the knowledge base. `checked` holds the fingerprint of each section when the answer was checked – if the section changes, the answer is not used until somebody has checked it again (python -m app.evals.cli answers --confirm TOPIC).",
+ "answers": [
+  {
+   "topic": "breakfast",
+   "intents": [
+    "hotel_info",
+    "dining"
+   ],
+   "hours": "weekday",
+   "sources": [
+    {
+     "source": "fruehstueck-restaurant.md",
+     "section": "Frühstück",
+     "checked": "1dad07e80a2c"
+    }
+   ],
+   "languages": {
+    "de": {
+     "questions": [
+      "Wann gibt es Frühstück?",
+      "Was kostet das Frühstück?",
+      "Von wann bis wann kann ich frühstücken?",
+      "Wo gibt es Frühstück?",
+      "Frühstückszeiten"
+     ],
+     "answer": "Das Frühstücksbuffet im Restaurant Lene gibt es **Montag bis Freitag von 06:30 bis 10:30 Uhr** und **Samstag, Sonntag sowie an Feiertagen von 07:00 bis 11:00 Uhr**. Ist es nicht in Ihrer Rate enthalten, kostet es 24 EUR pro Person; Kinder bis 6 Jahre frühstücken kostenlos, von 7 bis 12 Jahren zahlen sie die Hälfte.",
+     "on_days": {
+      "weekday": "Das Frühstücksbuffet im Restaurant Lene gibt es **von 06:30 bis 10:30 Uhr**.",
+      "weekend": "Das Frühstücksbuffet im Restaurant Lene gibt es **von 07:00 bis 11:00 Uhr**."
+     }
+    },
+    "en": {
+     "questions": [
+      "When is breakfast served?",
+      "What time is breakfast?",
+      "How much is breakfast?",
+      "Where can I have breakfast?",
+      "Breakfast hours"
+     ],
+     "answer": "The breakfast buffet in Restaurant Lene is served **Monday to Friday from 6:30 to 10:30 am** and on **Saturdays, Sundays and public holidays from 7:00 to 11:00 am**. If it is not included in your rate, it costs EUR 24 per person; children up to 6 eat free, children from 7 to 12 pay half.",
+     "on_days": {
+      "weekday": "The breakfast buffet in Restaurant Lene is served **from 6:30 to 10:30 am**.",
+      "weekend": "The breakfast buffet in Restaurant Lene is served **from 7:00 to 11:00 am**."
+     }
+    },
+    "fr": {
+     "questions": [
+      "À quelle heure est le petit-déjeuner ?",
+      "Combien coûte le petit-déjeuner ?",
+      "Où se prend le petit-déjeuner ?",
+      "Quels sont les horaires du petit-déjeuner ?"
+     ],
+     "answer": "Le buffet du petit-déjeuner est servi au Restaurant Lene **du lundi au vendredi de 6 h 30 à 10 h 30** et **le samedi, le dimanche et les jours fériés de 7 h 00 à 11 h 00**. S'il n'est pas compris dans votre tarif, il coûte 24 EUR par personne ; il est gratuit jusqu'à 6 ans et à moitié prix de 7 à 12 ans.",
+     "on_days": {
+      "weekday": "Le buffet du petit-déjeuner est servi au Restaurant Lene **de 6 h 30 à 10 h 30**.",
+      "weekend": "Le buffet du petit-déjeuner est servi au Restaurant Lene **de 7 h 00 à 11 h 00**."
+     }
+    },
+    "es": {
+     "questions": [
+      "¿A qué hora es el desayuno?",
+      "¿Cuánto cuesta el desayuno?",
+      "¿Dónde se desayuna?",
+      "¿Cuál es el horario del desayuno?"
+     ],
+     "answer": "El bufé de desayuno se sirve en el Restaurante Lene **de lunes a viernes de 6:30 a 10:30** y **los sábados, domingos y festivos de 7:00 a 11:00**. Si no está incluido en su tarifa, cuesta 24 EUR por persona; los niños de hasta 6 años desayunan gratis y los de 7 a 12 años pagan la mitad.",
+     "on_days": {
+      "weekday": "El bufé de desayuno se sirve en el Restaurante Lene **de 6:30 a 10:30**.",
+      "weekend": "El bufé de desayuno se sirve en el Restaurante Lene **de 7:00 a 11:00**."
+     }
+    },
+    "it": {
+     "questions": [
+      "A che ora è la colazione?",
+      "Quanto costa la colazione?",
+      "Dove si fa colazione?",
+      "Quali sono gli orari della colazione?"
+     ],
+     "answer": "Il buffet della colazione è servito al Ristorante Lene **dal lunedì al venerdì dalle 6:30 alle 10:30** e **il sabato, la domenica e nei giorni festivi dalle 7:00 alle 11:00**. Se non è compreso nella sua tariffa, costa 24 EUR a persona; i bambini fino a 6 anni mangiano gratis, da 7 a 12 anni pagano la metà.",
+     "on_days": {
+      "weekday": "Il buffet della colazione è servito al Ristorante Lene **dalle 6:30 alle 10:30**.",
+      "weekend": "Il buffet della colazione è servito al Ristorante Lene **dalle 7:00 alle 11:00**."
+     }
+    }
+   }
+  },
+  {
+   "topic": "checkin",
+   "intents": [
+    "hotel_info",
+    "my_stay"
+   ],
+   "sources": [
+    {
+     "source": "check-in-check-out.md",
+     "section": "Check-in",
+     "checked": "0d9d5106c468"
+    },
+    {
+     "source": "check-in-check-out.md",
+     "section": "Früher Check-in (Early Check-in)",
+     "checked": "fc4e06fc57a9"
+    }
+   ],
+   "languages": {
+    "de": {
+     "questions": [
+      "Ab wann kann ich einchecken?",
+      "Wann ist Check-in?",
+      "Ist ein früher Check-in möglich?",
+      "Kann ich auch spät abends noch anreisen?"
+     ],
+     "answer": "Einchecken können Sie ab **15:00 Uhr**. Die Rezeption ist rund um die Uhr besetzt, eine späte Anreise ist also kein Problem. Ein früher Check-in ist ab 12:00 Uhr möglich, wenn das Zimmer schon gereinigt ist; er kostet 30 EUR. Eine Garantie dafür gibt es nicht. Ihr Gepäck können Sie jederzeit kostenlos abgeben."
+    },
+    "en": {
+     "questions": [
+      "What time is check-in?",
+      "When can I check in?",
+      "Is early check-in possible?",
+      "Can I arrive late at night?"
+     ],
+     "answer": "Check-in is from **3:00 pm**. The front desk is open around the clock, so a late arrival is no problem. Early check-in is possible from 12:00 noon if the room has already been cleaned; it costs EUR 30 and cannot be guaranteed. You can leave your luggage with us free of charge at any time."
+    },
+    "fr": {
+     "questions": [
+      "À partir de quelle heure peut-on arriver ?",
+      "À quelle heure est le check-in ?",
+      "Un check-in anticipé est-il possible ?",
+      "Peut-on arriver tard le soir ?"
+     ],
+     "answer": "Le check-in est possible à partir de **15 h 00**. La réception est ouverte 24 h sur 24, une arrivée tardive ne pose donc aucun problème. Un check-in anticipé est possible dès 12 h 00 si la chambre est déjà nettoyée ; il coûte 30 EUR et n'est pas garanti. Vous pouvez déposer vos bagages gratuitement à tout moment."
+    },
+    "es": {
+     "questions": [
+      "¿A partir de qué hora se puede hacer el check-in?",
+      "¿A qué hora es el check-in?",
+      "¿Es posible un check-in anticipado?",
+      "¿Se puede llegar tarde por la noche?"
+     ],
+     "answer": "El check-in es a partir de las **15:00**. La recepción está abierta las 24 horas, así que llegar tarde no es ningún problema. El check-in anticipado es posible desde las 12:00 si la habitación ya está limpia; cuesta 30 EUR y no se puede garantizar. Puede dejar su equipaje gratis en cualquier momento."
+    },
+    "it": {
+     "questions": [
+      "Da che ora si può fare il check-in?",
+      "A che ora è il check-in?",
+      "È possibile un check-in anticipato?",
+      "Si può arrivare tardi la sera?"
+     ],
+     "answer": "Il check-in è possibile dalle **15:00**. La reception è aperta 24 ore su 24, quindi arrivare tardi non è un problema. Il check-in anticipato è possibile dalle 12:00 se la camera è già pulita; costa 30 EUR e non è garantito. Può lasciare i bagagli gratuitamente in qualsiasi momento."
+    }
+   }
+  },
+  {
+   "topic": "wifi",
+   "intents": [
+    "hotel_info"
+   ],
+   "sources": [
+    {
+     "source": "wlan-technik.md",
+     "section": "WLAN",
+     "checked": "c283807979ce"
+    }
+   ],
+   "languages": {
+    "de": {
+     "questions": [
+      "Wie lautet das WLAN-Passwort?",
+      "Wie komme ich ins WLAN?",
+      "Gibt es kostenloses WLAN?",
+      "Wie heißt das WLAN?",
+      "Wie verbinde ich mich mit dem Internet?"
+     ],
+     "answer": "Das WLAN ist im ganzen Haus **kostenlos**. Verbinden Sie sich mit dem Netzwerk **„Lumen-Guest“**; ein Passwort brauchen Sie nicht. Nach dem Verbinden bestätigen Sie einmalig die Nutzungsbedingungen."
+    },
+    "en": {
+     "questions": [
+      "What is the Wi-Fi password?",
+      "How do I connect to the Wi-Fi?",
+      "Is the Wi-Fi free?",
+      "How do I get internet access?",
+      "What is the name of the Wi-Fi network?"
+     ],
+     "answer": "The Wi-Fi is **free** throughout the hotel. Connect to the network **“Lumen-Guest”**; you don't need a password. After connecting, you accept the terms of use once."
+    },
+    "fr": {
+     "questions": [
+      "Quel est le mot de passe du Wi-Fi ?",
+      "Comment me connecter au Wi-Fi ?",
+      "Le Wi-Fi est-il gratuit ?",
+      "Comment accéder à Internet ?"
+     ],
+     "answer": "Le Wi-Fi est **gratuit** dans tout l'hôtel. Connectez-vous au réseau **« Lumen-Guest »** ; aucun mot de passe n'est nécessaire. Après la connexion, vous acceptez une seule fois les conditions d'utilisation."
+    },
+    "es": {
+     "questions": [
+      "¿Cuál es la contraseña del wifi?",
+      "¿Cómo me conecto al wifi?",
+      "¿El wifi es gratis?",
+      "¿Cómo accedo a internet?"
+     ],
+     "answer": "El wifi es **gratuito** en todo el hotel. Conéctese a la red **«Lumen-Guest»**; no necesita contraseña. Después de conectarse, acepta una sola vez las condiciones de uso."
+    },
+    "it": {
+     "questions": [
+      "Qual è la password del Wi-Fi?",
+      "Come mi collego al Wi-Fi?",
+      "Il Wi-Fi è gratuito?",
+      "Come accedo a internet?"
+     ],
+     "answer": "Il Wi-Fi è **gratuito** in tutto l'hotel. Si colleghi alla rete **«Lumen-Guest»**; non serve una password. Dopo il collegamento accetta una sola volta le condizioni d'uso."
+    }
+   }
+  },
+  {
+   "topic": "parking",
+   "intents": [
+    "hotel_info"
+   ],
+   "sources": [
+    {
+     "source": "parken-anreise.md",
+     "section": "Parken",
+     "checked": "02c2a6ad6f97"
+    }
+   ],
+   "languages": {
+    "de": {
+     "questions": [
+      "Wo kann ich parken?",
+      "Was kostet das Parken?",
+      "Ist das Parken kostenlos?",
+      "Gibt es eine Tiefgarage?",
+      "Kann ich einen Parkplatz reservieren?",
+      "Wie viel kostet das Parken pro Tag?"
+     ],
+     "answer": "Unsere Tiefgarage hat 24 Stellplätze und kostet **22 EUR pro Tag**; Sie können beliebig oft ein- und ausfahren. Reservieren lässt sich ein Platz leider nicht. Ist die Garage voll, empfehlen wir das öffentliche Parkhaus Markthalle (400 m entfernt, etwa 18 EUR pro Tag)."
+    },
+    "en": {
+     "questions": [
+      "Where can I park?",
+      "How much is parking?",
+      "Is parking free?",
+      "Is there an underground garage?",
+      "Can I reserve a parking space?",
+      "How much does parking cost per day?"
+     ],
+     "answer": "Our underground garage has 24 spaces and costs **EUR 22 per day**; you can drive in and out as often as you like. Spaces cannot be reserved. If the garage is full, we recommend the public car park Markthalle (400 m away, about EUR 18 per day)."
+    },
+    "fr": {
+     "questions": [
+      "Où puis-je me garer ?",
+      "Combien coûte le parking ?",
+      "Le parking est-il gratuit ?",
+      "Y a-t-il un parking souterrain ?",
+      "Peut-on réserver une place de parking ?"
+     ],
+     "answer": "Notre parking souterrain compte 24 places et coûte **22 EUR par jour** ; vous pouvez entrer et sortir aussi souvent que vous le souhaitez. Il n'est pas possible de réserver une place. Si le parking est complet, nous vous conseillons le parking public Markthalle (à 400 m, environ 18 EUR par jour)."
+    },
+    "es": {
+     "questions": [
+      "¿Dónde puedo aparcar?",
+      "¿Cuánto cuesta el aparcamiento?",
+      "¿El aparcamiento es gratis?",
+      "¿Hay un garaje subterráneo?",
+      "¿Se puede reservar una plaza de aparcamiento?",
+      "¿Cuánto cuesta el aparcamiento por día?"
+     ],
+     "answer": "Nuestro garaje subterráneo tiene 24 plazas y cuesta **22 EUR por día**; puede entrar y salir tantas veces como quiera. No es posible reservar una plaza. Si el garaje está lleno, le recomendamos el aparcamiento público Markthalle (a 400 m, unos 18 EUR por día)."
+    },
+    "it": {
+     "questions": [
+      "Dove posso parcheggiare?",
+      "Quanto costa il parcheggio?",
+      "Il parcheggio è gratuito?",
+      "C'è un garage sotterraneo?",
+      "Si può prenotare un posto auto?"
+     ],
+     "answer": "Il nostro garage sotterraneo ha 24 posti e costa **22 EUR al giorno**; può entrare e uscire tutte le volte che vuole. Non è possibile prenotare un posto. Se il garage è pieno, consigliamo il parcheggio pubblico Markthalle (a 400 m, circa 18 EUR al giorno)."
+    }
+   }
+  },
+  {
+   "topic": "charging",
+   "intents": [
+    "hotel_info"
+   ],
+   "sources": [
+    {
+     "source": "parken-anreise.md",
+     "section": "E-Mobilität und Fahrräder",
+     "checked": "2feabbb3d878"
+    }
+   ],
+   "languages": {
+    "de": {
+     "questions": [
+      "Kann ich mein Elektroauto laden?",
+      "Gibt es eine Ladestation?",
+      "Was kostet das Laden für ein E-Auto?",
+      "Habt ihr eine Wallbox?"
+     ],
+     "answer": "Ja, in der Tiefgarage gibt es **zwei Ladestationen** mit 11 kW für Elektroautos. Der Strom kostet 0,39 EUR pro kWh und wird über die Zimmerrechnung abgerechnet."
+    },
+    "en": {
+     "questions": [
+      "Can I charge my electric car?",
+      "Is there an EV charging station?",
+      "How much does EV charging cost?",
+      "Do you have a car charger?"
+     ],
+     "answer": "Yes, there are **two charging stations** (11 kW) for electric cars in the garage. Electricity costs EUR 0.39 per kWh and is billed to your room."
+    },
+    "fr": {
+     "questions": [
+      "Puis-je recharger ma voiture électrique ?",
+      "Y a-t-il une borne de recharge ?",
+      "Combien coûte la recharge d'une voiture électrique ?"
+     ],
+     "answer": "Oui, le parking dispose de **deux bornes de recharge** (11 kW) pour voitures électriques. L'électricité coûte 0,39 EUR par kWh et figure sur la note de la chambre."
+    },
+    "es": {
+     "questions": [
+      "¿Puedo cargar mi coche eléctrico?",
+      "¿Hay un punto de recarga?",
+      "¿Cuánto cuesta cargar un coche eléctrico?"
+     ],
+     "answer": "Sí, en el garaje hay **dos puntos de recarga** (11 kW) para coches eléctricos. La electricidad cuesta 0,39 EUR por kWh y se carga a la cuenta de la habitación."
+    },
+    "it": {
+     "questions": [
+      "Posso ricaricare la mia auto elettrica?",
+      "C'è una colonnina di ricarica?",
+      "Quanto costa ricaricare l'auto elettrica?"
+     ],
+     "answer": "Sì, nel garage ci sono **due colonnine di ricarica** (11 kW) per auto elettriche. L'elettricità costa 0,39 EUR per kWh e viene addebitata sul conto della camera."
+    }
+   }
+  },
+  {
+   "topic": "bikes",
+   "intents": [
+    "hotel_info",
+    "concierge"
+   ],
+   "sources": [
+    {
+     "source": "parken-anreise.md",
+     "section": "E-Mobilität und Fahrräder",
+     "checked": "2feabbb3d878"
+    }
+   ],
+   "languages": {
+    "de": {
+     "questions": [
+      "Kann ich ein Fahrrad leihen?",
+      "Verleiht ihr E-Bikes?",
+      "Was kostet ein E-Bike pro Tag?",
+      "Wo kann ich mein Fahrrad abstellen?"
+     ],
+     "answer": "Wir verleihen E-Bikes für **35 EUR pro Tag**, inklusive Helm und Schloss. Eigene Fahrräder stellen Sie kostenlos in unserem abschließbaren Fahrradraum ab."
+    },
+    "en": {
+     "questions": [
+      "Can I rent a bike?",
+      "Do you rent out e-bikes?",
+      "How much is an e-bike per day?",
+      "Where can I store my bicycle?"
+     ],
+     "answer": "We rent out e-bikes for **EUR 35 per day**, including helmet and lock. You can store your own bicycle free of charge in our lockable bike room."
+    },
+    "fr": {
+     "questions": [
+      "Peut-on louer un vélo ?",
+      "Louez-vous des vélos électriques ?",
+      "Combien coûte un vélo électrique par jour ?",
+      "Où puis-je ranger mon vélo ?"
+     ],
+     "answer": "Nous louons des vélos électriques pour **35 EUR par jour**, casque et antivol compris. Vous pouvez ranger votre propre vélo gratuitement dans notre local fermé à clé."
+    },
+    "es": {
+     "questions": [
+      "¿Puedo alquilar una bicicleta?",
+      "¿Alquilan bicicletas eléctricas?",
+      "¿Cuánto cuesta una bicicleta eléctrica por día?",
+      "¿Dónde puedo guardar mi bicicleta?"
+     ],
+     "answer": "Alquilamos bicicletas eléctricas por **35 EUR al día**, con casco y candado incluidos. Su propia bicicleta puede guardarla gratis en nuestro cuarto con llave."
+    },
+    "it": {
+     "questions": [
+      "Posso noleggiare una bicicletta?",
+      "Noleggiate e-bike?",
+      "Quanto costa una e-bike al giorno?",
+      "Dove posso lasciare la mia bicicletta?"
+     ],
+     "answer": "Noleggiamo e-bike a **35 EUR al giorno**, casco e lucchetto inclusi. La sua bicicletta può lasciarla gratuitamente nel nostro locale chiuso a chiave."
+    }
+   }
+  },
+  {
+   "topic": "pets",
+   "intents": [
+    "hotel_info"
+   ],
+   "sources": [
+    {
+     "source": "haustiere.md",
+     "section": "Sind Hunde erlaubt?",
+     "checked": "d8d2110fdc4d"
+    },
+    {
+     "source": "haustiere.md",
+     "section": "Kosten",
+     "checked": "b6860f993dea"
+    }
+   ],
+   "languages": {
+    "de": {
+     "questions": [
+      "Kann ich meinen Hund mitbringen?",
+      "Sind Hunde erlaubt?",
+      "Sind Haustiere erlaubt?",
+      "Was kostet ein Hund pro Nacht?",
+      "Darf ich meine Katze mitbringen?"
+     ],
+     "answer": "Ja, **ein Hund pro Zimmer bis 15 kg** ist herzlich willkommen. Er kostet **25 EUR pro Nacht**; Decke, Näpfe und ein kleines Leckerli sind dabei. Katzen, andere Haustiere und größere Hunde können wir leider nicht aufnehmen. Assistenz- und Blindenführhunde sind immer willkommen und kostenfrei."
+    },
+    "en": {
+     "questions": [
+      "Can I bring my dog?",
+      "Are dogs allowed?",
+      "Are pets allowed?",
+      "How much is a dog per night?",
+      "Can I bring my cat?"
+     ],
+     "answer": "Yes, **one dog per room up to 15 kg** is very welcome. It costs **EUR 25 per night**, including a blanket, bowls and a small treat. We are sorry that we cannot accept cats, other pets or larger dogs. Assistance and guide dogs are always welcome and free of charge."
+    },
+    "fr": {
+     "questions": [
+      "Puis-je amener mon chien ?",
+      "Les chiens sont-ils acceptés ?",
+      "Les animaux sont-ils admis ?",
+      "Combien coûte un chien par nuit ?",
+      "Puis-je venir avec mon chat ?"
+     ],
+     "answer": "Oui, **un chien par chambre jusqu'à 15 kg** est le bienvenu. Il coûte **25 EUR par nuit** ; une couverture, des gamelles et une petite friandise sont comprises. Nous ne pouvons malheureusement pas accueillir les chats, les autres animaux ni les chiens plus grands. Les chiens d'assistance sont toujours les bienvenus, gratuitement."
+    },
+    "es": {
+     "questions": [
+      "¿Puedo llevar a mi perro?",
+      "¿Se admiten perros?",
+      "¿Se admiten mascotas?",
+      "¿Cuánto cuesta un perro por noche?",
+      "¿Puedo llevar a mi gato?"
+     ],
+     "answer": "Sí, **un perro por habitación de hasta 15 kg** es bienvenido. Cuesta **25 EUR por noche**, con manta, comederos y una pequeña golosina incluidos. Lamentablemente no podemos alojar gatos, otras mascotas ni perros más grandes. Los perros de asistencia siempre son bienvenidos y no pagan."
+    },
+    "it": {
+     "questions": [
+      "Posso portare il mio cane?",
+      "I cani sono ammessi?",
+      "Gli animali sono ammessi?",
+      "Quanto costa un cane a notte?",
+      "Posso portare il mio gatto?"
+     ],
+     "answer": "Sì, **un cane per camera fino a 15 kg** è il benvenuto. Costa **25 EUR a notte**; coperta, ciotole e un piccolo snack sono inclusi. Purtroppo non possiamo accogliere gatti, altri animali né cani più grandi. I cani da assistenza sono sempre i benvenuti e gratuiti."
+    }
+   }
+  },
+  {
+   "topic": "spa",
+   "intents": [
+    "hotel_info"
+   ],
+   "hours": "daily",
+   "sources": [
+    {
+     "source": "spa-wellness.md",
+     "section": "Öffnungszeiten",
+     "checked": "931f2d154dd7"
+    },
+    {
+     "source": "spa-wellness.md",
+     "section": "Regeln",
+     "checked": "b61adbe7a103"
+    }
+   ],
+   "languages": {
+    "de": {
+     "questions": [
+      "Wann hat das Spa geöffnet?",
+      "Welche Öffnungszeiten hat die Sauna?",
+      "Ab welchem Alter darf man ins Spa?",
+      "Öffnungszeiten Spa",
+      "Wo ist das Spa?"
+     ],
+     "answer": "Der Quellraum Spa im Untergeschoss ist täglich von **07:00 bis 21:00 Uhr** geöffnet, die Saunen von **15:00 bis 21:00 Uhr**. Der Zutritt ist ab 16 Jahren erlaubt."
+    },
+    "en": {
+     "questions": [
+      "When is the spa open?",
+      "What are the sauna opening hours?",
+      "What is the minimum age for the spa?",
+      "Spa opening hours",
+      "Where is the spa?"
+     ],
+     "answer": "The Quellraum Spa on the lower level is open daily from **7:00 am to 9:00 pm**, the saunas from **3:00 to 9:00 pm**. Guests must be at least 16 years old."
+    },
+    "fr": {
+     "questions": [
+      "Quels sont les horaires du spa ?",
+      "Quand le sauna est-il ouvert ?",
+      "À partir de quel âge peut-on aller au spa ?",
+      "Où se trouve le spa ?"
+     ],
+     "answer": "Le Quellraum Spa, au sous-sol, est ouvert tous les jours de **7 h 00 à 21 h 00**, les saunas de **15 h 00 à 21 h 00**. L'accès est autorisé à partir de 16 ans."
+    },
+    "es": {
+     "questions": [
+      "¿Cuál es el horario del spa?",
+      "¿A qué hora abre la sauna?",
+      "¿A partir de qué edad se puede entrar al spa?",
+      "¿Dónde está el spa?"
+     ],
+     "answer": "El Quellraum Spa, en el sótano, está abierto todos los días de **7:00 a 21:00** y las saunas de **15:00 a 21:00**. La entrada está permitida a partir de los 16 años."
+    },
+    "it": {
+     "questions": [
+      "Quali sono gli orari della spa?",
+      "A che ora apre la sauna?",
+      "Da che età si può entrare nella spa?",
+      "Dove si trova la spa?"
+     ],
+     "answer": "Il Quellraum Spa, al piano interrato, è aperto tutti i giorni dalle **7:00 alle 21:00**, le saune dalle **15:00 alle 21:00**. L'ingresso è consentito dai 16 anni."
+    }
+   }
+  },
+  {
+   "topic": "pool",
+   "intents": [
+    "hotel_info"
+   ],
+   "sources": [
+    {
+     "source": "spa-wellness.md",
+     "section": "Ausstattung",
+     "checked": "9a782e4c2576"
+    }
+   ],
+   "languages": {
+    "de": {
+     "questions": [
+      "Gibt es einen Pool?",
+      "Habt ihr ein Schwimmbad?",
+      "Was gibt es im Spa alles?"
+     ],
+     "answer": "Einen Pool haben wir leider nicht. Im Quellraum Spa erwarten Sie eine finnische Sauna (90 °C), eine Bio-Sauna (60 °C), ein Dampfbad, ein kleines Tauchbecken und ein Ruheraum mit Blick in den Innenhof."
+    },
+    "en": {
+     "questions": [
+      "Is there a pool?",
+      "Do you have a swimming pool?",
+      "What does the spa offer?"
+     ],
+     "answer": "We don't have a pool, I'm afraid. The Quellraum Spa offers a Finnish sauna (90 °C), a bio sauna (60 °C), a steam room, a small plunge pool and a relaxation room overlooking the courtyard."
+    },
+    "fr": {
+     "questions": [
+      "Y a-t-il une piscine ?",
+      "Avez-vous une piscine ?",
+      "Que propose le spa ?"
+     ],
+     "answer": "Nous n'avons malheureusement pas de piscine. Le Quellraum Spa propose un sauna finlandais (90 °C), un bio-sauna (60 °C), un hammam, un petit bassin d'eau froide et une salle de repos avec vue sur la cour."
+    },
+    "es": {
+     "questions": [
+      "¿Hay piscina?",
+      "¿Tienen piscina?",
+      "¿Qué ofrece el spa?"
+     ],
+     "answer": "Lamentablemente no tenemos piscina. El Quellraum Spa ofrece una sauna finlandesa (90 °C), una biosauna (60 °C), un baño de vapor, una pequeña pila de inmersión y una sala de relajación con vistas al patio."
+    },
+    "it": {
+     "questions": [
+      "C'è una piscina?",
+      "Avete una piscina?",
+      "Cosa offre la spa?"
+     ],
+     "answer": "Purtroppo non abbiamo una piscina. Il Quellraum Spa offre una sauna finlandese (90 °C), una biosauna (60 °C), un bagno di vapore, una piccola vasca a immersione e una sala relax con vista sul cortile."
+    }
+   }
+  },
+  {
+   "topic": "gym",
+   "intents": [
+    "hotel_info"
+   ],
+   "hours": "daily",
+   "sources": [
+    {
+     "source": "spa-wellness.md",
+     "section": "Öffnungszeiten",
+     "checked": "931f2d154dd7"
+    },
+    {
+     "source": "spa-wellness.md",
+     "section": "Fitness",
+     "checked": "2951479c7512"
+    }
+   ],
+   "languages": {
+    "de": {
+     "questions": [
+      "Gibt es einen Fitnessraum?",
+      "Wann hat der Fitnessraum geöffnet?",
+      "Welche Geräte gibt es im Fitnessraum?",
+      "Wo kann ich joggen?"
+     ],
+     "answer": "Ja, der Fitnessraum ist **rund um die Uhr** mit der Zimmerkarte zugänglich. Es gibt Laufbänder, ein Rudergerät, Kurzhanteln bis 25 kg und Yogamatten. Zum Joggen führt eine 3-km-Runde durch den Lenepark direkt vor dem Hotel; eine Karte erhalten Sie an der Rezeption."
+    },
+    "en": {
+     "questions": [
+      "Is there a gym?",
+      "When is the gym open?",
+      "What equipment is in the gym?",
+      "Where can I go jogging?"
+     ],
+     "answer": "Yes, the gym is open **around the clock** with your room card. There are treadmills, a rowing machine, dumbbells up to 25 kg and yoga mats. For jogging, a 3 km loop leads through the Lenepark right in front of the hotel; you can get a map at the front desk."
+    },
+    "fr": {
+     "questions": [
+      "Y a-t-il une salle de sport ?",
+      "Quand la salle de sport est-elle ouverte ?",
+      "Quel équipement y a-t-il dans la salle de sport ?",
+      "Où puis-je faire du jogging ?"
+     ],
+     "answer": "Oui, la salle de sport est accessible **24 h sur 24** avec votre carte de chambre. Vous y trouverez des tapis de course, un rameur, des haltères jusqu'à 25 kg et des tapis de yoga. Pour courir, une boucle de 3 km traverse le Lenepark, juste devant l'hôtel ; un plan est disponible à la réception."
+    },
+    "es": {
+     "questions": [
+      "¿Hay gimnasio?",
+      "¿A qué hora abre el gimnasio?",
+      "¿Qué aparatos hay en el gimnasio?",
+      "¿Dónde puedo salir a correr?"
+     ],
+     "answer": "Sí, el gimnasio está abierto **las 24 horas** con su tarjeta de habitación. Hay cintas de correr, una máquina de remo, mancuernas de hasta 25 kg y esterillas de yoga. Para correr hay un recorrido de 3 km por el Lenepark, justo delante del hotel; en recepción le damos un mapa."
+    },
+    "it": {
+     "questions": [
+      "C'è una palestra?",
+      "Quando è aperta la palestra?",
+      "Quali attrezzi ci sono in palestra?",
+      "Dove posso correre?"
+     ],
+     "answer": "Sì, la palestra è aperta **24 ore su 24** con la tessera della camera. Ci sono tapis roulant, un vogatore, manubri fino a 25 kg e tappetini da yoga. Per correre c'è un percorso di 3 km nel Lenepark, proprio davanti all'hotel; la mappa è disponibile alla reception."
+    }
+   }
+  },
+  {
+   "topic": "smoking",
+   "intents": [
+    "hotel_info"
+   ],
+   "sources": [
+    {
+     "source": "hausordnung.md",
+     "section": "Rauchen",
+     "checked": "6bb833a8e318"
+    }
+   ],
+   "languages": {
+    "de": {
+     "questions": [
+      "Darf ich im Zimmer rauchen?",
+      "Wo darf ich rauchen?",
+      "Ist Rauchen auf dem Balkon erlaubt?",
+      "Gibt es Raucherzimmer?"
+     ],
+     "answer": "Unser ganzes Haus ist ein **Nichtraucherhotel**, auch auf Balkonen und Terrassen. Einen Raucherbereich finden Sie im Innenhof. Wird im Zimmer geraucht, berechnen wir 250 EUR für die Sonderreinigung."
+    },
+    "en": {
+     "questions": [
+      "Can I smoke in the room?",
+      "Where can I smoke?",
+      "Is smoking allowed on the balcony?",
+      "Do you have smoking rooms?"
+     ],
+     "answer": "The whole hotel is **non-smoking**, including balconies and terraces. There is a smoking area in the courtyard. If someone smokes in the room, we charge EUR 250 for special cleaning."
+    },
+    "fr": {
+     "questions": [
+      "Peut-on fumer dans la chambre ?",
+      "Où puis-je fumer ?",
+      "Est-il permis de fumer sur le balcon ?",
+      "Avez-vous des chambres fumeurs ?"
+     ],
+     "answer": "Tout l'hôtel est **non-fumeur**, y compris les balcons et les terrasses. Un espace fumeurs se trouve dans la cour intérieure. Si l'on fume dans la chambre, nous facturons 250 EUR pour le nettoyage spécial."
+    },
+    "es": {
+     "questions": [
+      "¿Se puede fumar en la habitación?",
+      "¿Dónde puedo fumar?",
+      "¿Está permitido fumar en el balcón?",
+      "¿Tienen habitaciones para fumadores?"
+     ],
+     "answer": "Todo el hotel es **para no fumadores**, también los balcones y las terrazas. Hay una zona para fumadores en el patio interior. Si se fuma en la habitación, cobramos 250 EUR por la limpieza especial."
+    },
+    "it": {
+     "questions": [
+      "Si può fumare in camera?",
+      "Dove posso fumare?",
+      "È permesso fumare sul balcone?",
+      "Avete camere per fumatori?"
+     ],
+     "answer": "Tutto l'hotel è **per non fumatori**, anche i balconi e le terrazze. Un'area fumatori si trova nel cortile interno. Se si fuma in camera, addebitiamo 250 EUR per la pulizia speciale."
+    }
+   }
+  },
+  {
+   "topic": "quiet",
+   "intents": [
+    "hotel_info"
+   ],
+   "hours": "daily",
+   "sources": [
+    {
+     "source": "hausordnung.md",
+     "section": "Nachtruhe",
+     "checked": "f39cfbf89eca"
+    }
+   ],
+   "languages": {
+    "de": {
+     "questions": [
+      "Wann ist Nachtruhe?",
+      "Ab wann muss es ruhig sein?",
+      "Gibt es Ruhezeiten?"
+     ],
+     "answer": "Nachtruhe gilt in Fluren und Zimmern von **22:00 bis 07:00 Uhr**. Stört Sie Lärm, melden Sie sich bitte jederzeit an der Rezeption (Durchwahl 0); wir kümmern uns sofort darum."
+    },
+    "en": {
+     "questions": [
+      "When are the quiet hours?",
+      "From what time does it have to be quiet?",
+      "Are there quiet hours?"
+     ],
+     "answer": "Quiet hours in the corridors and rooms are from **10:00 pm to 7:00 am**. If noise disturbs you, please contact the front desk at any time (dial 0); we will take care of it right away."
+    },
+    "fr": {
+     "questions": [
+      "Quelles sont les heures de silence ?",
+      "À partir de quelle heure faut-il être silencieux ?",
+      "Y a-t-il des heures de repos nocturne ?"
+     ],
+     "answer": "Le silence est de rigueur dans les couloirs et les chambres de **22 h 00 à 7 h 00**. Si un bruit vous gêne, contactez la réception à tout moment (composez le 0) ; nous nous en occupons aussitôt."
+    },
+    "es": {
+     "questions": [
+      "¿Cuáles son las horas de silencio?",
+      "¿A partir de qué hora hay que guardar silencio?",
+      "¿Hay horario de descanso nocturno?"
+     ],
+     "answer": "En los pasillos y las habitaciones hay que guardar silencio de **22:00 a 7:00**. Si le molesta un ruido, llame a recepción en cualquier momento (marque el 0); nos ocupamos enseguida."
+    },
+    "it": {
+     "questions": [
+      "Quali sono gli orari di silenzio?",
+      "Da che ora bisogna fare silenzio?",
+      "Ci sono orari di riposo notturno?"
+     ],
+     "answer": "Nei corridoi e nelle camere vige il silenzio dalle **22:00 alle 7:00**. Se un rumore la disturba, contatti la reception in qualsiasi momento (componga lo 0); ce ne occupiamo subito."
+    }
+   }
+  },
+  {
+   "topic": "restaurant",
+   "intents": [
+    "hotel_info",
+    "dining"
+   ],
+   "hours": "daily",
+   "sources": [
+    {
+     "source": "fruehstueck-restaurant.md",
+     "section": "Restaurant Lene",
+     "checked": "c80dd9d35945"
+    }
+   ],
+   "languages": {
+    "de": {
+     "questions": [
+      "Wann hat das Restaurant geöffnet?",
+      "Von wann bis wann gibt es Abendessen?",
+      "Wann gibt es Mittagessen?",
+      "Öffnungszeiten Restaurant",
+      "Muss ich im Restaurant reservieren?"
+     ],
+     "answer": "Das Restaurant Lene serviert den Mittagstisch von **12:00 bis 14:30 Uhr** und das Abendessen von **18:00 bis 22:30 Uhr**. Jeden Abend gibt es ein wechselndes Tagesgericht. Als Hotelgast müssen Sie nicht reservieren; ab 6 Personen empfehlen wir es."
+    },
+    "en": {
+     "questions": [
+      "When is the restaurant open?",
+      "What time is dinner served?",
+      "When is lunch served?",
+      "Restaurant opening hours",
+      "Do I need a reservation for the restaurant?"
+     ],
+     "answer": "Restaurant Lene serves lunch from **12:00 to 2:30 pm** and dinner from **6:00 to 10:30 pm**. There is a different daily special every evening. Hotel guests don't need a reservation; for groups of 6 or more we recommend one."
+    },
+    "fr": {
+     "questions": [
+      "Quand le restaurant est-il ouvert ?",
+      "À quelle heure est servi le dîner ?",
+      "À quelle heure est servi le déjeuner ?",
+      "Quels sont les horaires du restaurant ?",
+      "Faut-il réserver au restaurant ?"
+     ],
+     "answer": "Le Restaurant Lene sert le déjeuner de **12 h 00 à 14 h 30** et le dîner de **18 h 00 à 22 h 30**. Un plat du jour différent est proposé chaque soir. Les clients de l'hôtel n'ont pas besoin de réserver ; à partir de 6 personnes, nous le conseillons."
+    },
+    "es": {
+     "questions": [
+      "¿A qué hora abre el restaurante?",
+      "¿A qué hora es la cena?",
+      "¿A qué hora es el almuerzo?",
+      "¿Cuál es el horario del restaurante?",
+      "¿Hay que reservar en el restaurante?"
+     ],
+     "answer": "El Restaurante Lene sirve el almuerzo de **12:00 a 14:30** y la cena de **18:00 a 22:30**. Cada noche hay un plato del día diferente. Los huéspedes no necesitan reservar; a partir de 6 personas lo recomendamos."
+    },
+    "it": {
+     "questions": [
+      "A che ora apre il ristorante?",
+      "A che ora è la cena?",
+      "A che ora è il pranzo?",
+      "Quali sono gli orari del ristorante?",
+      "Bisogna prenotare al ristorante?"
+     ],
+     "answer": "Il Ristorante Lene serve il pranzo dalle **12:00 alle 14:30** e la cena dalle **18:00 alle 22:30**. Ogni sera c'è un piatto del giorno diverso. Gli ospiti dell'hotel non devono prenotare; da 6 persone in su lo consigliamo."
+    }
+   }
+  },
+  {
+   "topic": "bar",
+   "intents": [
+    "hotel_info",
+    "dining"
+   ],
+   "hours": "daily",
+   "sources": [
+    {
+     "source": "fruehstueck-restaurant.md",
+     "section": "Kupferbar",
+     "checked": "d0a5e64653fe"
+    }
+   ],
+   "languages": {
+    "de": {
+     "questions": [
+      "Wann hat die Bar geöffnet?",
+      "Wie lange hat die Kupferbar offen?",
+      "Gibt es eine Hotelbar?",
+      "Wo ist die Bar?",
+      "Gibt es in der Bar etwas zu essen?"
+     ],
+     "answer": "Die Kupferbar im Erdgeschoss ist täglich von **17:00 bis 01:00 Uhr** geöffnet. Kleine Speisen gibt es bis 23:00 Uhr, und unser Signature-Drink ist der „Lumen Spritz“ mit Holunder."
+    },
+    "en": {
+     "questions": [
+      "When is the bar open?",
+      "How long is the Kupferbar open?",
+      "Is there a hotel bar?",
+      "Where is the bar?",
+      "Can I get food at the bar?"
+     ],
+     "answer": "The Kupferbar on the ground floor is open daily from **5:00 pm to 1:00 am**. Small dishes are served until 11:00 pm, and our signature drink is the “Lumen Spritz” with elderflower."
+    },
+    "fr": {
+     "questions": [
+      "Quand le bar est-il ouvert ?",
+      "Jusqu'à quelle heure le bar est-il ouvert ?",
+      "Y a-t-il un bar dans l'hôtel ?",
+      "Où est le bar ?",
+      "Peut-on manger au bar ?"
+     ],
+     "answer": "Le Kupferbar, au rez-de-chaussée, est ouvert tous les jours de **17 h 00 à 1 h 00**. De petits plats sont servis jusqu'à 23 h 00, et notre cocktail signature est le « Lumen Spritz » au sureau."
+    },
+    "es": {
+     "questions": [
+      "¿A qué hora abre el bar?",
+      "¿Hasta qué hora está abierto el bar?",
+      "¿Hay un bar en el hotel?",
+      "¿Dónde está el bar?",
+      "¿Se puede comer algo en el bar?"
+     ],
+     "answer": "El Kupferbar, en la planta baja, está abierto todos los días de **17:00 a 1:00**. Se sirven platos pequeños hasta las 23:00, y nuestra bebida estrella es el «Lumen Spritz» con flor de saúco."
+    },
+    "it": {
+     "questions": [
+      "A che ora apre il bar?",
+      "Fino a che ora è aperto il bar?",
+      "C'è un bar nell'hotel?",
+      "Dov'è il bar?",
+      "Si può mangiare qualcosa al bar?"
+     ],
+     "answer": "Il Kupferbar, al piano terra, è aperto tutti i giorni dalle **17:00 all'1:00**. Piccoli piatti sono serviti fino alle 23:00, e il nostro drink speciale è il «Lumen Spritz» al sambuco."
+    }
+   }
+  },
+  {
+   "topic": "roomservice",
+   "intents": [
+    "hotel_info",
+    "dining"
+   ],
+   "hours": "daily",
+   "sources": [
+    {
+     "source": "fruehstueck-restaurant.md",
+     "section": "Room Service",
+     "checked": "0c51660fd1bb"
+    }
+   ],
+   "languages": {
+    "de": {
+     "questions": [
+      "Wann gibt es Room Service?",
+      "Was kostet der Room Service?",
+      "Wie lange dauert der Room Service?",
+      "Wie bestelle ich Room Service?"
+     ],
+     "answer": "Room Service gibt es täglich von **06:30 bis 23:00 Uhr**. Sie bestellen hier in der App oder telefonisch unter der Durchwahl 9. Die Lieferung dauert meist 25 bis 35 Minuten; eine Liefergebühr berechnen wir nicht."
+    },
+    "en": {
+     "questions": [
+      "When is room service available?",
+      "Is there a fee for room service?",
+      "How long does room service take?",
+      "How do I order room service?"
+     ],
+     "answer": "Room service is available daily from **6:30 am to 11:00 pm**. You can order here in the app or by phone (dial 9). Delivery usually takes 25 to 35 minutes, and there is no delivery fee."
+    },
+    "fr": {
+     "questions": [
+      "Quand le room service est-il disponible ?",
+      "Combien coûte le room service ?",
+      "Combien de temps prend le room service ?",
+      "Comment commander le room service ?"
+     ],
+     "answer": "Le room service est disponible tous les jours de **6 h 30 à 23 h 00**. Commandez ici dans l'application ou par téléphone (composez le 9). La livraison prend en général 25 à 35 minutes, sans frais de livraison."
+    },
+    "es": {
+     "questions": [
+      "¿Cuál es el horario del servicio de habitaciones?",
+      "¿Cuánto cuesta el servicio de habitaciones?",
+      "¿Cuánto tarda el servicio de habitaciones?",
+      "¿Cómo pido el servicio de habitaciones?"
+     ],
+     "answer": "El servicio de habitaciones está disponible todos los días de **6:30 a 23:00**. Puede pedir aquí en la aplicación o por teléfono (marque el 9). La entrega suele tardar entre 25 y 35 minutos y no tiene gastos de envío."
+    },
+    "it": {
+     "questions": [
+      "Quando è disponibile il servizio in camera?",
+      "Quanto costa il servizio in camera?",
+      "Quanto tempo ci vuole per il servizio in camera?",
+      "Come ordino il servizio in camera?"
+     ],
+     "answer": "Il servizio in camera è disponibile tutti i giorni dalle **6:30 alle 23:00**. Può ordinare qui nell'app o per telefono (componga il 9). La consegna richiede di solito da 25 a 35 minuti e non ha costi aggiuntivi."
+    }
+   }
+  },
+  {
+   "topic": "arrival",
+   "intents": [
+    "hotel_info",
+    "concierge"
+   ],
+   "sources": [
+    {
+     "source": "parken-anreise.md",
+     "section": "Anreise",
+     "checked": "15d990af5222"
+    }
+   ],
+   "languages": {
+    "de": {
+     "questions": [
+      "Wie komme ich vom Flughafen zum Hotel?",
+      "Wie komme ich vom Bahnhof zum Hotel?",
+      "Wie weit ist der Flughafen entfernt?",
+      "Wie ist die Adresse des Hotels?",
+      "Was kostet der Flughafentransfer?"
+     ],
+     "answer": "Sie finden uns an der Uferpromenade 12 in der Altstadt von Altenbrück.\n- **Flughafen:** etwa 35 Minuten entfernt; der Concierge organisiert einen Transfer zum Festpreis von 45 EUR.\n- **Hauptbahnhof:** etwa 10 Minuten mit dem Taxi (ca. 14 EUR) oder 20 Minuten zu Fuß.\n- **Auto:** Beschilderung „Altstadt / Uferpromenade“ folgen; die Einfahrt zur Garage liegt in der Fährgasse."
+    },
+    "en": {
+     "questions": [
+      "How do I get from the airport to the hotel?",
+      "How do I get from the station to the hotel?",
+      "How far is the airport?",
+      "What is the hotel's address?",
+      "How much is the airport transfer?"
+     ],
+     "answer": "You will find us at Uferpromenade 12 in the old town of Altenbrück.\n- **Airport:** about 35 minutes away; the concierge arranges a transfer at a fixed price of EUR 45.\n- **Main station:** about 10 minutes by taxi (approx. EUR 14) or 20 minutes on foot.\n- **By car:** follow the signs “Altstadt / Uferpromenade”; the garage entrance is in Fährgasse."
+    },
+    "fr": {
+     "questions": [
+      "Comment aller de l'aéroport à l'hôtel ?",
+      "Comment aller de la gare à l'hôtel ?",
+      "À quelle distance se trouve l'aéroport ?",
+      "Quelle est l'adresse de l'hôtel ?",
+      "Combien coûte le transfert depuis l'aéroport ?"
+     ],
+     "answer": "Vous nous trouverez au 12, Uferpromenade, dans la vieille ville d'Altenbrück.\n- **Aéroport :** à environ 35 minutes ; le concierge organise un transfert au prix fixe de 45 EUR.\n- **Gare centrale :** environ 10 minutes en taxi (env. 14 EUR) ou 20 minutes à pied.\n- **En voiture :** suivez les panneaux « Altstadt / Uferpromenade » ; l'entrée du parking se trouve dans la Fährgasse."
+    },
+    "es": {
+     "questions": [
+      "¿Cómo llego del aeropuerto al hotel?",
+      "¿Cómo llego de la estación al hotel?",
+      "¿A qué distancia está el aeropuerto?",
+      "¿Cuál es la dirección del hotel?",
+      "¿Cuánto cuesta el traslado desde el aeropuerto?"
+     ],
+     "answer": "Nos encontrará en Uferpromenade 12, en el casco antiguo de Altenbrück.\n- **Aeropuerto:** a unos 35 minutos; el conserje organiza un traslado al precio fijo de 45 EUR.\n- **Estación central:** unos 10 minutos en taxi (aprox. 14 EUR) o 20 minutos a pie.\n- **En coche:** siga las señales «Altstadt / Uferpromenade»; la entrada al garaje está en la Fährgasse."
+    },
+    "it": {
+     "questions": [
+      "Come arrivo dall'aeroporto all'hotel?",
+      "Come arrivo dalla stazione all'hotel?",
+      "Quanto dista l'aeroporto?",
+      "Qual è l'indirizzo dell'hotel?",
+      "Quanto costa il transfer dall'aeroporto?"
+     ],
+     "answer": "Ci trova in Uferpromenade 12, nel centro storico di Altenbrück.\n- **Aeroporto:** a circa 35 minuti; il concierge organizza un transfer al prezzo fisso di 45 EUR.\n- **Stazione centrale:** circa 10 minuti in taxi (ca. 14 EUR) o 20 minuti a piedi.\n- **In auto:** segua le indicazioni «Altstadt / Uferpromenade»; l'ingresso del garage è in Fährgasse."
+    }
+   }
+  },
+  {
+   "topic": "luggage",
+   "intents": [
+    "hotel_info"
+   ],
+   "sources": [
+    {
+     "source": "check-in-check-out.md",
+     "section": "Gepäckaufbewahrung",
+     "checked": "2661486170f2"
+    }
+   ],
+   "languages": {
+    "de": {
+     "questions": [
+      "Kann ich mein Gepäck abgeben?",
+      "Wo kann ich mein Gepäck lassen?",
+      "Kann ich meinen Koffer nach dem Check-out hier lassen?",
+      "Was kostet die Gepäckaufbewahrung?"
+     ],
+     "answer": "Ja, am An- und Abreisetag bewahren wir Ihr Gepäck **kostenlos** auf, in einem videoüberwachten Raum hinter der Rezeption."
+    },
+    "en": {
+     "questions": [
+      "Can I leave my luggage?",
+      "Where can I store my luggage?",
+      "Can I leave my suitcase here after check-out?",
+      "How much is luggage storage?"
+     ],
+     "answer": "Yes, we store your luggage **free of charge** on the day of arrival and departure, in a video-monitored room behind the front desk."
+    },
+    "fr": {
+     "questions": [
+      "Puis-je laisser mes bagages ?",
+      "Où puis-je déposer mes bagages ?",
+      "Puis-je laisser ma valise après le check-out ?",
+      "Combien coûte la consigne à bagages ?"
+     ],
+     "answer": "Oui, nous gardons vos bagages **gratuitement** le jour de l'arrivée et du départ, dans une pièce sous vidéosurveillance derrière la réception."
+    },
+    "es": {
+     "questions": [
+      "¿Puedo dejar mi equipaje?",
+      "¿Dónde puedo guardar mi equipaje?",
+      "¿Puedo dejar la maleta después del check-out?",
+      "¿Cuánto cuesta la consigna de equipaje?"
+     ],
+     "answer": "Sí, el día de llegada y el de salida guardamos su equipaje **gratis**, en una sala con videovigilancia detrás de la recepción."
+    },
+    "it": {
+     "questions": [
+      "Posso lasciare i bagagli?",
+      "Dove posso depositare i bagagli?",
+      "Posso lasciare la valigia dopo il check-out?",
+      "Quanto costa il deposito bagagli?"
+     ],
+     "answer": "Sì, il giorno dell'arrivo e della partenza custodiamo i suoi bagagli **gratuitamente**, in una stanza videosorvegliata dietro la reception."
+    }
+   }
+  },
+  {
+   "topic": "laundry",
+   "intents": [
+    "hotel_info"
+   ],
+   "sources": [
+    {
+     "source": "faq.md",
+     "section": "Gibt es einen Wäscheservice?",
+     "checked": "53facf9ad406"
+    }
+   ],
+   "languages": {
+    "de": {
+     "questions": [
+      "Gibt es einen Wäscheservice?",
+      "Kann ich Wäsche waschen lassen?",
+      "Kann ich ein Hemd bügeln lassen?",
+      "Wie lange dauert die Wäsche?"
+     ],
+     "answer": "Ja. Wäsche, die Sie bis **09:00 Uhr** abgeben, erhalten Sie montags bis samstags am selben Tag bis 18:00 Uhr zurück. Gebügelt wird innerhalb von 2 Stunden. Wäschebeutel und Preisliste liegen im Kleiderschrank."
+    },
+    "en": {
+     "questions": [
+      "Is there a laundry service?",
+      "Can I have my clothes washed?",
+      "Can I have a shirt ironed?",
+      "How long does the laundry take?"
+     ],
+     "answer": "Yes. Laundry handed in by **9:00 am** is returned the same day by 6:00 pm, Monday to Saturday. Ironing is done within 2 hours. You will find the laundry bag and price list in the wardrobe."
+    },
+    "fr": {
+     "questions": [
+      "Y a-t-il un service de blanchisserie ?",
+      "Puis-je faire laver mes vêtements ?",
+      "Puis-je faire repasser une chemise ?",
+      "Combien de temps faut-il pour la blanchisserie ?"
+     ],
+     "answer": "Oui. Le linge remis avant **9 h 00** vous est rendu le jour même avant 18 h 00, du lundi au samedi. Le repassage est fait en 2 heures. Le sac à linge et la liste des prix se trouvent dans l'armoire."
+    },
+    "es": {
+     "questions": [
+      "¿Hay servicio de lavandería?",
+      "¿Puedo dar ropa a lavar?",
+      "¿Puedo dar una camisa a planchar?",
+      "¿Cuánto tarda la lavandería?"
+     ],
+     "answer": "Sí. La ropa entregada antes de las **9:00** se devuelve el mismo día antes de las 18:00, de lunes a sábado. El planchado se hace en 2 horas. La bolsa de lavandería y la lista de precios están en el armario."
+    },
+    "it": {
+     "questions": [
+      "C'è un servizio di lavanderia?",
+      "Posso far lavare i vestiti?",
+      "Posso far stirare una camicia?",
+      "Quanto tempo ci vuole per la lavanderia?"
+     ],
+     "answer": "Sì. La biancheria consegnata entro le **9:00** viene restituita il giorno stesso entro le 18:00, dal lunedì al sabato. La stiratura è pronta in 2 ore. Il sacchetto e il listino prezzi si trovano nell'armadio."
+    }
+   }
+  },
+  {
+   "topic": "payment",
+   "intents": [
+    "hotel_info"
+   ],
+   "sources": [
+    {
+     "source": "faq.md",
+     "section": "Wie bezahle ich?",
+     "checked": "703a160a10ed"
+    }
+   ],
+   "languages": {
+    "de": {
+     "questions": [
+      "Wie kann ich bezahlen?",
+      "Welche Kreditkarten akzeptiert ihr?",
+      "Kann ich bar bezahlen?",
+      "Nehmt ihr Apple Pay?"
+     ],
+     "answer": "Wir akzeptieren alle gängigen Kredit- und Debitkarten sowie Apple Pay und Google Pay. Bar bezahlen können Sie an der Rezeption. Bei der Anreise hinterlegen wir eine Vorautorisierung über die Zimmerrate."
+    },
+    "en": {
+     "questions": [
+      "How can I pay?",
+      "Which credit cards do you accept?",
+      "Can I pay in cash?",
+      "Do you take Apple Pay?"
+     ],
+     "answer": "We accept all common credit and debit cards as well as Apple Pay and Google Pay. You can pay in cash at the front desk. On arrival we place a pre-authorisation for the room rate."
+    },
+    "fr": {
+     "questions": [
+      "Comment puis-je payer ?",
+      "Quelles cartes de crédit acceptez-vous ?",
+      "Puis-je payer en espèces ?",
+      "Acceptez-vous Apple Pay ?"
+     ],
+     "answer": "Nous acceptons toutes les cartes de crédit et de débit courantes ainsi qu'Apple Pay et Google Pay. Vous pouvez payer en espèces à la réception. À l'arrivée, nous effectuons une préautorisation du montant de la chambre."
+    },
+    "es": {
+     "questions": [
+      "¿Cómo puedo pagar?",
+      "¿Qué tarjetas de crédito aceptan?",
+      "¿Puedo pagar en efectivo?",
+      "¿Aceptan Apple Pay?"
+     ],
+     "answer": "Aceptamos todas las tarjetas de crédito y débito habituales, además de Apple Pay y Google Pay. En recepción también puede pagar en efectivo. A la llegada hacemos una preautorización por la tarifa de la habitación."
+    },
+    "it": {
+     "questions": [
+      "Come posso pagare?",
+      "Quali carte di credito accettate?",
+      "Posso pagare in contanti?",
+      "Accettate Apple Pay?"
+     ],
+     "answer": "Accettiamo tutte le comuni carte di credito e di debito, oltre ad Apple Pay e Google Pay. Alla reception può pagare in contanti. All'arrivo effettuiamo una preautorizzazione pari alla tariffa della camera."
+    }
+   }
+  },
+  {
+   "topic": "cancellation",
+   "intents": [
+    "hotel_info",
+    "my_stay"
+   ],
+   "sources": [
+    {
+     "source": "hausordnung.md",
+     "section": "Stornierung",
+     "checked": "2680c784a659"
+    }
+   ],
+   "languages": {
+    "de": {
+     "questions": [
+      "Bis wann kann ich kostenlos stornieren?",
+      "Wie sind die Stornobedingungen?",
+      "Was passiert, wenn ich nicht anreise?"
+     ],
+     "answer": "Buchungen können Sie bis **48 Stunden vor der Anreise kostenfrei** stornieren. Bei späterer Stornierung oder Nichtanreise berechnen wir die erste Nacht."
+    },
+    "en": {
+     "questions": [
+      "Until when can I cancel free of charge?",
+      "What is your cancellation policy?",
+      "What happens if I don't show up?"
+     ],
+     "answer": "You can cancel a booking **free of charge up to 48 hours before arrival**. If you cancel later or don't arrive, we charge the first night."
+    },
+    "fr": {
+     "questions": [
+      "Jusqu'à quand puis-je annuler gratuitement ?",
+      "Quelles sont les conditions d'annulation ?",
+      "Que se passe-t-il si je ne viens pas ?"
+     ],
+     "answer": "Vous pouvez annuler une réservation **gratuitement jusqu'à 48 heures avant l'arrivée**. En cas d'annulation plus tardive ou de non-présentation, nous facturons la première nuit."
+    },
+    "es": {
+     "questions": [
+      "¿Hasta cuándo puedo cancelar gratis?",
+      "¿Cuál es la política de cancelación?",
+      "¿Qué pasa si no me presento?"
+     ],
+     "answer": "Puede cancelar una reserva **gratis hasta 48 horas antes de la llegada**. Si cancela más tarde o no se presenta, cobramos la primera noche."
+    },
+    "it": {
+     "questions": [
+      "Fino a quando posso cancellare gratuitamente?",
+      "Quali sono le condizioni di cancellazione?",
+      "Cosa succede se non mi presento?"
+     ],
+     "answer": "Può cancellare una prenotazione **gratuitamente fino a 48 ore prima dell'arrivo**. In caso di cancellazione successiva o di mancato arrivo addebitiamo la prima notte."
+    }
+   }
+  },
+  {
+   "topic": "citytax",
+   "intents": [
+    "hotel_info"
+   ],
+   "sources": [
+    {
+     "source": "hausordnung.md",
+     "section": "Kurtaxe",
+     "checked": "82b93b0d78c5"
+    }
+   ],
+   "languages": {
+    "de": {
+     "questions": [
+      "Gibt es eine Kurtaxe?",
+      "Wie hoch ist die Kurtaxe?",
+      "Muss ich City Tax zahlen?"
+     ],
+     "answer": "Ja, die Stadt Altenbrück erhebt eine Kurtaxe von **5 %** auf den Zimmerpreis. Sie steht als eigener Posten auf Ihrer Rechnung."
+    },
+    "en": {
+     "questions": [
+      "Is there a city tax?",
+      "How much is the city tax?",
+      "Do I have to pay tourist tax?"
+     ],
+     "answer": "Yes, the city of Altenbrück charges a city tax of **5 %** on the room rate. It is shown separately on your bill."
+    },
+    "fr": {
+     "questions": [
+      "Y a-t-il une taxe de séjour ?",
+      "À combien s'élève la taxe de séjour ?",
+      "Dois-je payer une taxe de séjour ?"
+     ],
+     "answer": "Oui, la ville d'Altenbrück prélève une taxe de séjour de **5 %** sur le prix de la chambre. Elle figure séparément sur votre facture."
+    },
+    "es": {
+     "questions": [
+      "¿Hay tasa turística?",
+      "¿Cuánto es la tasa turística?",
+      "¿Tengo que pagar la tasa turística?"
+     ],
+     "answer": "Sí, la ciudad de Altenbrück cobra una tasa turística del **5 %** sobre el precio de la habitación. Aparece por separado en su factura."
+    },
+    "it": {
+     "questions": [
+      "C'è una tassa di soggiorno?",
+      "Quanto è la tassa di soggiorno?",
+      "Devo pagare la tassa di soggiorno?"
+     ],
+     "answer": "Sì, la città di Altenbrück applica una tassa di soggiorno del **5 %** sul prezzo della camera. È indicata separatamente sul conto."
+    }
+   }
+  },
+  {
+   "topic": "kids",
+   "intents": [
+    "hotel_info"
+   ],
+   "sources": [
+    {
+     "source": "faq.md",
+     "section": "Gibt es eine Kinderbetreuung?",
+     "checked": "a1c4642897e4"
+    }
+   ],
+   "languages": {
+    "de": {
+     "questions": [
+      "Gibt es eine Kinderbetreuung?",
+      "Gibt es einen Babysitter?",
+      "Gibt es Hochstühle und Babybetten?",
+      "Was kostet ein Babysitter?"
+     ],
+     "answer": "Einen Babysitter vermittelt der Concierge mit **24 Stunden Vorlauf** (etwa 18 EUR pro Stunde, direkt an die Betreuungsperson). Babybett, Hochstuhl und Kinderbademantel stellen wir kostenlos bereit; sagen Sie einfach hier Bescheid."
+    },
+    "en": {
+     "questions": [
+      "Do you offer childcare?",
+      "Is there a babysitter?",
+      "Do you have high chairs and baby cots?",
+      "How much is a babysitter?"
+     ],
+     "answer": "The concierge arranges a babysitter with **24 hours' notice** (about EUR 18 per hour, paid directly to the sitter). Baby cot, high chair and children's bathrobe are free of charge; just let us know here."
+    },
+    "fr": {
+     "questions": [
+      "Proposez-vous une garde d'enfants ?",
+      "Y a-t-il une baby-sitter ?",
+      "Avez-vous des chaises hautes et des lits bébé ?",
+      "Combien coûte une baby-sitter ?"
+     ],
+     "answer": "Le concierge vous trouve une baby-sitter avec un **préavis de 24 heures** (environ 18 EUR par heure, à régler directement). Le lit bébé, la chaise haute et le peignoir pour enfant sont gratuits ; dites-le-nous simplement ici."
+    },
+    "es": {
+     "questions": [
+      "¿Tienen servicio de cuidado de niños?",
+      "¿Hay una niñera?",
+      "¿Tienen tronas y cunas?",
+      "¿Cuánto cuesta una niñera?"
+     ],
+     "answer": "El conserje le busca una niñera con **24 horas de antelación** (unos 18 EUR por hora, a pagar directamente). La cuna, la trona y el albornoz infantil son gratuitos; solo tiene que decírnoslo aquí."
+    },
+    "it": {
+     "questions": [
+      "Offrite un servizio di babysitting?",
+      "C'è una babysitter?",
+      "Avete seggioloni e culle?",
+      "Quanto costa una babysitter?"
+     ],
+     "answer": "Il concierge trova una babysitter con **24 ore di preavviso** (circa 18 EUR all'ora, da pagare direttamente). Culla, seggiolone e accappatoio per bambini sono gratuiti; basta dircelo qui."
+    }
+   }
+  },
+  {
+   "topic": "accessibility",
+   "intents": [
+    "hotel_info"
+   ],
+   "sources": [
+    {
+     "source": "zimmer-ausstattung.md",
+     "section": "Barrierefreiheit",
+     "checked": "39c0bd58e9b9"
+    }
+   ],
+   "languages": {
+    "de": {
+     "questions": [
+      "Ist das Hotel barrierefrei?",
+      "Gibt es rollstuhlgerechte Zimmer?",
+      "Gibt es einen Aufzug?"
+     ],
+     "answer": "Ja. Die Zimmer **101 und 201** sind barrierefrei, mit bodengleicher Dusche, Haltegriffen und unterfahrbarem Waschtisch. Alle öffentlichen Bereiche erreichen Sie stufenlos mit dem Aufzug."
+    },
+    "en": {
+     "questions": [
+      "Is the hotel accessible?",
+      "Do you have wheelchair-accessible rooms?",
+      "Is there a lift?",
+      "Is there an elevator?"
+     ],
+     "answer": "Yes. Rooms **101 and 201** are accessible, with a level-entry shower, grab rails and a washbasin you can roll under. All public areas can be reached step-free by lift."
+    },
+    "fr": {
+     "questions": [
+      "L'hôtel est-il accessible aux personnes handicapées ?",
+      "Avez-vous des chambres accessibles en fauteuil roulant ?",
+      "Y a-t-il un ascenseur ?"
+     ],
+     "answer": "Oui. Les chambres **101 et 201** sont accessibles, avec douche de plain-pied, barres d'appui et lavabo adapté. Tous les espaces communs sont accessibles sans marche par l'ascenseur."
+    },
+    "es": {
+     "questions": [
+      "¿El hotel es accesible?",
+      "¿Tienen habitaciones para sillas de ruedas?",
+      "¿Hay ascensor?"
+     ],
+     "answer": "Sí. Las habitaciones **101 y 201** son accesibles, con ducha a ras de suelo, barras de apoyo y lavabo adaptado. A todas las zonas comunes se llega sin escalones en ascensor."
+    },
+    "it": {
+     "questions": [
+      "L'hotel è accessibile ai disabili?",
+      "Avete camere per sedie a rotelle?",
+      "C'è un ascensore?"
+     ],
+     "answer": "Sì. Le camere **101 e 201** sono accessibili, con doccia a filo pavimento, maniglioni e lavabo adatto. Tutte le aree comuni si raggiungono senza gradini con l'ascensore."
+    }
+   }
+  },
+  {
+   "topic": "cleaning",
+   "intents": [
+    "hotel_info"
+   ],
+   "hours": "daily",
+   "sources": [
+    {
+     "source": "zimmer-ausstattung.md",
+     "section": "Reinigung",
+     "checked": "f30fbdd866a6"
+    }
+   ],
+   "languages": {
+    "de": {
+     "questions": [
+      "Wann wird das Zimmer gereinigt?",
+      "Um wie viel Uhr kommt die Zimmerreinigung?",
+      "Werden die Handtücher täglich gewechselt?"
+     ],
+     "answer": "Die Zimmer werden täglich zwischen **09:00 und 15:00 Uhr** gereinigt. Möchten Sie nicht gestört werden, schalten Sie unter „Mein Zimmer“ „Bitte nicht stören“ ein; für eine bestimmte Uhrzeit genügt hier eine Nachricht. Handtücher wechseln wir der Umwelt zuliebe nur, wenn sie auf dem Boden liegen."
+    },
+    "en": {
+     "questions": [
+      "When are the rooms cleaned?",
+      "What time does housekeeping come?",
+      "Are towels changed every day?"
+     ],
+     "answer": "Rooms are cleaned daily between **9:00 am and 3:00 pm**. If you don't want to be disturbed, switch on “Do not disturb” under “My room”; for a specific time, a message here is enough. For the sake of the environment, we only change towels that are left on the floor."
+    },
+    "fr": {
+     "questions": [
+      "Quand les chambres sont-elles nettoyées ?",
+      "À quelle heure passe le service de ménage ?",
+      "Les serviettes sont-elles changées tous les jours ?"
+     ],
+     "answer": "Les chambres sont nettoyées tous les jours entre **9 h 00 et 15 h 00**. Si vous ne souhaitez pas être dérangé, activez « Ne pas déranger » sous « Ma chambre » ; pour une heure précise, un message ici suffit. Par souci d'écologie, nous ne changeons que les serviettes laissées par terre."
+    },
+    "es": {
+     "questions": [
+      "¿Cuándo se limpian las habitaciones?",
+      "¿A qué hora pasa el servicio de limpieza?",
+      "¿Se cambian las toallas todos los días?"
+     ],
+     "answer": "Las habitaciones se limpian todos los días entre las **9:00 y las 15:00**. Si no quiere que le molesten, active «No molestar» en «Mi habitación»; para una hora concreta basta un mensaje aquí. Por el medio ambiente, solo cambiamos las toallas que estén en el suelo."
+    },
+    "it": {
+     "questions": [
+      "Quando vengono pulite le camere?",
+      "A che ora passano le pulizie?",
+      "Gli asciugamani vengono cambiati ogni giorno?"
+     ],
+     "answer": "Le camere vengono pulite ogni giorno tra le **9:00 e le 15:00**. Se non vuole essere disturbato, attivi «Non disturbare» in «La mia camera»; per un orario preciso basta un messaggio qui. Per rispetto dell'ambiente cambiamo solo gli asciugamani lasciati a terra."
+    }
+   }
+  },
+  {
+   "topic": "diet",
+   "intents": [
+    "hotel_info",
+    "dining"
+   ],
+   "sources": [
+    {
+     "source": "fruehstueck-restaurant.md",
+     "section": "Allergien und Ernährung",
+     "checked": "efd74b804010"
+    }
+   ],
+   "languages": {
+    "de": {
+     "questions": [
+      "Gibt es vegane Gerichte?",
+      "Habt ihr vegetarisches Essen?",
+      "Sind Allergene gekennzeichnet?"
+     ],
+     "answer": "Ja, vegetarische und vegane Gerichte gibt es in **jeder Kategorie** unserer Karte. Alle Gerichte sind mit den 14 Hauptallergenen gekennzeichnet. Bei schweren Allergien sprechen Sie bitte vor der Bestellung mit dem Service, denn Spuren können wir in der Küche nicht ganz ausschließen."
+    },
+    "en": {
+     "questions": [
+      "Do you have vegan dishes?",
+      "Do you have vegetarian food?",
+      "Are allergens labelled?"
+     ],
+     "answer": "Yes, there are vegetarian and vegan dishes in **every category** of our menu. All dishes are labelled with the 14 main allergens. If you have a severe allergy, please talk to our service staff before ordering, as we cannot completely rule out traces in the kitchen."
+    },
+    "fr": {
+     "questions": [
+      "Avez-vous des plats végans ?",
+      "Avez-vous des plats végétariens ?",
+      "Les allergènes sont-ils indiqués ?"
+     ],
+     "answer": "Oui, notre carte propose des plats végétariens et végans dans **chaque catégorie**. Tous les plats indiquent les 14 principaux allergènes. En cas d'allergie grave, parlez-en à notre personnel avant de commander, car nous ne pouvons pas exclure totalement des traces en cuisine."
+    },
+    "es": {
+     "questions": [
+      "¿Tienen platos veganos?",
+      "¿Tienen comida vegetariana?",
+      "¿Están indicados los alérgenos?"
+     ],
+     "answer": "Sí, hay platos vegetarianos y veganos en **todas las categorías** de nuestra carta. Todos los platos indican los 14 alérgenos principales. Si tiene una alergia grave, hable con nuestro personal antes de pedir, porque no podemos descartar por completo la presencia de trazas en la cocina."
+    },
+    "it": {
+     "questions": [
+      "Avete piatti vegani?",
+      "Avete cibo vegetariano?",
+      "Gli allergeni sono indicati?"
+     ],
+     "answer": "Sì, ci sono piatti vegetariani e vegani in **ogni categoria** del nostro menù. Tutti i piatti riportano i 14 allergeni principali. In caso di allergie gravi parli con il nostro personale prima di ordinare, perché non possiamo escludere del tutto la presenza di tracce in cucina."
+    }
+   }
+  },
+  {
+   "topic": "loyalty",
+   "intents": [
+    "hotel_info"
+   ],
+   "sources": [
+    {
+     "source": "faq.md",
+     "section": "Gibt es ein Treueprogramm?",
+     "checked": "aeadcf0ea557"
+    }
+   ],
+   "languages": {
+    "de": {
+     "questions": [
+      "Gibt es ein Treueprogramm?",
+      "Was ist der Lumen Circle?",
+      "Welche Vorteile haben Gold-Mitglieder?"
+     ],
+     "answer": "Ja, unser Treueprogramm heißt **„Lumen Circle“** und hat die Stufen Silver und Gold. Gold-Mitglieder checken unter anderem bis 13:00 Uhr kostenfrei aus und bekommen ein Willkommensgetränk in der Kupferbar."
+    },
+    "en": {
+     "questions": [
+      "Do you have a loyalty programme?",
+      "What is Lumen Circle?",
+      "What are the benefits of Gold members?"
+     ],
+     "answer": "Yes, our loyalty programme is called **“Lumen Circle”** and has the levels Silver and Gold. Among other things, Gold members get a free late check-out until 1:00 pm and a welcome drink in the Kupferbar."
+    },
+    "fr": {
+     "questions": [
+      "Avez-vous un programme de fidélité ?",
+      "Qu'est-ce que Lumen Circle ?",
+      "Quels sont les avantages des membres Gold ?"
+     ],
+     "answer": "Oui, notre programme de fidélité s'appelle **« Lumen Circle »** et comprend les niveaux Silver et Gold. Les membres Gold bénéficient entre autres d'un départ tardif gratuit jusqu'à 13 h 00 et d'une boisson de bienvenue au Kupferbar."
+    },
+    "es": {
+     "questions": [
+      "¿Tienen un programa de fidelidad?",
+      "¿Qué es Lumen Circle?",
+      "¿Qué ventajas tienen los miembros Gold?"
+     ],
+     "answer": "Sí, nuestro programa de fidelidad se llama **«Lumen Circle»** y tiene los niveles Silver y Gold. Los miembros Gold disfrutan, entre otras cosas, de salida tardía gratuita hasta las 13:00 y de una bebida de bienvenida en el Kupferbar."
+    },
+    "it": {
+     "questions": [
+      "Avete un programma fedeltà?",
+      "Che cos'è Lumen Circle?",
+      "Quali vantaggi hanno i membri Gold?"
+     ],
+     "answer": "Sì, il nostro programma fedeltà si chiama **«Lumen Circle»** e ha i livelli Silver e Gold. I membri Gold hanno tra l'altro il check-out posticipato gratuito fino alle 13:00 e un drink di benvenuto al Kupferbar."
+    }
+   }
+  },
+  {
+   "topic": "lost",
+   "intents": [
+    "hotel_info"
+   ],
+   "sources": [
+    {
+     "source": "hausordnung.md",
+     "section": "Fundsachen",
+     "checked": "051b5bff82d0"
+    }
+   ],
+   "languages": {
+    "de": {
+     "questions": [
+      "Wie lange hebt ihr Fundsachen auf?",
+      "Gibt es ein Fundbüro?",
+      "Schickt ihr vergessene Sachen nach?"
+     ],
+     "answer": "Gefundene Gegenstände bewahren wir **3 Monate** auf. Auf Wunsch senden wir sie Ihnen gegen Erstattung der Portokosten zu."
+    },
+    "en": {
+     "questions": [
+      "How long do you keep lost property?",
+      "Is there a lost and found?",
+      "Do you send forgotten items?"
+     ],
+     "answer": "We keep items that are found for **3 months**. If you like, we send them to you; you only pay the postage."
+    },
+    "fr": {
+     "questions": [
+      "Combien de temps gardez-vous les objets trouvés ?",
+      "Y a-t-il un service des objets trouvés ?",
+      "Envoyez-vous les objets oubliés ?"
+     ],
+     "answer": "Nous gardons les objets trouvés pendant **3 mois**. Sur demande, nous vous les envoyons ; seuls les frais de port sont à votre charge."
+    },
+    "es": {
+     "questions": [
+      "¿Cuánto tiempo guardan los objetos perdidos?",
+      "¿Hay una oficina de objetos perdidos?",
+      "¿Envían los objetos olvidados?"
+     ],
+     "answer": "Guardamos los objetos encontrados durante **3 meses**. Si lo desea, se los enviamos; usted solo paga los gastos de envío."
+    },
+    "it": {
+     "questions": [
+      "Per quanto tempo conservate gli oggetti smarriti?",
+      "C'è un ufficio oggetti smarriti?",
+      "Spedite gli oggetti dimenticati?"
+     ],
+     "answer": "Conserviamo gli oggetti ritrovati per **3 mesi**. Su richiesta glieli spediamo; paga solo le spese di spedizione."
+    }
+   }
+  },
+  {
+   "topic": "visitors",
+   "intents": [
+    "hotel_info"
+   ],
+   "sources": [
+    {
+     "source": "hausordnung.md",
+     "section": "Besucher",
+     "checked": "e3f2789560da"
+    }
+   ],
+   "languages": {
+    "de": {
+     "questions": [
+      "Darf ich Besuch empfangen?",
+      "Dürfen Besucher ins Hotel?",
+      "Darf jemand bei mir übernachten?"
+     ],
+     "answer": "Besucher sind in der Lobby, im Restaurant und in der Bar herzlich willkommen. Wer bei Ihnen übernachtet und nicht in der Buchung steht, muss an der Rezeption angemeldet werden."
+    },
+    "en": {
+     "questions": [
+      "Can I have visitors?",
+      "Are visitors allowed in the hotel?",
+      "Can someone stay overnight with me?"
+     ],
+     "answer": "Visitors are very welcome in the lobby, the restaurant and the bar. Overnight guests who are not part of the booking must be registered at the front desk."
+    },
+    "fr": {
+     "questions": [
+      "Puis-je recevoir des visiteurs ?",
+      "Les visiteurs sont-ils admis à l'hôtel ?",
+      "Quelqu'un peut-il passer la nuit avec moi ?"
+     ],
+     "answer": "Les visiteurs sont les bienvenus dans le hall, au restaurant et au bar. Les personnes qui passent la nuit sans figurer sur la réservation doivent être déclarées à la réception."
+    },
+    "es": {
+     "questions": [
+      "¿Puedo recibir visitas?",
+      "¿Se admiten visitas en el hotel?",
+      "¿Puede alguien pasar la noche conmigo?"
+     ],
+     "answer": "Las visitas son bienvenidas en el vestíbulo, el restaurante y el bar. Quien pase la noche sin figurar en la reserva debe registrarse en recepción."
+    },
+    "it": {
+     "questions": [
+      "Posso ricevere visite?",
+      "I visitatori sono ammessi in hotel?",
+      "Qualcuno può dormire con me?"
+     ],
+     "answer": "I visitatori sono i benvenuti nella lobby, al ristorante e al bar. Chi passa la notte senza essere incluso nella prenotazione deve essere registrato alla reception."
+    }
+   }
+  },
+  {
+   "topic": "sights",
+   "intents": [
+    "hotel_info",
+    "concierge"
+   ],
+   "sources": [
+    {
+     "source": "umgebung-empfehlungen.md",
+     "section": "Sehenswürdigkeiten",
+     "checked": "4a90acee21b6"
+    }
+   ],
+   "languages": {
+    "de": {
+     "questions": [
+      "Welche Sehenswürdigkeiten gibt es?",
+      "Was kann man in Altenbrück anschauen?",
+      "Was gibt es in der Nähe zu sehen?"
+     ],
+     "answer": "In der Nähe lohnen sich vor allem:\n- **Altenbrücker Dom** (0,7 km): gotische Kathedrale, Turmbesteigung täglich bis 17:00 Uhr\n- **Museum am Fluss** (0,5 km): Stadt- und Schifffahrtsgeschichte, Dienstag bis Sonntag 10 bis 18 Uhr\n- **Lenepark** (0,4 km): Uferpark mit 3-km-Joggingrunde\n- **Markthalle Altenbrück** (1,0 km): regionale Spezialitäten, Montag bis Samstag"
+    },
+    "en": {
+     "questions": [
+      "What sights are there?",
+      "What can I see in Altenbrück?",
+      "What is there to see nearby?"
+     ],
+     "answer": "These places nearby are well worth a visit:\n- **Altenbrück Cathedral** (0.7 km): Gothic cathedral, tower open daily until 5:00 pm\n- **Museum am Fluss** (0.5 km): history of the town and its river boats, Tuesday to Sunday 10:00 am to 6:00 pm\n- **Lenepark** (0.4 km): riverside park with a 3 km jogging loop\n- **Markthalle Altenbrück** (1.0 km): regional specialities, Monday to Saturday"
+    },
+    "fr": {
+     "questions": [
+      "Quelles sont les curiosités à voir ?",
+      "Que peut-on visiter à Altenbrück ?",
+      "Qu'y a-t-il à voir à proximité ?"
+     ],
+     "answer": "À proximité, nous vous conseillons :\n- **Cathédrale d'Altenbrück** (0,7 km) : cathédrale gothique, montée à la tour tous les jours jusqu'à 17 h 00\n- **Museum am Fluss** (0,5 km) : histoire de la ville et de la navigation, du mardi au dimanche de 10 h 00 à 18 h 00\n- **Lenepark** (0,4 km) : parc au bord de l'eau avec une boucle de jogging de 3 km\n- **Markthalle Altenbrück** (1,0 km) : spécialités régionales, du lundi au samedi"
+    },
+    "es": {
+     "questions": [
+      "¿Qué lugares de interés hay?",
+      "¿Qué se puede visitar en Altenbrück?",
+      "¿Qué hay para ver cerca?"
+     ],
+     "answer": "Cerca del hotel merecen la pena:\n- **Catedral de Altenbrück** (0,7 km): catedral gótica, subida a la torre todos los días hasta las 17:00\n- **Museum am Fluss** (0,5 km): historia de la ciudad y de la navegación, de martes a domingo de 10:00 a 18:00\n- **Lenepark** (0,4 km): parque junto al río con un recorrido de 3 km para correr\n- **Markthalle Altenbrück** (1,0 km): especialidades regionales, de lunes a sábado"
+    },
+    "it": {
+     "questions": [
+      "Quali attrazioni ci sono?",
+      "Cosa si può visitare ad Altenbrück?",
+      "Cosa c'è da vedere nelle vicinanze?"
+     ],
+     "answer": "Nelle vicinanze meritano una visita:\n- **Duomo di Altenbrück** (0,7 km): cattedrale gotica, salita alla torre tutti i giorni fino alle 17:00\n- **Museum am Fluss** (0,5 km): storia della città e della navigazione, da martedì a domenica dalle 10:00 alle 18:00\n- **Lenepark** (0,4 km): parco sul fiume con un percorso di 3 km per correre\n- **Markthalle Altenbrück** (1,0 km): specialità regionali, da lunedì a sabato"
+    }
+   }
+  },
+  {
+   "topic": "massage",
+   "intents": [
+    "hotel_info",
+    "concierge"
+   ],
+   "sources": [
+    {
+     "source": "spa-wellness.md",
+     "section": "Massagen und Anwendungen",
+     "checked": "6eec8aac3030"
+    }
+   ],
+   "languages": {
+    "de": {
+     "questions": [
+      "Was kostet eine Massage?",
+      "Welche Massagen gibt es?",
+      "Wie lange dauert eine Massage?",
+      "Bis wann kann ich eine Massage stornieren?"
+     ],
+     "answer": "Es gibt eine klassische und eine Aromaöl-Massage, beide dauern 60 Minuten und kosten **85 EUR**. Bitte kommen Sie 10 Minuten vorher. Bis 6 Stunden vor dem Termin stornieren Sie kostenlos, danach berechnen wir 50 %. Einen Termin buchen Sie hier im Chat oder unter „Termine“."
+    },
+    "en": {
+     "questions": [
+      "How much is a massage?",
+      "What massages do you offer?",
+      "How long does a massage take?",
+      "Until when can I cancel a massage?"
+     ],
+     "answer": "We offer a classic and an aroma oil massage; both take 60 minutes and cost **EUR 85**. Please arrive 10 minutes early. You can cancel free of charge up to 6 hours before the appointment; after that we charge 50 %. You can book here in the chat or under “Appointments”."
+    },
+    "fr": {
+     "questions": [
+      "Combien coûte un massage ?",
+      "Quels massages proposez-vous ?",
+      "Combien de temps dure un massage ?",
+      "Jusqu'à quand puis-je annuler un massage ?"
+     ],
+     "answer": "Nous proposons un massage classique et un massage aux huiles aromatiques ; les deux durent 60 minutes et coûtent **85 EUR**. Merci d'arriver 10 minutes à l'avance. L'annulation est gratuite jusqu'à 6 heures avant le rendez-vous ; ensuite, nous facturons 50 %. Vous pouvez réserver ici dans le chat."
+    },
+    "es": {
+     "questions": [
+      "¿Cuánto cuesta un masaje?",
+      "¿Qué masajes ofrecen?",
+      "¿Cuánto dura un masaje?",
+      "¿Hasta cuándo puedo cancelar un masaje?"
+     ],
+     "answer": "Ofrecemos un masaje clásico y otro con aceites aromáticos; ambos duran 60 minutos y cuestan **85 EUR**. Llegue por favor 10 minutos antes. Puede cancelar gratis hasta 6 horas antes de la cita; después cobramos el 50 %. Puede reservar aquí en el chat."
+    },
+    "it": {
+     "questions": [
+      "Quanto costa un massaggio?",
+      "Quali massaggi offrite?",
+      "Quanto dura un massaggio?",
+      "Fino a quando posso cancellare un massaggio?"
+     ],
+     "answer": "Offriamo un massaggio classico e uno con oli aromatici; entrambi durano 60 minuti e costano **85 EUR**. La preghiamo di arrivare 10 minuti prima. Può cancellare gratuitamente fino a 6 ore prima dell'appuntamento; dopo addebitiamo il 50 %. Può prenotare qui nella chat."
+    }
+   }
+  },
+  {
+   "topic": "key",
+   "intents": [
+    "room_control",
+    "hotel_info"
+   ],
+   "sources": [
+    {
+     "source": "zimmersteuerung.md",
+     "section": "Digitaler Schlüssel",
+     "checked": "54382f05a2c0"
+    }
+   ],
+   "languages": {
+    "de": {
+     "questions": [
+      "Wie öffne ich meine Zimmertür?",
+      "Wie funktioniert der digitale Schlüssel?",
+      "Wie komme ich in mein Zimmer?",
+      "Kannst du meine Tür öffnen?",
+      "Öffne bitte meine Zimmertür"
+     ],
+     "answer": "Ihre Zimmertür öffnen Sie unter **„Mein Zimmer“ mit dem digitalen Schlüssel**. Er gilt bis zum Check-out. Aus dem Chat heraus öffnen wir aus Sicherheitsgründen keine Türen. Sind Sie ausgesperrt, hilft die Rezeption rund um die Uhr (Durchwahl **0**)."
+    },
+    "en": {
+     "questions": [
+      "How do I open my room door?",
+      "How does the digital key work?",
+      "How do I get into my room?",
+      "Can you open my door?",
+      "Please open my room door"
+     ],
+     "answer": "Open your room door under **“My room” with the digital key**. It is valid until check-out. For security reasons we never open doors from the chat. If you are locked out, the front desk helps around the clock (dial **0**)."
+    },
+    "fr": {
+     "questions": [
+      "Comment ouvrir la porte de ma chambre ?",
+      "Comment fonctionne la clé numérique ?",
+      "Pouvez-vous ouvrir ma porte ?"
+     ],
+     "answer": "Ouvrez votre porte sous **« Ma chambre » avec la clé numérique**. Elle est valable jusqu'au check-out. Pour des raisons de sécurité, nous n'ouvrons jamais de porte depuis le chat. Si vous êtes enfermé dehors, la réception vous aide 24 h/24 (composez le **0**)."
+    },
+    "es": {
+     "questions": [
+      "¿Cómo abro la puerta de mi habitación?",
+      "¿Cómo funciona la llave digital?",
+      "¿Puede abrir mi puerta?"
+     ],
+     "answer": "Abra su puerta en **«Mi habitación» con la llave digital**. Es válida hasta el check-out. Por seguridad nunca abrimos puertas desde el chat. Si se ha quedado fuera, la recepción le ayuda a cualquier hora (marque el **0**)."
+    },
+    "it": {
+     "questions": [
+      "Come apro la porta della mia camera?",
+      "Come funziona la chiave digitale?",
+      "Può aprire la mia porta?"
+     ],
+     "answer": "Apra la porta in **«La mia camera» con la chiave digitale**. È valida fino al check-out. Per motivi di sicurezza non apriamo mai porte dalla chat. Se è rimasto chiuso fuori, la reception la aiuta 24 ore su 24 (componga lo **0**)."
+    }
+   }
+  },
+  {
+   "topic": "roomcontrol",
+   "intents": [
+    "room_control",
+    "hotel_info"
+   ],
+   "sources": [
+    {
+     "source": "zimmersteuerung.md",
+     "section": "Zimmer steuern",
+     "checked": "adfd8a018433"
+    }
+   ],
+   "languages": {
+    "de": {
+     "questions": [
+      "Wie stelle ich die Heizung ein?",
+      "Wie mache ich das Licht aus?",
+      "Wie schließe ich die Vorhänge?",
+      "Wie kann ich die Temperatur im Zimmer ändern?"
+     ],
+     "answer": "Licht, Vorhänge und Temperatur stellen Sie unter **„Mein Zimmer“** ein, oder Sie schreiben es mir einfach, zum Beispiel „Licht aus“ oder „Heizung auf 22 Grad“. Möglich sind **18 bis 26 °C**; bis die neue Temperatur erreicht ist, dauert es etwa 20 bis 40 Minuten."
+    },
+    "en": {
+     "questions": [
+      "How do I set the heating?",
+      "How do I turn off the lights?",
+      "How do I close the curtains?",
+      "How can I change the temperature in my room?"
+     ],
+     "answer": "You set lights, curtains and temperature under **“My room”**, or simply write to me, for example “lights off” or “heating to 22 degrees”. **18 to 26 °C** is possible; it takes about 20 to 40 minutes to reach the new temperature."
+    },
+    "fr": {
+     "questions": [
+      "Comment régler le chauffage ?",
+      "Comment éteindre la lumière ?",
+      "Comment fermer les rideaux ?",
+      "Comment changer la température de la chambre ?"
+     ],
+     "answer": "Réglez la lumière, les rideaux et la température sous **« Ma chambre »**, ou écrivez-moi simplement, par exemple « éteins la lumière ». La température va de **18 à 26 °C** ; il faut environ 20 à 40 minutes pour l'atteindre."
+    },
+    "es": {
+     "questions": [
+      "¿Cómo ajusto la calefacción?",
+      "¿Cómo apago la luz?",
+      "¿Cómo cierro las cortinas?",
+      "¿Cómo cambio la temperatura de la habitación?"
+     ],
+     "answer": "La luz, las cortinas y la temperatura se ajustan en **«Mi habitación»**, o escríbame, por ejemplo «apaga la luz». Se puede elegir entre **18 y 26 °C**; se tarda unos 20 a 40 minutos en alcanzar la temperatura."
+    },
+    "it": {
+     "questions": [
+      "Come regolo il riscaldamento?",
+      "Come spengo la luce?",
+      "Come chiudo le tende?",
+      "Come cambio la temperatura della camera?"
+     ],
+     "answer": "Luce, tende e temperatura si regolano in **«La mia camera»**, oppure mi scriva, per esempio «spegni la luce». Si può scegliere tra **18 e 26 °C**; servono circa 20-40 minuti per raggiungere la temperatura."
+    }
+   }
+  }
+ ]
+}

@@ -6,6 +6,7 @@ export const INTENT_DE: Record<string, string> = {
   dining: 'Restaurant',
   housekeeping: 'Housekeeping',
   maintenance: 'Technik',
+  room_control: 'Zimmersteuerung',
   complaint: 'Beschwerde',
   concierge: 'Concierge',
   preferences: 'Vorlieben',

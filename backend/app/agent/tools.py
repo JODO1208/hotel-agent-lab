@@ -19,15 +19,15 @@ import re
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import date
-from typing import Literal
+from typing import Annotated, Literal
 
 from langchain.tools import ToolRuntime, tool
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.agent.confirmations import Confirmation, Detail, ask_guest
 from app.agent.context import GuestContext
 from app.db.connection import connect
-from app.hotel import appointments, dayplan, stay
+from app.hotel import appointments, big_plan, dayplan, room_control, stay
 from app.hotel import repository as repo
 from app.hotel.guest_service import ServiceError, room_service_hours
 from app.hotel.models import OrderLine, PreferenceCategory, ServiceRequestCreate
@@ -112,7 +112,7 @@ def check_room_availability(check_in: str, check_out: str, guests: int, runtime:
         results = repo.check_availability(conn, start, end, guests)
     return _json([
         {"room_type": r.room_type.code, "name": r.room_type.name_en, "size_sqm": r.room_type.size_sqm,
-         "max_guests": r.room_type.max_guests, "price_per_night": r.room_type.base_price,
+         "max_guests": r.room_type.max_guests, "price_per_night": r.price_per_night,
          "nights": r.nights, "total_price": r.total_price, "available_rooms": r.available_rooms}
         for r in results
     ])
@@ -184,6 +184,28 @@ def check_late_checkout(requested_time: str, runtime: Runtime) -> str:
     return _json(data)
 
 
+_DIET = re.compile(
+    r"allerg|unvertr[äa]g|intoler|z[öo]liak|c[œoe]+liac|celiac|cel[ií]ac|c[ée]liaque|di[äa]t|\bdiet|r[ée]gime|dieta|vegan|veget|v[ée]g[ée]t|laktos|lactos|lattos|gluten|milch|\bmilk|\blait\b|leche|\blatte\b|dairy|"
+    r"n[uü]ss|\bnuts?\b|peanut|\bnoix\b|nuez|nueces|frutos secos|\bnoci\b|frutta secca|arachid|cacah|\bei(er)?\b|\beggs?\b|[œo]e?ufs?\b|huevo|\buov[ao]|fisch|\bfish|poisson|pescado|\bpesce|"
+    r"soja|\bsoy|\bsoia|senf|mustard|moutarde|mostaza|senape|sesam|s[ée]same|schalentier|krebs|shellfish|crustac|marisco|crostace|sellerie|celery|c[ée]leri|\bapio|sedano|sulfit|sulphit|solfit|"
+    r"(darf|kann|vertr\w+) (kein|nicht)|can'?t (eat|have)|cannot (eat|have)|ne (peux|peut) pas manger|no puedo comer|non posso mangiare", re.I)
+
+
+def _speaks_of_diet(runtime: Runtime) -> bool:
+    """Did the guest say anything about what they cannot eat – in this conversation or as a stored preference?"""
+    state = getattr(runtime, "state", None)
+    messages = state.get("messages", []) if isinstance(state, dict) else None
+    if messages is None:  # called outside a conversation
+        return True
+    if any(_DIET.search(str(m.content)) for m in messages if getattr(m, "type", "") == "human"):
+        return True
+    if not runtime.context.room_number:
+        return False
+    with _db(runtime) as conn:
+        booking = repo.get_current_booking_for_room(conn, runtime.context.room_number)
+        return bool(booking and any(p.category in ("diet", "allergy") for p in repo.list_preferences(conn, booking.guest.id)))
+
+
 @tool(parse_docstring=True)
 def search_menu(
     runtime: Runtime,
@@ -204,6 +226,8 @@ def search_menu(
         vegetarian: Only vegetarian dishes.
         vegan: Only vegan dishes.
     """
+    if exclude_allergens and not _speaks_of_diet(runtime):
+        exclude_allergens = None  # Version 12: the model filled in all allergens it knows, and no main course was left
     tags = (["vegan"] if vegan else [])
     with _db(runtime) as conn:
         items = repo.search_menu(conn, query, category, room_service_only, exclude_allergens, tags or None)
@@ -291,7 +315,9 @@ def create_service_request(
             people_needed=min(max(int(people_needed), 1), 3),
             source_message=runtime.context.guest_message,
         ))
-    return _json({"created": created, "simulated": True})
+        quiet = department == "housekeeping" and room in room_control.do_not_disturb(conn)
+    return _json({"created": created, "simulated": True,
+                  **({"note": "The do-not-disturb sign of this room is ON. Tell the guest that nobody will knock until they switch it off."} if quiet else {})})
 
 
 @tool(parse_docstring=True)
@@ -305,10 +331,13 @@ def get_my_service_requests(runtime: Runtime) -> str:
         return _json(repo.list_service_requests(conn, booking_id=booking.id) if booking else [])
 
 
+PLACE_KINDS = ["restaurant", "sight", "museum", "park", "bar", "shopping"]
+
+
 @tool(parse_docstring=True)
 def recommend_local_places(
     runtime: Runtime,
-    category: Literal["restaurant", "sight", "museum", "park", "bar", "shopping"] | None = None,
+    category: Annotated[str, Field(json_schema_extra={"enum": PLACE_KINDS})] | None = None,
     cuisine: str | None = None,
 ) -> str:
     """Recommend places near the hotel (restaurants, sights, museums, parks, shopping), sorted by distance.
@@ -318,7 +347,17 @@ def recommend_local_places(
         cuisine: For restaurants, e.g. "italian", "german", "indian", "japanese", "vegan".
     """
     with _db(runtime) as conn:
-        return _json(repo.list_local_places(conn, category, _cuisine(cuisine)))
+        places = repo.list_local_places(conn, category, _cuisine(cuisine))
+        if not places and category and not repo.list_local_places(conn, category):
+            # Version 12: a café was asked for, the list has none, an error came back – and the model invented the "Café am Fluss"
+            return _json({"note": f"The list has no '{category}'. Tell the guest that you have no checked tip for exactly that. Never name a place "
+                                  "that is not in this list. If one of these fits, offer it instead:", "places": repo.list_local_places(conn),
+                          "in_the_hotel": [f"{r[0]}: {r[1]}" for r in conn.execute("SELECT name, description_en FROM facilities WHERE category IN ('restaurant', 'bar')")]})
+        if not places and cuisine:
+            # Version 12: "a quiet restaurant" became cuisine="ruhig" – and the guest got the room-service menu instead of a restaurant
+            return _json({"note": f"The list has nothing for '{cuisine}'. If the guest asked for exactly that, say so. These are the places there are:",
+                          "places": repo.list_local_places(conn, category or "restaurant")})
+        return _json(places)
 
 
 def _cuisine(value: str | None) -> str | None:
@@ -371,6 +410,12 @@ def search_hotel_knowledge(query: str, runtime: Runtime) -> str:
     k, min_score = runtime.context.rag_top_k, runtime.context.rag_min_score
     try:
         hits = merge_round_robin([kb.search(p, k=k, min_score=min_score).results for p in parts], k)
+        # Version 12: a weak result may be the fault of the translation ("umbrellas" → "Schirmen"). The embedding model understands the guest's own
+        # words in every language, so they get a try as well.
+        own = runtime.context.guest_message
+        if own and len(own) <= 200 and len(parts) == 1 and max((h.score for h in hits), default=0) < .6:
+            more = kb.search(own, k=k, min_score=min_score).results
+            hits = sorted({h.id: h for h in sorted([*hits, *more], key=lambda h: h.score)}.values(), key=lambda h: -h.score)[:k]
     except Exception as exc:  # embedding model down etc. – let the agent react instead of crashing
         raise ToolInputError("The knowledge search is temporarily unavailable.") from exc
     if not hits:
@@ -597,6 +642,27 @@ def book_appointment(kind: AppointmentKind, day: str, time: str, people: int, ru
 
 
 @tool(parse_docstring=True)
+def arrange_plan(items: list[dict], impossible: list[dict], total: float, runtime: Runtime) -> str:
+    """Several bookings as one plan with one confirmation: everything is booked or nothing. Only the workflow calls this tool, with a plan
+    the code has calculated (Version 12). It is never offered to the model.
+
+    Args:
+        items: The parts of the plan from big_plan.draft.
+        impossible: Wishes that cannot be fulfilled - shown to the guest, not booked.
+        total: Price of all parts in EUR.
+    """
+    room = _require_room(runtime)
+    approved = ask_guest(Confirmation(
+        kind="big_plan", title_de="Ihr Plan", title_en="Your plan", details=[], amount=total, items=items, impossible=impossible,
+        note_de="Eine Bestätigung für alles. Klappt ein Teil nicht, buchen wir nichts davon. Beträge stehen auf Ihrer Zimmerrechnung (Simulation).",
+        note_en="One confirmation for everything. If one part fails, nothing is booked. Amounts are billed to your room (simulation)."))
+    if not approved:
+        return _json({"status": "cancelled_by_guest", "note": "Nothing was booked."})
+    with _db(runtime) as conn:
+        return _json(big_plan.carry_out(conn, room, items))
+
+
+@tool(parse_docstring=True)
 def get_my_bill(runtime: Runtime) -> str:
     """The guest's room bill so far: nights, city tax, room service, massages, late check-out and the total. Use it for
     "what do I owe?" or "what is on my bill?". It cannot change the bill."""
@@ -604,6 +670,58 @@ def get_my_bill(runtime: Runtime) -> str:
         bill = stay.bill(conn, _current_booking(conn, runtime))
     return _json({"lines": bill["lines"], "total_eur": bill["total"], "simulated": True,
                   "how_to_check_out": "Express check-out is in the app under 'My stay' on the day of departure."})
+
+
+# Version 12: names the model understands → names in room_control.change
+ROOM_ARGUMENTS = {"ceiling_light_percent": "ceiling", "bedside_lamp_percent": "bedside", "curtain_open_percent": "curtain",
+                  "temperature_celsius": "target_temp", "scene": "scene", "door_sign": "door_sign"}
+
+
+@tool(parse_docstring=True)
+def get_room_state(runtime: Runtime) -> str:
+    """How the guest's own room is set right now: light, curtains, temperature (measured and set), the do-not-disturb
+    sign and devices with a known fault. Call it before you make the room warmer, cooler, brighter or darker."""
+    with _db(runtime) as conn:
+        _current_booking(conn, runtime)
+        return _json(_room_view(room_control.state(conn, _require_room(runtime))))
+
+
+@tool(parse_docstring=True)
+def control_room(
+    runtime: Runtime,
+    ceiling_light_percent: int | None = None,
+    bedside_lamp_percent: int | None = None,
+    curtain_open_percent: int | None = None,
+    temperature_celsius: float | None = None,
+    scene: Literal["bright", "cosy", "reading", "movie", "night", "off", "morning"] | None = None,
+    door_sign: Literal["none", "dnd", "clean"] | None = None,
+) -> str:
+    """Change light, curtains, temperature or the door sign in the guest's own room at once. Pass only what should change.
+    It cannot open doors, and it does not repair anything.
+
+    Args:
+        ceiling_light_percent: 0 = off, 100 = full brightness.
+        bedside_lamp_percent: 0 = off, 100 = full brightness.
+        curtain_open_percent: 0 = closed, 100 = open.
+        temperature_celsius: Target temperature, 18 to 26. Colder or warmer is not possible.
+        scene: Several lights at once: "cosy" (dimmed), "reading", "movie", "night" (everything off, curtains closed), "off", "bright".
+        door_sign: "dnd" = do not disturb, "clean" = please clean the room, "none" = take the sign down.
+    """
+    asked = {"ceiling_light_percent": ceiling_light_percent, "bedside_lamp_percent": bedside_lamp_percent, "curtain_open_percent": curtain_open_percent,
+             "temperature_celsius": temperature_celsius, "scene": scene, "door_sign": door_sign}
+    changes = {ROOM_ARGUMENTS[k]: v for k, v in asked.items() if v is not None}
+    if not changes:
+        raise ToolInputError("Pass at least one thing to change.")
+    with _db(runtime) as conn:
+        _current_booking(conn, runtime)
+        result = room_control.change(conn, _require_room(runtime), **changes)
+    note = ("This device does not respond. Maintenance has ALREADY been informed (request_id) – tell the guest, do not create another request."
+            if result["failed"] else None)
+    return _json({**_room_view(result), "changed": result["changed"], "failed": result["failed"], "limited": result["limited"], **({"note": note} if note else {})})
+
+
+def _room_view(state: dict) -> dict:
+    return {k: state[k] for k in ("ceiling", "bedside", "curtain", "target_temp", "current_temp", "minutes_to_target", "door_sign", "faults")}
 
 
 @tool(parse_docstring=True)
@@ -802,11 +920,14 @@ HOTEL_TOOLS = [
     order_room_service,
     book_late_checkout,
     extend_stay,
+    arrange_plan,
     remember_preference,
     list_my_preferences,
     forget_preference,
     get_weather_forecast,
     convert_currency,
+    get_room_state,
+    control_room,
     check_appointment_times,
     book_appointment,
     get_my_bill,

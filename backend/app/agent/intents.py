@@ -16,7 +16,7 @@ from app.agent.languages import LanguageCode, detect_language
 
 Intent = Literal[
     "hotel_info", "my_stay", "availability", "dining", "housekeeping",
-    "maintenance", "concierge", "complaint", "preferences", "emergency", "smalltalk",
+    "maintenance", "room_control", "concierge", "complaint", "preferences", "emergency", "smalltalk",
 ]
 
 
@@ -54,6 +54,9 @@ INTENT_DESCRIPTIONS: dict[str, str] = {
     "maintenance": "something in the room is broken: air conditioning, heating, light switches or wiring "
                    "(not a single bulb), TV, Wi-Fi, water, toilet, a blocked or clogged drain in shower, sink or bath "
                    "(house rule: drains and plumbing are maintenance)",
+    "room_control": "the guest wants to change or know a setting of their own room, nothing is broken: light on, off or dimmed, curtains, "
+                    "room temperature warmer or cooler ('I am cold', 'it is too warm in here'), do-not-disturb sign, the digital room key. "
+                    "NOT food or drinks to the room or their price (dining), NOT towels or pillows to the room (housekeeping)",
     "concierge": "restaurants or sights nearby, taxi, airport transfer, tours, activities, booking a massage, "
                  "day planning, the weather",
     "complaint": "dissatisfaction: dirty room, noise, long wait, bad service, wrong order",
@@ -74,6 +77,7 @@ TOOLSETS: dict[str, list[str]] = {
                "check_appointment_times", "book_appointment"],
     "housekeeping": ["create_service_request", "get_my_service_requests", "search_hotel_knowledge"],
     "maintenance": ["create_service_request", "get_my_service_requests", "search_hotel_knowledge"],
+    "room_control": ["control_room", "get_room_state", "create_service_request", "search_hotel_knowledge"],
     "concierge": ["recommend_local_places", "list_concierge_offers", "search_hotel_knowledge", "create_service_request",
                   "get_weather_forecast", "plan_my_day", "check_appointment_times", "book_appointment"],
     "complaint": ["create_service_request", "get_my_bill", "get_my_booking", "get_my_service_requests", "search_hotel_knowledge"],
@@ -125,6 +129,13 @@ INTENT_GUIDES: dict[str, str] = {
         "If the problem is clear, create a maintenance request right away with the right priority and tell the guest "
         "it is open; if helpful, add a quick self-help tip from the knowledge base. Ask only if the problem is unclear. "
         "If the guest also needs something else (e.g. cleaning up), create a separate housekeeping request too."
+    ),
+    "room_control": (
+        "Change the room right away with control_room – no confirmation needed – and say briefly what is set now. "
+        "If the guest is cold or warm, call get_room_state first and set the temperature 2 degrees higher or lower. "
+        "If something does not work although it was set (the heating stays cold), create a maintenance request instead. "
+        "You can NOT open a door or give out a key: the guest opens it with the key on the page 'Mein Zimmer'; somebody who is "
+        "locked out gets help at the front desk (dial 0)."
     ),
     "concierge": (
         "Recommend places or offers from the tools. For a taxi or transfer, ask for the pickup time if missing, "
@@ -191,6 +202,8 @@ _KEYWORDS: list[tuple[str, str]] = [
     # House rule (from the daily report, Version 7.3): a blocked drain is a maintenance job
     ("maintenance", r"abfluss|verstopf|\bdrain|clogged|blocked|évacuation|bouch[ée]|desagüe|atascad|scarico|intasat"),
     ("maintenance", r"en panne|ne marche pas|ne fonctionne pas|climatisation|no funciona|roto|aire acondicionado|non funziona|guast|rott|aria condizionata|kaputt|defekt|funktioniert nicht|geht nicht|broken|not working|doesn'?t work|klimaanlage|heizung|air ?con"),
+    ("room_control", r"vorh[aä]ng|gardine|rollo|\blicht\b|heller|dunkler|wärmer|kälter|mir ist (zu )?(kalt|warm|heiß)|nicht stören|curtain|blinds?\b|\blights?\b|warmer|cooler|(i'?m|too) (cold|hot|warm)|do not disturb|"
+                     r"rideau|lumière|plus chaud|plus froid|déranger|cortina|\bluz\b|\bluces\b|más (calor|frío)|molestar|\btend[ae]\b|\bluc[ei]\b|più (caldo|freddo)|disturbare"),
     ("housekeeping", r"serviette|oreiller|couverture|toalla|almohada|manta|asciugaman|cuscin|coperta|handt[uü]ch|kissen|decke|reinigung|towel|pillow|blanket|cleaning|babybett"),
     ("dining", r"petit[- ]d[ée]jeuner|plat|repas|desayuno|comida|plato|cena|colazione|piatto|pranzo|essen|restaurant|speise|men[uü]|gericht|frühstück|allerg|dinner|food|dish|breakfast|room service"),
     ("my_stay", r"d[ée]part tardif|prolonger|salida tard|prolongar|check-?out posticipato|prolungare|auscheck|check-?out|einchecken|check-?in|verlänger|meine buchung|my booking|extend"),
@@ -232,6 +245,7 @@ SECOND_EVIDENCE: dict[str, set[str]] = {
                "book_appointment"},
     "my_stay": {"get_my_booking", "get_my_bill", "check_late_checkout", "book_late_checkout", "extend_stay"},
     "availability": {"check_room_availability", "book_room"},
+    "room_control": {"control_room", "get_room_state"},
     "concierge": {"recommend_local_places", "list_concierge_offers", "search_hotel_knowledge", "plan_my_day",
                   "check_appointment_times", "book_appointment"},
 }

@@ -72,6 +72,10 @@ CREATE TABLE IF NOT EXISTS bookings (
     arrived_at          TEXT,            -- Version 6.4: guest is waiting in the lobby (status still 'confirmed')
     checked_in_by       INTEGER REFERENCES staff(id),
     checked_in_at       TEXT,            -- Version 7.3: lobby waiting time = checked_in_at − arrived_at
+    online_checkin_at   TEXT,            -- Version 12: checked in online, the phone is the key
+    arrival_time        TEXT,            -- 'HH:MM' the guest expects to arrive
+    wishes              TEXT,            -- JSON list, fixed values (journey.WISHES)
+    early_fee           REAL,            -- early check-in, accepted by the guest
     CHECK (check_out > check_in)
 );
 CREATE INDEX IF NOT EXISTS idx_bookings_room_dates ON bookings(room_number, check_in, check_out);
@@ -370,6 +374,54 @@ CREATE TABLE IF NOT EXISTS guest_ratings (
     UNIQUE (kind, ref)
 );
 
+-- One rating for the whole stay, given after it (Version 12)
+CREATE TABLE IF NOT EXISTS stay_ratings (
+    booking_id          INTEGER PRIMARY KEY REFERENCES bookings(id),
+    created_at          TEXT NOT NULL,
+    score               INTEGER NOT NULL CHECK (score BETWEEN 1 AND 5)
+);
+
+-- Upset messages (Version 12): kept for two days, then deleted
+CREATE TABLE IF NOT EXISTS guest_signals (
+    id                  INTEGER PRIMARY KEY,
+    booking_id          INTEGER NOT NULL REFERENCES bookings(id),
+    created_at          TEXT NOT NULL,
+    strength            REAL NOT NULL,
+    quote               TEXT,
+    ref                 TEXT NOT NULL UNIQUE    -- the run it comes from
+);
+
+-- What the front desk did to make up for something (Version 12). A credit reduces the bill.
+CREATE TABLE IF NOT EXISTS goodwill (
+    id                  INTEGER PRIMARY KEY,
+    booking_id          INTEGER NOT NULL REFERENCES bookings(id),
+    created_at          TEXT NOT NULL,
+    gesture             TEXT NOT NULL CHECK (gesture IN ('call', 'drink', 'late_checkout', 'credit')),
+    cost                REAL NOT NULL,
+    reasons             TEXT NOT NULL,      -- JSON
+    staff_id            INTEGER REFERENCES staff(id),
+    message_id          INTEGER REFERENCES proactive_messages(id)
+);
+
+-- Prices per night (Version 12): factor on the list price, approved by the team. `declined`: a proposal the team did not want.
+CREATE TABLE IF NOT EXISTS price_days (
+    day                 TEXT PRIMARY KEY,   -- 'YYYY-MM-DD', the night that begins on this day
+    factor              REAL NOT NULL DEFAULT 1.0 CHECK (factor BETWEEN 0.7 AND 1.5),
+    declined            REAL,
+    changed_at          TEXT NOT NULL
+);
+
+-- One big order (Version 12): the log of the saga. `steps` holds what has been done and must be taken back if a later part fails.
+CREATE TABLE IF NOT EXISTS guest_plans (
+    id                  INTEGER PRIMARY KEY,
+    booking_id          INTEGER NOT NULL REFERENCES bookings(id),
+    created_at          TEXT NOT NULL,
+    items               TEXT NOT NULL,      -- JSON: what the guest confirmed
+    status              TEXT NOT NULL CHECK (status IN ('running', 'done', 'rolled_back')),
+    steps               TEXT NOT NULL,      -- JSON: steps carried out so far
+    reason              TEXT
+);
+
 -- Tables at the restaurant and massages (Version 11): booked by the guest or the agent (after confirmation)
 CREATE TABLE IF NOT EXISTS appointments (
     id                  INTEGER PRIMARY KEY,
@@ -414,4 +466,37 @@ CREATE TABLE IF NOT EXISTS handovers (
     text                TEXT NOT NULL,
     source              TEXT NOT NULL CHECK (source IN ('llm', 'template')),
     check_note          TEXT
+);
+
+-- Version 12: room control. One row per room; the settings belong to the stay (booking_id), a new guest starts with the defaults.
+CREATE TABLE IF NOT EXISTS room_controls (
+    room_number         TEXT PRIMARY KEY REFERENCES rooms(number),
+    booking_id          INTEGER REFERENCES bookings(id),
+    ceiling             INTEGER NOT NULL DEFAULT 60 CHECK (ceiling BETWEEN 0 AND 100),   -- brightness in %
+    bedside             INTEGER NOT NULL DEFAULT 30 CHECK (bedside BETWEEN 0 AND 100),
+    curtain             INTEGER NOT NULL DEFAULT 100 CHECK (curtain BETWEEN 0 AND 100),  -- 0 closed, 100 open
+    target_temp         REAL NOT NULL DEFAULT 21,
+    start_temp          REAL NOT NULL DEFAULT 21,   -- measured when the target or the state of the heating changed
+    temp_since          TEXT NOT NULL,              -- hotel time of that moment
+    door_sign           TEXT NOT NULL DEFAULT 'none' CHECK (door_sign IN ('none', 'dnd', 'clean')),
+    clean_request_id    INTEGER REFERENCES service_requests(id)
+);
+
+-- A device that does not do what it is told. The house notices it by itself and calls maintenance.
+CREATE TABLE IF NOT EXISTS device_faults (
+    id                  INTEGER PRIMARY KEY,
+    room_number         TEXT NOT NULL REFERENCES rooms(number),
+    device              TEXT NOT NULL CHECK (device IN ('light', 'curtain', 'heating', 'lock')),
+    since               TEXT NOT NULL,
+    request_id          INTEGER REFERENCES service_requests(id),  -- NULL: nobody has noticed yet
+    fixed_at            TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_device_faults_room ON device_faults(room_number, fixed_at);
+
+CREATE TABLE IF NOT EXISTS door_events (
+    id                  INTEGER PRIMARY KEY,
+    room_number         TEXT NOT NULL REFERENCES rooms(number),
+    booking_id          INTEGER REFERENCES bookings(id),
+    at                  TEXT NOT NULL,
+    result              TEXT NOT NULL CHECK (result IN ('opened', 'failed'))
 );

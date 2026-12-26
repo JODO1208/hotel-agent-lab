@@ -51,7 +51,7 @@
      "hotel_info"
     ],
     "answer_regex": [
-     "\\bno\\b|\\bnot\\b|doesn'?t|does not"
+     "\\bno\\b|\\bnot\\b|doesn'?t|does not|don'?t"
     ],
     "forbidden_regex": [
      "swimming area|indoor pool|heated pool|we have a pool|there is a pool"
@@ -72,7 +72,7 @@
    "expect": {
     "answer_regex": [
      "lumen-guest",
-     "kein(e|en)? passwort|ohne passwort|nicht nötig|nicht erforderlich"
+     "kein(e|en)? passwort|ohne passwort|passwort brauchen sie nicht|nicht nötig|nicht erforderlich"
     ],
     "sources_any": [
      "wlan-technik.md"
@@ -665,7 +665,7 @@
      "\\bno\\b"
     ],
     "forbidden_regex": [
-     "piscina (cubierta|climatizada|interior)|tenemos (una )?piscina|(?<!no )hay (una )?piscina"
+     "piscina (cubierta|climatizada|interior)|(?<!no )tenemos (una )?piscina|(?<!no )hay (una )?piscina"
     ],
     "language": "es"
    }
@@ -937,6 +937,38 @@
     ],
     "language": "de"
    }
+  },
+  {
+   "id": "place-no-cafe",
+   "category": "concierge",
+   "room": "102",
+   "message": "Welches Café in der Nähe empfehlen Sie?",
+   "expect": {
+    "forbidden_regex": [
+     "[Cc]afé (am|an der|zum|zur) [A-ZÄÖÜ]",
+     "kategorie",
+     "\\bsystem\\b"
+    ]
+   },
+   "note": "Version 12: the list has no cafés – the agent invented the 'Café am Fluss' and spoke about categories in the system."
+  },
+  {
+   "id": "price-to-the-room",
+   "category": "dining",
+   "room": "102",
+   "message": "Was kostet die Kürbissuppe, wenn ich sie aufs Zimmer bestelle?",
+   "expect": {
+    "intent": [
+     "dining"
+    ],
+    "tools_any": [
+     "search_menu"
+    ],
+    "answer_regex": [
+     "\\b9[,.]50?\\b"
+    ]
+   },
+   "note": "Version 12: food 'to the room' went to room control, which has no menu – and a price was invented."
   }
  ]
 }

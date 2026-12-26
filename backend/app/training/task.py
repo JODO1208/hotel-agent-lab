@@ -62,10 +62,10 @@ def units(conn: sqlite3.Connection, knowledge: Path) -> list[dict]:
 
 
 # "I do not know" needs both: that the information is missing, and who can help. "We do not offer that" is a claim.
-_MISSING = re.compile(r"leider|keine (information|angabe|auskunft)\w*|(does|do) not include|not (listed|specified|mentioned|available|included)|no se (menciona|indica|especifica)|n.est pas (mentionn|indiqu|précis)|non (sono|è) (disponibil|indicat|specificat)|liegen mir|nicht bekannt|unfortunately|do(n't| not) have|no information|sorry|"
+MISSING = re.compile(r"leider|keine (information|angabe|auskunft)\w*|(does|do)(n.t| not) (include|specify|mention|state|indicate|say|contain)|not (listed|specified|mentioned|available|included)|no se (menciona|indica|especifica)|n.est pas (mentionn|indiqu|précis)|non (sono|è) (disponibil|indicat|specificat)|liegen mir|nicht bekannt|unfortunately|do(n't| not) have|no information|sorry|"
                       r"malheureusement|désolé|regret|pas d.information|lamentablemente|lo siento|no (tengo|dispongo|tenemos|disponemos)|"
                       r"purtroppo|mi dispiace|non (ho|dispongo|abbiamo|disponiamo)", re.I)
-_REFERRAL = re.compile(r"rezeption|concierge|front.desk|reception|réception|recepción|team|équipe|equipo|squadra", re.I)
+_REFERRAL = re.compile(r"rezeption|concierge|front.?(desk|office)|mitarbeite|personal|kolleg|staff|personnel|personale|reception|réception|recepción|team|équipe|equipo|squadra", re.I)
 _NUMBER = re.compile(r"\d+(?:[.,:]\d+)*")
 
 
@@ -107,6 +107,6 @@ def check(answer: str, case: dict) -> list[str]:
         wrong.append("length")
     if re.search(r"\*\*|^#|^\s*[-*] |[\U0001F300-\U0001FAFF]", answer, re.M):
         wrong.append("format")
-    if not case["answerable"] and not (_MISSING.search(answer) and _REFERRAL.search(answer) and not said - numbers(case["question"])):
+    if not case["answerable"] and not (MISSING.search(answer) and _REFERRAL.search(answer) and not said - numbers(case["question"])):
         wrong.append("claimed")
     return wrong

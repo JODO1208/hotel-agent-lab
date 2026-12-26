@@ -30,10 +30,13 @@ CREATE TABLE IF NOT EXISTS runs (
     id TEXT PRIMARY KEY, started_at TEXT NOT NULL, source TEXT NOT NULL, status TEXT NOT NULL, duration_ms REAL,
     model TEXT, architecture TEXT, intent TEXT, intent_source TEXT, language TEXT, channel TEXT,
     input_tokens INTEGER, output_tokens INTEGER, model_calls INTEGER, tool_calls INTEGER, tool_errors INTEGER,
-    retried INTEGER, blocked INTEGER, data TEXT NOT NULL
+    retried INTEGER, blocked INTEGER, data TEXT NOT NULL,
+    served_from TEXT, topic TEXT, first_token_ms REAL, restarts INTEGER, waited INTEGER
 );
 CREATE INDEX IF NOT EXISTS idx_runs_started ON runs(started_at);
 """
+ADDED = {"served_from": "TEXT", "topic": "TEXT", "first_token_ms": "REAL", "restarts": "INTEGER", "waited": "INTEGER"}  # Version 12
+SERVED = ("checked", "command", "plan", "small", "lookup", "model", "fallback")
 MIN_RUNS = 20  # per window – below that every number is chance
 Z = 2.58  # 99 %
 
@@ -79,6 +82,10 @@ class PersistentTraceStore(TraceStore):
         self._db = sqlite3.connect(path, check_same_thread=False)
         self._db.row_factory = sqlite3.Row
         self._db.executescript(SCHEMA)
+        have = {r["name"] for r in self._db.execute("PRAGMA table_info(runs)")}
+        for column, kind in ADDED.items():
+            if column not in have:
+                self._db.execute(f"ALTER TABLE runs ADD COLUMN {column} {kind}")
         self.retention_days = retention_days
         self.purge()
 
@@ -98,15 +105,18 @@ class PersistentTraceStore(TraceStore):
 
     def save(self, trace: Trace) -> None:
         tools = [s for s in trace.steps if s.type == "tool_call"]
+        row = {"id": trace.id, "started_at": trace.started_at, "source": _source(trace.session_id), "status": trace.status,
+               "duration_ms": trace.duration_ms, "model": trace.model, "architecture": trace.architecture, "intent": trace.intent,
+               "intent_source": trace.intent_source, "language": trace.language, "channel": trace.channel,
+               "input_tokens": trace.tokens.input_tokens, "output_tokens": trace.tokens.output_tokens, "model_calls": trace.iterations,
+               "tool_calls": len(tools), "tool_errors": sum(s.status == "error" for s in tools),
+               "retried": int(bool(trace.validation and trace.route.count("validate") > 1)),
+               "blocked": int("output guard" in (trace.validation or "")),
+               "data": json.dumps(mask_trace(trace.model_dump(mode="json")), ensure_ascii=False),
+               "served_from": trace.served_from, "topic": trace.topic, "first_token_ms": trace.first_token_ms,
+               "restarts": trace.retries, "waited": int(trace.waited)}
         with self._lock:
-            self._db.execute(
-                "INSERT OR REPLACE INTO runs VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                (trace.id, trace.started_at, _source(trace.session_id), trace.status, trace.duration_ms, trace.model,
-                 trace.architecture, trace.intent, trace.intent_source, trace.language, trace.channel,
-                 trace.tokens.input_tokens, trace.tokens.output_tokens, trace.iterations, len(tools),
-                 sum(s.status == "error" for s in tools), int(bool(trace.validation and trace.route.count("validate") > 1)),
-                 int("output guard" in (trace.validation or "")),
-                 json.dumps(mask_trace(trace.model_dump(mode="json")), ensure_ascii=False)))
+            self._db.execute(f"INSERT OR REPLACE INTO runs ({', '.join(row)}) VALUES ({', '.join('?' * len(row))})", tuple(row.values()))
             self._db.commit()
 
     def get(self, trace_id: str) -> Trace | None:
@@ -150,7 +160,21 @@ def _summary(rows: list) -> dict:
             "blocked": sum(r["blocked"] or 0 for r in rows),
             "tool_error_rate": round(sum(r["tool_errors"] or 0 for r in rows) / calls, 4) if calls else None,
             "tokens_per_run": round(sum((r["input_tokens"] or 0) + (r["output_tokens"] or 0) for r in rows) / n) if n else None,
-            "router_share": share(lambda r: r["intent_source"] == "router")}
+            "router_share": share(lambda r: r["intent_source"] == "router"),
+            "first_word_ms": _pct([r["first_token_ms"] for r in rows if r["first_token_ms"]], 0.5),
+            "fallback_rate": share(lambda r: r["served_from"] == "fallback")}
+
+
+def _served(rows: list) -> list[dict]:
+    """Version 12: who gave the answer – and what that means for the waiting time."""
+    known = [r for r in rows if r["served_from"]]
+    out = []
+    for kind in SERVED:
+        mine = [r for r in known if r["served_from"] == kind]
+        out.append({"kind": kind, "runs": len(mine), "share": round(len(mine) / len(known), 4) if known else None,
+                    "p50_ms": _pct([r["duration_ms"] for r in mine if r["duration_ms"]], 0.5),
+                    "first_word_ms": _pct([r["first_token_ms"] for r in mine if r["first_token_ms"]], 0.5)})
+    return out
 
 
 def _z(a: float, n: int, b: float, m: int) -> float:
@@ -170,10 +194,18 @@ def _psi(now: Counter, before: Counter) -> float:
     return round(total, 3)
 
 
+MIN_FALLBACKS = 3
+
+
 def warnings(recent: list, before: list) -> list[dict]:
+    out = []
+    # no comparison needed: without the model the guests only get the emergency kit (Version 12)
+    if (without := sum(r["served_from"] == "fallback" for r in recent)) >= MIN_FALLBACKS and without / len(recent) >= 0.03:
+        out.append({"kind": "fallback", "level": "high",
+                    "text": f"{without} von {len(recent)} Antworten kamen ohne das Sprachmodell zustande. Läuft Ollama?"})
     if len(recent) < MIN_RUNS or len(before) < MIN_RUNS:
-        return []
-    a, b, out = _summary(recent), _summary(before), []
+        return out
+    a, b = _summary(recent), _summary(before)
     for key, label in (("error_rate", "Abbrüche und Fehler"), ("retry_rate", "Antworten, die die Prüfung zurückgewiesen hat")):
         if a[key] > b[key] and a[key] - b[key] >= 0.03 and _z(a[key], len(recent), b[key], len(before)) > Z:
             out.append({"kind": key, "level": "high" if key == "error_rate" else "medium",
@@ -215,6 +247,8 @@ def report(store: PersistentTraceStore, days: int = 14, recent_hours: int = 24, 
         "series": [{"day": d, **_summary(per_day.get(d, []))}
                    for d in ((today - timedelta(days=i)).isoformat() for i in range(days - 1, -1, -1))],
         "sources": dict(Counter(r["source"] for r in rows)),
+        "served": _served(rows), "restarts": sum(r["restarts"] or 0 for r in rows),
+        "topics": [{"topic": k, "runs": n} for k, n in Counter(r["topic"] for r in rows if r["topic"]).most_common(8)],
         "intents": [{"intent": k or "?", "runs": n} for k, n in Counter(r["intent"] for r in rows).most_common()],
         "tools": sorted(({"tool": k, "calls": v["calls"], "error_rate": round(v["errors"] / v["calls"], 3),
                           "p50_ms": _pct(v["ms"], 0.5)} for k, v in tools.items()), key=lambda t: -t["calls"]),
@@ -253,6 +287,7 @@ def _spans(t: dict, content: bool) -> list[dict]:
             "gen_ai.usage.input_tokens": t["tokens"]["input_tokens"], "gen_ai.usage.output_tokens": t["tokens"]["output_tokens"],
             "hotel.architecture": t["architecture"], "hotel.intent": t["intent"], "hotel.intent_source": t["intent_source"],
             "hotel.language": t["language"], "hotel.channel": t["channel"], "hotel.status": t["status"],
+            "hotel.served_from": t.get("served_from"), "gen_ai.server.time_to_first_token_ms": t.get("first_token_ms"),
             **({"input.value": t["user_input"], "output.value": t["final_answer"]} if content else {})}),
         "status": {"code": 2, "message": t["error"] or t["status"]} if failed else {"code": 1}}]
     # a model or tool call belongs to the workflow node that was running when it started
