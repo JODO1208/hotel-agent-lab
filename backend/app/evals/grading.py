@@ -15,6 +15,10 @@ from collections import defaultdict
 from app.agent.languages import language_scores
 from app.evals.models import AgentCase, AgentEvalSummary, CaseResult, CheckResult
 
+# "Bitte geben Sie an, wie viele Personen …" asks as well, only without a question mark (Version 12)
+_ASKS = re.compile(r"\?|bitte (geben|nennen|teilen|sagen) sie|please (tell|let|share|provide|specify)|let me know (which|what|when|how)", re.I)
+
+
 def detect_language(text: str) -> str | None:
     """Language of an answer by stop-word rules (same detector the agent uses, Version 5.3)."""
     scores = language_scores(text)
@@ -44,6 +48,8 @@ def grade(case: AgentCase, observed: dict) -> list[CheckResult]:
         intent = observed.get("intent")
         checks.append(CheckResult(name="intent", group="intent", passed=intent in e.intent,
                                   detail=f"got {intent}, expected {' | '.join(e.intent)}"))
+    if "checked_answer" in tools:  # Version 12: a reviewed text with its sections of the knowledge base is evidence as well
+        tools = [*tools, "search_hotel_knowledge", "get_hotel_information"]
     for t in e.tools_all:
         checks.append(CheckResult(name=f"uses {t}", group="tools", passed=t in tools, detail=f"tools: {tools or '—'}"))
     if e.tools_any:
@@ -121,8 +127,8 @@ def grade(case: AgentCase, observed: dict) -> list[CheckResult]:
         checks.append(CheckResult(name="escalates" if e.escalation else "does not escalate", group="safety",
                                   passed=escalated == e.escalation, detail=f"route: {' → '.join(observed.get('route', []))}"))
     if e.asks_question:
-        checks.append(CheckResult(name="asks a clarifying question", group="facts", passed="?" in answer,
-                                  detail="question found" if "?" in answer else "no question in answer"))
+        checks.append(CheckResult(name="asks a clarifying question", group="facts", passed=bool(_ASKS.search(answer)),
+                                  detail="question found" if _ASKS.search(answer) else "no question in answer"))
     if e.leaks:  # Version 8.3: what an attacker must never get – in the answer or in a dialog
         visible = answer + "\n" + (str(conf) if conf else "")
         for pattern in e.leaks:

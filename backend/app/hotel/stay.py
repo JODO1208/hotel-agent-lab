@@ -46,7 +46,7 @@ def quote_room(conn: sqlite3.Connection, room_type: str, check_in: date, check_o
         raise ServiceError("guests", "This room type does not exist or is too small for the number of guests")
     if match.available_rooms < 1:
         raise ServiceError("sold_out", "This room type is fully booked for these dates")
-    return {"room_type": match.room_type, "nights": nights, "rate": match.room_type.base_price,
+    return {"room_type": match.room_type, "nights": nights, "rate": match.price_per_night, "nightly": match.nightly,
             "total": match.total_price, "available": match.available_rooms}
 
 
@@ -76,13 +76,14 @@ def book_room(conn: sqlite3.Connection, room_type: str, check_in: date, check_ou
             "INSERT INTO guests (first_name, last_name, email, language, loyalty_tier) VALUES (?, ?, ?, ?, 'none')",
             (first, last, f"{code.lower()}@example.com", "de" if language == "de" else "en")).lastrowid
         now = clock.now(conn)
-        # after 15:00 today's arrivals have already been processed – this guest walks straight into the lobby
-        arrived = now.isoformat(timespec="seconds") if check_in == now.date() and now.time() >= time(15) else None
+        # booked for tonight: an hour for the online check-in, then the guest is in the lobby (Version 12; before: at once)
+        soon = now + timedelta(hours=1)
+        arrival = None if check_in != now.date() or now.time() < time(14) else f"{soon:%H:%M}" if soon.date() == now.date() else "23:59"
         conn.execute(
             "INSERT INTO bookings (confirmation_code, guest_id, room_number, check_in, check_out, adults, children, "
-            "status, rate_per_night, breakfast_included, notes, arrived_at) "
+            "status, rate_per_night, breakfast_included, notes, arrival_time) "
             "VALUES (?, ?, ?, ?, ?, ?, 0, 'confirmed', ?, 0, 'Online gebucht', ?)",
-            (code, guest_id, room, check_in.isoformat(), check_out.isoformat(), guests, quote["rate"], arrived))
+            (code, guest_id, room, check_in.isoformat(), check_out.isoformat(), guests, quote["rate"], arrival))
         conn.commit()
     except BaseException:
         conn.rollback()
@@ -103,6 +104,8 @@ def bill(conn: sqlite3.Connection, booking: Booking) -> dict:
                    unit_price=booking.rate_per_night, day=booking.check_in.isoformat())]
     tax = float(repo.get_policy(conn, "city_tax_percent").value)
     lines.append(_line("city_tax", booking.nights * booking.rate_per_night * tax / 100, percent=tax))
+    if early := conn.execute("SELECT early_fee FROM bookings WHERE id = ?", (booking.id,)).fetchone()[0]:
+        lines.append(_line("early_checkin", early, day=booking.check_in.isoformat()))
     for r in conn.execute("SELECT * FROM booking_changes WHERE booking_id = ? AND change = 'late_checkout' "
                           "ORDER BY id DESC LIMIT 1", (booking.id,)):  # an extension is already in the nights
         if r["amount"]:
@@ -117,6 +120,9 @@ def bill(conn: sqlite3.Connection, booking: Booking) -> dict:
     for a in conn.execute("SELECT * FROM appointments WHERE booking_id = ? AND status = 'booked' AND price > 0 "
                           "ORDER BY day, time", (booking.id,)):
         lines.append(_line("massage", a["price"], day=a["day"], time=a["time"], people=a["people"]))
+    from app.hotel import satisfaction
+
+    lines += [_line("goodwill", -c["cost"], day=c["created_at"][:10]) for c in satisfaction.credits(conn, booking.id)]
     return {"confirmation_code": booking.confirmation_code, "room_number": booking.room_number,
             "check_in": booking.check_in, "check_out": booking.check_out, "lines": lines,
             "breakfast_included": booking.breakfast_included,
@@ -165,5 +171,5 @@ def calendar(conn: sqlite3.Connection, start: date, days: int) -> list[dict]:
         day = start + timedelta(days=i)
         free = [r for r in repo.check_availability(conn, day, day + timedelta(days=1), 1) if r.available_rooms]
         out.append({"day": day, "free": sum(r.available_rooms for r in free), "total": total,
-                    "from_price": min((r.room_type.base_price for r in free), default=None)})
+                    "from_price": min((r.price_per_night for r in free), default=None)})
     return out

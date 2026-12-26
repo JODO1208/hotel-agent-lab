@@ -62,6 +62,9 @@ def test_the_last_room_is_sold_only_once(noon):
 def test_who_books_for_tonight_in_the_evening_is_in_the_lobby(noon):
     clock.set_time(noon, datetime(2026, 12, 1, 18, 0))
     b = stay.book_room(noon, "CLASSIC", date(2026, 12, 1), date(2026, 12, 2), 1, "Mia", "Lang", "de", 129.0)
+    assert not any(g["room_number"] == b.room_number for g in simulation.lobby(noon))  # an hour for the online check-in (Version 12)
+    clock.set_time(noon, datetime(2026, 12, 1, 19, 0))
+    simulation.run_due(noon)
     assert any(g["room_number"] == b.room_number for g in simulation.lobby(noon))
 
 

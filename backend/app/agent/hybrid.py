@@ -12,7 +12,7 @@ tokens and embellished more. Most guest messages contain ONE request. So the hyb
              │         │
      one request    several different requests
              ▼         ▼
-     agent ⇄ tools   supervisor → specialist ⇄ specialist_tools → specialist_check → … → synthesize → END
+     lookup → agent ⇄ tools   supervisor → specialist ⇄ specialist_tools → specialist_check → … → synthesize → END
              ▼
           validate → END
 
@@ -31,7 +31,7 @@ from app.agent.multi_agent import MultiState, build_multi_agent
 from app.agent.workflow import HotelState, build_workflow
 from app.config import Settings
 
-HYBRID_NODE_NAMES = ("safety_check", "classify_intent", "agent", "tools", "validate", "supervisor", "specialist",
+HYBRID_NODE_NAMES = ("safety_check", "classify_intent", "lookup", "agent", "tools", "validate", "supervisor", "specialist",
                      "specialist_tools", "specialist_check", "synthesize", "escalate")
 
 
@@ -39,8 +39,8 @@ class HybridState(HotelState, MultiState):
     """Union of both states – each path only touches its own keys (plus messages, intent, language)."""
 
 
-def build_hybrid(model: BaseChatModel, settings: Settings, checkpointer: BaseCheckpointSaver | None = None):
-    wf = build_workflow(model, settings, parts_only=True)
+def build_hybrid(model: BaseChatModel, settings: Settings, checkpointer: BaseCheckpointSaver | None = None, answers=None):
+    wf = build_workflow(model, settings, parts_only=True, answers=answers)
     ma = build_multi_agent(model, settings, parts_only=True)
 
     def safety_check(state: HybridState) -> dict:
@@ -54,20 +54,21 @@ def build_hybrid(model: BaseChatModel, settings: Settings, checkpointer: BaseChe
     def after_classify(state: HybridState) -> str:
         if state.get("intent") == "emergency":
             return "escalate"
-        return "supervisor" if state.get("multi_part") else "agent"
+        return "supervisor" if state.get("multi_part") else "lookup"
 
     graph = StateGraph(HybridState, context_schema=GuestContext)
     graph.add_node("safety_check", safety_check)
     graph.add_node("classify_intent", wf["classify_intent"])
-    for name in ("agent", "tools", "validate", "escalate"):
+    for name in ("lookup", "agent", "tools", "validate", "escalate"):
         graph.add_node(name, wf[name])
     for name in ("supervisor", "specialist", "specialist_tools", "specialist_check", "synthesize"):
         graph.add_node(name, ma[name])
 
     graph.add_edge(START, "safety_check")
     graph.add_conditional_edges("safety_check", after_safety, ["escalate", "classify_intent"])
-    graph.add_conditional_edges("classify_intent", after_classify, ["escalate", "agent", "supervisor"])
+    graph.add_conditional_edges("classify_intent", after_classify, ["escalate", "lookup", "supervisor"])
     # workflow path
+    graph.add_conditional_edges("lookup", wf["after_lookup"], ["tools", "agent", END])
     graph.add_conditional_edges("agent", wf["after_agent"], ["tools", "validate"])
     graph.add_edge("tools", "agent")
     graph.add_conditional_edges("validate", wf["after_validate"], ["agent", "tools", END])

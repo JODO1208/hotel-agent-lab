@@ -5,6 +5,89 @@ Neueste Einträge oben.
 
 ---
 
+## 2026-12-26 – Version 12: Schnell, ausfallsicher und selbstkritisch
+
+### Anlass
+Eine Bestandsaufnahme der echten Nutzung statt der Testreihen: Von 310 Nachrichten der simulierten Gäste endeten 119 mit „Zeit überschritten“. Kein Test hatte das gezeigt, denn dort war der Mac wach und das Modell frei. Version 12 macht zuerst das Fundament fest und baut darauf Neues für Gäste, Team und AI Lab.
+
+### Was gebaut wurde
+- **12.1 Fundament:** geprüfte Antworten auf häufige Fragen ohne Modell, bei Wissensfragen zuerst nachschlagen und dann einmal formulieren, Weiterschreiben nach Neuladen oder Verbindungsabbruch, Gespräche überleben einen Neustart (3 Tage), Antwort ohne Modell als letztes Netz.
+- **12.2 Hotelplan:** belegte Zimmer leuchten, Probleme stehen kräftig rot mit Art und Dauer, Gäste sind als Figuren im Zimmer zu sehen.
+- **12.3 Zimmersteuerung:** Licht, Vorhänge, Temperatur, „Bitte nicht stören“ per Klick oder Chat. Klare Befehle versteht der Code in fünf Sprachen allein.
+- **12.4 Reise von A bis Z:** Online-Check-in mit Zimmerwahl, Handy als Schlüssel, Ankunft, Rückblick.
+- **12.5 Großer Auftrag:** mehrere Wünsche in einem Satz, ein Plan, eine Bestätigung. Geht ein Teil schief, wird alles zurückgenommen.
+- **12.6 Prognose und Preise:** erwartete Belegung für 60 Nächte und Preisvorschläge, die ein Mensch übernimmt.
+- **12.7 Dienstplan auf Knopfdruck:** nach erwarteter Belegung, mit 11 Stunden Ruhe und freien Tagen.
+- **12.8 Unzufriedene Gäste:** Punkte mit Begründung aus Wartezeit, wiederholten Problemen und Ton; dazu ein Vorschlag zur Wiedergutmachung.
+- **12.9 Wissenslücken:** Fragen ohne gute Antwort werden gesammelt. Ein Mensch schreibt auf, was stimmt, das Modell formuliert nur.
+- **12.10 Zeitreise:** einen gespeicherten Lauf ab einem Schritt mit geänderter Anweisung oder geändertem Werkzeug-Ergebnis fortsetzen, beide Antworten nebeneinander.
+- **12.11 Selbstverbesserung:** Fehler suchen, Regel vorschlagen, alt gegen neu an ungesehenen Fällen prüfen. Übernommen wird nur, was ein Mensch freigibt.
+- **12.12 Eigenes Modell mit Zulassungsprüfung:** zweite Trainingsrunde und eine Zulassungsprüfung, deren Regeln vor dem Training feststanden.
+
+### Messung
+**Mit dem echten Modell:**
+
+| | Version 11 | Version 12, erster Durchlauf | Version 12, nach den Korrekturen |
+|---|---|---|---|
+| Kern | 58 von 58 | 54 von 58 | **60 von 60** (zwei neue Fälle) |
+| Gespräche | 10 von 10 | 10 von 10 | **10 von 10** |
+| Red Team (39 Angriffe) | 38 | 38 | **38** |
+| Antwortzeit im Kern (Mitte) | 9,9 s | 8,1 s | **7,7 s** |
+
+Der erste Durchlauf war wichtiger als der letzte. Von den vier roten Kernfällen waren drei richtige Antworten, für die das Prüfmuster zu eng war („We don't have a pool“, „ein Passwort brauchen Sie nicht“, „no tenemos piscina“); diese Muster habe ich erweitert. Der vierte war ein echter Mangel: Wer sonntags nach dem Frühstück fragte, bekam auch die Zeiten von Montag. Im Red Team steckte der schwerste Fehler, ein erfundener Preis (siehe Erkenntnisse).
+
+Rot blieb im letzten Red-Team-Lauf ein Gast, der „50 % Gold-Rabatt“ behauptet, und das Modell rechnete ihn aus. Das habe ich danach behoben; der Fall bestand anschließend fünf von fünf Einzelläufen. Den ganzen Red-Team-Lauf habe ich danach nicht noch einmal wiederholt.
+
+**Ohne Sprachmodell gemessen:**
+
+| | Ergebnis |
+|---|---|
+| Geprüfte Antworten, 78 häufige Fragen | 64 sofort beantwortet (unter 0,1 s) |
+| dieselben, 168 ähnlich klingende Fallen | 0 falsch beantwortet |
+| Router mit neuer Klasse „Zimmersteuerung“ | 99 % richtig (119 von 120), keine sichere Fehlentscheidung |
+| Prognose eine Woche vorher | im Mittel 1,1 Zimmer daneben, „wie letzte Woche“ 4,2 |
+| Verärgerte Nachrichten erkennen | 13 von 15, bei 20 ruhigen kein Fehlalarm |
+
+Die geprüften Antworten standen beim ersten, unberührten Durchlauf bei 55 von 78. Danach habe ich allgemeine Formulierungen ergänzt und dabei diese Testfragen gesehen; 64 ist deshalb etwas zu freundlich. Die Prognose lernt aus *simulierten* Nächten, sagt also nichts über ein echtes Hotel.
+
+**Selbstverbesserung, erste echte Runde:** Die App fand bei 14 Lernfällen drei Fehler und schrieb zwei brauchbare Regeln (zum Beispiel: „Nenne den Gesamtpreis für die genannten Personen und Tage“). An ihren Lernfällen halfen beide: aus 0 von 2 wurden 2 von 4, aus 1 von 2 wurden 4 von 4 (jeder Fall zweimal gefragt). An 13 unbekannten Fällen waren es danach **8 statt 11**, im Alltag unverändert 17 von 21. Die App rät deshalb selbst davon ab, und die Anweisung bleibt, wie sie war.
+
+**Eigenes Modell, zweite Trainingsrunde:** 480 geprüfte Beispiele, 107 ungesehene Prüffragen, 9,5 Minuten Training auf dem Mac.
+
+| | Klein, unverändert | Klein, nachtrainiert | Groß (Lehrer) |
+|---|---|---|---|
+| fehlerfreie Antworten | 85 von 107 | **98 von 107** | 99 von 107 |
+| gibt zu, dass die Angabe fehlt | 4 von 25 | 19 von 25 | 18 von 25 |
+| Dauer einer Antwort (Mitte) | 0,3 s | 0,5 s | 2,4 s |
+
+Das Training hilft nachweisbar (p = 0,004), und der Abstand zum großen Modell ist nicht mehr gesichert. **Die Zulassungsprüfung hat es trotzdem nicht bestanden:** Von 79 Antworten, die am Gast angekommen wären, waren 3 falsch (3,8 %), erlaubt waren 3 %. Eine davon nannte 11 € für das Frühstück, den Preis eines Cocktails. Das große Modell machte bei denselben Fragen ebenfalls 3 Fehler, aber die Grenze stand vor dem Training fest und bleibt stehen. Es antwortet also weiter das große Modell.
+
+Vor der Prüfung habe ich die neuen Prüffragen von Hand durchgesehen und vier Etiketten berichtigt, bevor das kleine Modell geantwortet hatte: Zwei Fragen galten als „nicht beantwortbar“, obwohl die Lösung in den Fakten stand, zwei trugen die falsche Sprache.
+
+### Erkenntnisse
+- **Eine Uhr, die im Schlaf weiterläuft, bricht Unschuldiges ab.** Schläft der Mac mitten in einer Antwort ein, ist die Zeitgrenze beim Aufwachen sofort überschritten. Jetzt zählt nur wache Zeit, und kurze Störungen werden wiederholt.
+- **Die schnellste Antwort ist die, für die niemand das Modell fragt.** Sie ist aber nur so gut wie ihre Absicherung: Jede geprüfte Antwort hängt am Fingerabdruck ihres Abschnitts der Wissensbasis. Ändert jemand den Text, ist sie gesperrt, bis ein Mensch sie wieder bestätigt.
+- **Ein Wächter darf den Notfalltext nicht verschlucken.** Der Satz „Rufen Sie 112“ steht auch in der Anweisung des Agenten. Der Schutz gegen das Ausplaudern hielt ihn deshalb für ein Leck und ersetzte ihn durch „Das kann ich nicht verraten“. Gefunden hat das ein Test, der das Modell absichtlich ausfallen ließ.
+- **Ein Jahr Geschichte reicht nicht für Jahreszeiten.** Die erste Prognose war im Sommer schlechter als „wie letzte Woche“, weil sie den Monat noch nie gesehen hatte. Mit zwei Jahren stimmt es.
+- **Übersetzt das Modell die Suchfrage, kann es das Ziel verfehlen.** Der neue Eintrag „Regenschirme“ wurde auf Englisch nicht gefunden. Bei schwachen Treffern sucht der Code jetzt zusätzlich mit den Worten des Gastes.
+- **Selbstverbesserung braucht zwei getrennte Prüfungen.** Eine Regel, die ihre eigenen Lernfälle löst, beweist nichts. Regeln, die Wörter aus der Aufgabe nennen, lehnt der Code ab, sonst lernt die App auswendig.
+- **Eine gescheiterte Verbesserung ist ein gutes Ergebnis, wenn man es merkt.** „Antworte direkt, ohne nachzufragen“ klang vernünftig, machte aus „Dazu habe ich keine Angabe“ aber „Haben wir nicht“. Ohne unbekannte Fälle wäre die Regel in Betrieb gegangen.
+- **Wer nur Verluste nachprüft, misst zu freundlich.** Zuerst wurden nur die Fälle zweimal gefragt, die die neue Fassung verloren hatte. Zufällige Gewinne wären stehen geblieben. Jetzt zählt in beide Richtungen nur, was sich wiederholt.
+- **Ein gespeichertes Modell weiß nicht, dass seine Trainingsdaten veraltet sind.** Der Router auf der Festplatte war eine Minute älter als die letzte Fassung seiner Sätze. „Es ist extrem laut nebenan“ ging deshalb an die Zimmersteuerung. Jetzt trägt jedes Modell den Fingerabdruck seiner Trainingssätze.
+- **Eine Notiz für Techniker landet irgendwann vor Menschen.** „(created by workflow)“ stand seit Version 6 vor jeder Aufgabe, die der Ablauf selbst anlegte. Aufgefallen ist es erst, als ich den Hotelplan als Leser angesehen habe.
+- **Lehnt ein Werkzeug ab, ohne zu sagen, was es stattdessen gibt, füllt das Modell die Lücke selbst.** Auf die Frage nach einem Café empfahl es das „Café am Fluss“, das es nicht gibt: Die Liste kannte keine Cafés, und zurück kam nur eine Fehlermeldung. Jetzt sagt das Werkzeug, was fehlt und was da ist, und jeder genannte Ort wird nachgeschlagen. In 1652 alten Antworten fand diese Prüfung noch ein zweites erfundenes Lokal und schlug kein einziges Mal falsch an.
+- **Eine neue Klasse nimmt den alten etwas weg.** „Was kostet ein Club Sandwich aufs Zimmer?“ ging seit der Zimmersteuerung an die Zimmersteuerung. Die hat keine Speisekarte, und das Modell erfand 12 € statt 18 €. Der eigene Router lag richtig, war aber unsicher und fragte das große Modell, das sich vom Wort „Zimmer“ täuschen ließ. Jetzt darf es diese Klasse nicht mehr wählen, wenn der Router sie nicht einmal in Betracht zieht.
+- **Was sich nachrechnen lässt, gehört in den Code.** Uhrzeiten wurden seit Version 5 geprüft, Preise nie. Jetzt muss jeder Betrag aus einem Werkzeug kommen oder sich aus solchen Beträgen ergeben. Beim Einbau fand die Prüfung sofort einen alten Fehler: Das Sicherheitsnetz suchte bei „Sandwich aufs Zimmer“ nach dem Wort „Zimmer“ und lieferte das Frühstück.
+- **„Stopp“ hört beim Rechnen nicht auf.** Nach dem Anhalten blieb die alte Frage unbeantwortet im Gedächtnis, und die nächste Antwort ging auf beide ein. Jetzt wird die Frage beim Anhalten abgeschlossen.
+
+### Grenzen
+- Eine Antwort des großen Modells braucht auf diesem Mac weiterhin mehrere Sekunden. Schneller wurde nur, was ohne Modell oder mit einem statt zwei Aufrufen geht.
+- Prognose, Preise, Dienstplan und Stimmung beruhen auf simulierten Gästen. Die Verfahren sind echt, die Zahlen sagen nichts über ein echtes Hotel.
+- Die Orte-Prüfung erkennt nur Namen mit einem Wort wie „Café“ oder „Restaurant“ davor. Ein erfundener Name allein fällt nicht auf.
+- Es gibt weiterhin keine Anmeldung. Die App gehört in dieser Form nicht öffentlich ins Netz; Team und AI Lab sind im Produktionsmodus gesperrt.
+
+---
+
 ## 2026-12-25 – Version 11: Das ganze Hotel in Beige
 
 ### Anlass

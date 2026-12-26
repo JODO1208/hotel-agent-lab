@@ -1,13 +1,15 @@
 import { ArrowRight, ArrowUp, CalendarClock, Luggage, Sparkles, UtensilsCrossed } from 'lucide-react'
-import { type FormEvent, useState } from 'react'
+import { type FormEvent, useEffect, useState } from 'react'
 import { HotelScene, TileArt, type TileKind } from '../components/Art'
-import type { AppointmentKind, Facility, StayOverview } from '../lib/api'
+import { api, type AppointmentKind, type Facility, type RoomTypeInfo, type StayOverview } from '../lib/api'
 import { formatDate, greeting, type Lang, t } from '../lib/i18n'
 import type { GuestPage } from '../lib/nav'
 import { st, type StayKey } from '../lib/stayText'
 import { HotelMessages } from './HotelMessages'
 import { ServiceProgress } from './ServiceProgress'
 import { Hours } from './StayPanel'
+import { RoomTypeCard } from './BookRoomPage'
+import { Welcome } from './trip/Welcome'
 
 interface Props {
   lang: Lang
@@ -27,6 +29,11 @@ interface Props {
 export function HomePage({ lang, room, stay, facilities, today, onPage, onAsk, onMenu, onBook, onRoom, onChanged }: Props) {
   const s = t(lang)
   const [question, setQuestion] = useState('')
+  const [types, setTypes] = useState<RoomTypeInfo[]>([])
+  useEffect(() => {
+    if (!room) api.roomTypes().then(setTypes).catch(() => undefined)
+  }, [room])
+  const [hour] = useState(() => new Date().getHours()) // sun or moon over the house
   const submit = (e: FormEvent) => {
     e.preventDefault()
     if (!question.trim()) return
@@ -35,6 +42,7 @@ export function HomePage({ lang, room, stay, facilities, today, onPage, onAsk, o
   }
 
   const tiles: { art: TileKind; label: StayKey; go: () => void }[] = [
+    { art: 'room', label: 'tileRoom', go: () => onPage('room') },
     { art: 'menu', label: 'tileMenu', go: onMenu },
     { art: 'table', label: 'tileTable', go: () => onBook('table') },
     { art: 'massage', label: 'tileMassage', go: () => onBook('massage') },
@@ -70,16 +78,17 @@ export function HomePage({ lang, room, stay, facilities, today, onPage, onAsk, o
             </button>
           )}
         </div>
-        <HotelScene className="pointer-events-none absolute right-0 bottom-0 h-40 w-full [mask-image:linear-gradient(to_bottom,transparent,black_35%)] md:h-full md:w-[56%] md:[mask-image:linear-gradient(to_right,transparent,black_38%)]" />
+        <HotelScene night={hour < 7 || hour >= 19} className="pointer-events-none absolute right-0 bottom-0 h-40 w-full [mask-image:linear-gradient(to_bottom,transparent,black_35%)] md:h-full md:w-[56%] md:[mask-image:linear-gradient(to_right,transparent,black_38%)]" />
       </section>
 
+      {stay && <Welcome stay={stay} lang={lang} onKey={() => onPage('room')} />}
       <HotelMessages room={room} lang={lang} onMoved={onRoom} />
 
       {stay && (
         <section aria-label={st(lang, 'forYou')}>
-          <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+          <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
             {tiles.map((x) => (
-              <li key={x.art} className="last:max-sm:col-span-2">
+              <li key={x.art}>
                 <button type="button" onClick={x.go} className="card group flex h-full w-full flex-col items-stretch gap-2 p-4 text-center transition hover:-translate-y-0.5 hover:border-brass">
                   <TileArt kind={x.art} />
                   <span className="text-sm font-medium text-balance">{st(lang, x.label)}</span>
@@ -130,17 +139,30 @@ export function HomePage({ lang, room, stay, facilities, today, onPage, onAsk, o
           </section>
         )}
         <Hours facilities={facilities} lang={lang} />
+        {!room && (
+          <section className="card flex flex-col items-start p-5 sm:p-6">
+            <h2 className="mb-2 flex items-center gap-2 font-serif text-xl"><Luggage className="size-5 text-brass" aria-hidden /> {st(lang, 'alreadyBooked')}</h2>
+            <p className="mb-4 text-sm text-muted">{st(lang, 'alreadyBookedText')}</p>
+            <button type="button" onClick={() => onPage('trip')} className="btn mt-auto !px-4 !py-2">{st(lang, 'tripNow')} <ArrowRight className="size-4" aria-hidden /></button>
+          </section>
+        )}
         {!stay && (
-          <section className="card p-5 sm:p-6">
+          <section className="card p-5 sm:p-6 md:col-span-2">
             <h2 className="mb-3 font-serif text-xl">{st(lang, 'askTitle')}</h2>
             <div className="flex flex-wrap gap-2">
-              {s.quick.filter((_, i) => i === 1 || i === 4 || i === 5).map((q) => (
+              {s.quick.filter((_, i) => i === 2 || i === 5 || i === 6).map((q) => (
                 <button key={q.label} type="button" onClick={() => onAsk(q.prompt)} className="btn !rounded-full !px-4 !py-2">{q.label}</button>
               ))}
             </div>
           </section>
         )}
       </div>
+      {!room && types.length > 0 && (
+        <section aria-labelledby="rooms-h">
+          <div className="mb-4 flex items-baseline justify-between gap-4"><h2 id="rooms-h" className="font-serif text-2xl">{st(lang, 'ourRooms')}</h2><button type="button" onClick={() => onPage('book')} className="text-sm text-river underline underline-offset-2">{st(lang, 'findRoom')}</button></div>
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{types.map((r) => <RoomTypeCard key={r.code} type={r} lang={lang} />)}</div>
+        </section>
+      )}
       <p className="text-center text-[11px] text-muted">{s.simulation}</p>
     </div>
   )

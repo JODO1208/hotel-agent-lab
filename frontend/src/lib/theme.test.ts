@@ -8,6 +8,13 @@ const tokens = (block: string) =>
 const light = tokens(css.slice(css.indexOf('@theme'), css.indexOf(':root[data-theme')))
 const dark = { ...light, ...tokens(css.slice(css.indexOf(':root[data-theme'), css.indexOf(':root {'))) }
 
+// the hotel plan has colours of its own (Version 12)
+const planTokens = (from: number, to: number) => Object.fromEntries([...css.slice(from, to).matchAll(/--plan-([\w-]+):\s*(#[0-9a-f]{6})/g)].map((m) => [m[1], m[2]]))
+const planStart = css.indexOf('--plan-lit-a')
+const planDark = css.indexOf('--plan-lit-a', planStart + 20)
+const planLight = planTokens(planStart, planDark)
+const PLAN = { light: planLight, dark: { ...planLight, ...planTokens(planDark, css.indexOf('.plan-room')) } }
+
 function luminance(hex: string): number {
   const [r, g, b] = [1, 3, 5]
     .map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
@@ -32,6 +39,12 @@ describe('theme', () => {
     expect(resolveTheme('system', false)).toBe('light')
     expect(resolveTheme('light', true)).toBe('light')
     expect(nextChoice('dark')).toBe('system')
+  })
+
+  it.each([['light', light], ['dark', dark]] as const)('%s: names and hints in the rooms of the hotel plan are readable', (name, t) => {
+    const p = PLAN[name]
+    const pairs: [string, string][] = [...['lit-a', 'lit-b', 'open', 'work'].map((k): [string, string] => [p.ink, p[k]]), [t.ink, p.out], [t.ink, p.sleep], [t.muted, p.free], ['#ffffff', p.urgent]]
+    expect(pairs.filter(([a, b]) => contrast(a, b) < 4.5).map(([a, b]) => `${a} on ${b}: ${contrast(a, b).toFixed(2)}`)).toEqual([])
   })
 
   it.each([

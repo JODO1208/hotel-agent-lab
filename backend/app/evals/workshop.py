@@ -18,7 +18,8 @@ from datetime import datetime
 from pathlib import Path
 
 from app.agent.intents import INTENT_GUIDES
-from app.agent.prompts import PROMPT_VARIANTS, SYSTEM_PROMPT
+from app.agent.learned import rules, with_rules
+from app.agent.prompts import PROMPT_VARIANTS
 from app.evals.runner import load_agent_cases
 
 FILE = "prompt_versions.json"
@@ -27,20 +28,25 @@ MAX_CHARS = 12_000
 MAX_VERSIONS = 30
 
 
-def targets() -> list[dict]:
+def _in_use(eval_dir: Path) -> str:
+    """The base instruction with the rules learned since (Version 12)."""
+    return with_rules([r["rule"] for r in rules(eval_dir / "learned_rules.json")])
+
+
+def targets(eval_dir: Path) -> list[dict]:
     """What can be edited: the base instruction and the extra instruction per topic."""
-    return [{"target": "system", "text": SYSTEM_PROMPT}, *({"target": k, "text": v} for k, v in INTENT_GUIDES.items())]
+    return [{"target": "system", "text": _in_use(eval_dir)}, *({"target": k, "text": v} for k, v in INTENT_GUIDES.items())]
 
 
-def built_in() -> list[dict]:
-    return [{"id": "original", "name": "Aktuell (im Einsatz)", "target": "system", "text": SYSTEM_PROMPT, "built_in": True},
+def built_in(eval_dir: Path) -> list[dict]:
+    return [{"id": "original", "name": "Aktuell (im Einsatz)", "target": "system", "text": _in_use(eval_dir), "built_in": True},
             {"id": "minimal", "name": "Minimal", "target": "system", "text": PROMPT_VARIANTS["minimal"], "built_in": True}]
 
 
 def load(eval_dir: Path) -> list[dict]:
     path = eval_dir / FILE
     own = json.loads(path.read_text(encoding="utf-8")) if path.exists() else []
-    return built_in() + own
+    return built_in(eval_dir) + own
 
 
 def get(eval_dir: Path, version_id: str) -> dict:

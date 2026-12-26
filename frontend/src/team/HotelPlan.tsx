@@ -1,10 +1,8 @@
 import { type CSSProperties, type ReactNode, useMemo, useState } from 'react'
-import { BedDouble, Bot, MessagesSquare, CalendarDays, Flame, MousePointerClick, RotateCcw, Sparkles, UserPlus, Wrench } from 'lucide-react'
+import { Bot, CalendarDays, Flame, MessagesSquare, RotateCcw, TriangleAlert, UserPlus } from 'lucide-react'
 import {
   type GuestSimOverview,
   type HotelPlan as Plan,
-  type LobbyGuest,
-  type PlanPerson,
   type PlanRoom,
   type SimulationState,
   type StaffMember,
@@ -15,13 +13,16 @@ import { formatHotelTime, useHotelNow } from '../lib/hotelClock'
 import { useTeamEvents } from '../lib/teamEvents'
 import { GuestFeed } from './GuestFeed'
 import { LobbyPanel } from './LobbyPanel'
+import { FloorRow, isNight, Roof, RoofTerrace, Street, Zone } from './plan/Building'
+import { byUrgency, problemInfo, roomTone, waitLabel } from './plan/problem'
+import { RoomTile, StaffGroup } from './plan/RoomTile'
+import { RoomDetail } from './plan/RoomDetail'
 import { StaffAvatar } from './StaffFigure'
 
 /**
- * The hotel as a flat 2D cross-section (Version 6.5 – replaces the isometric drawing):
- * roof · four guest floors · ground floor (reception & lobby, break room, kitchen, laundry) · basement (workshop).
- * Every room is a tile coloured by its requests; staff avatars sit where they work. Positions come from tasks
- * (room of the current request, otherwise the department's home base) – nobody is tracked.
+ * The hotel as a cross-section (Version 6.5, redrawn in Version 12): sky and roof · four guest floors · ground floor ·
+ * street · basement. A room lights up when a guest is in, a problem fills the whole tile, and guests and staff stand
+ * where they are. Staff positions come from tasks, guest positions are simulated – nobody is tracked.
  */
 
 const ROLE: Record<string, string> = {
@@ -31,134 +32,19 @@ const ROLE: Record<string, string> = {
   room_service: 'Küche & Room Service',
 }
 
-type Tone = 'none' | 'open' | 'work' | 'urgent' | 'oos'
-
-const TILE: Record<Tone, string> = {
-  none: 'border-line bg-card',
-  open: 'border-amber/50 bg-amber-soft',
-  work: 'border-blue/40 bg-blue-soft',
-  urgent: 'border-alert bg-alert-soft plan-urgent',
-  oos: 'border-dashed border-muted/40 bg-paper text-muted',
+type Filter = 'in' | 'out' | 'problem' | 'work' | 'cleaning' | 'free'
+const MATCH: Record<Filter, (r: PlanRoom) => boolean> = {
+  in: (r) => r.party?.place === 'room',
+  out: (r) => !!r.party && r.party.place !== 'room',
+  problem: (r) => r.open > 0,
+  work: (r) => r.in_progress > 0,
+  cleaning: (r) => r.cleaning === 'dirty' || r.cleaning === 'in_progress',
+  free: (r) => !r.occupied && !r.out_of_service,
 }
-const BADGE: Record<Tone, string> = { none: '', open: 'bg-amber', work: 'bg-blue', urgent: 'bg-alert', oos: '' }
-
-function roomTone(r: PlanRoom): Tone {
-  if (r.out_of_service) return 'oos'
-  if (r.urgent) return 'urgent'
-  if (r.in_progress) return 'work'
-  if (r.open) return 'open'
-  return 'none'
-}
-
-function Avatars({ people, size = 22, max = 4 }: { people: PlanPerson[]; size?: number; max?: number }) {
-  if (people.length === 0) return null
-  return (
-    <span className="flex items-center gap-1">
-      {people.slice(0, max).map((p) => (
-        <StaffAvatar
-          key={p.id}
-          department={p.department}
-          seed={p.id}
-          size={size}
-          state={figureState(p.presence, p.busy)}
-          title={`${p.first_name} · ${ROLE[p.department]} · ${p.place}`}
-        />
-      ))}
-      {people.length > max && <span className="text-[10px] font-semibold text-muted">+{people.length - max}</span>}
-    </span>
-  )
-}
-
-function RoomTile({ r, selected, onSelect, fire = false }: { r: PlanRoom; selected: boolean; onSelect: () => void; fire?: boolean }) {
-  const tone = roomTone(r)
-  const tasks = r.open + r.in_progress
-  const cleaning = r.cleaning === 'dirty' ? 'zu reinigen' : r.cleaning === 'in_progress' ? 'Reinigung läuft' : null
-  return (
-    <button
-      type="button"
-      onClick={onSelect}
-      aria-pressed={selected}
-      aria-label={`Zimmer ${r.number}: ${r.occupied ? `Gast ${r.guest}` : 'frei'}${cleaning ? `, ${cleaning}` : ''}, ${tasks} Aufgabe(n)`}
-      className={`relative flex min-h-[78px] flex-col rounded-lg border p-1.5 text-left transition hover:-translate-y-px hover:shadow-[var(--shadow-card)] focus-visible:outline-2 focus-visible:outline-river ${fire ? 'border-2 border-alert bg-alert-soft' : TILE[tone]} ${
-        selected ? 'ring-2 ring-ink ring-offset-1 ring-offset-paper' : ''
-      }`}
-    >
-      <span className="flex items-center gap-1">
-        <span className="font-mono text-[13px] font-semibold text-ink">{r.number}</span>
-        {r.occupied && <BedDouble className="size-3 text-river" aria-hidden />}
-        {fire && <Flame className="size-3.5 animate-pulse text-alert" aria-label="Brand (Übung)" />}
-        {tasks > 0 && (
-          <span className={`ml-auto grid min-w-4 place-items-center rounded-full px-1 text-[10px] leading-4 font-bold text-onfill ${BADGE[tone]}`}>
-            {tasks}
-          </span>
-        )}
-      </span>
-      <span className="truncate text-[11px] text-muted">
-        {r.out_of_service ? 'gesperrt' : r.occupied ? r.guest : 'frei'}
-      </span>
-      {cleaning && (
-        <span className={`flex items-center gap-0.5 text-[10px] font-medium ${r.cleaning === 'dirty' ? 'text-amber' : 'text-blue'}`}>
-          <Sparkles className="size-2.5 shrink-0" aria-hidden /> <span className="max-sm:sr-only">{cleaning}</span>
-        </span>
-      )}
-      <span className="mt-auto pt-1">
-        <Avatars people={r.staff} size={20} max={3} />
-      </span>
-    </button>
-  )
-}
-
-function Zone({
-  name,
-  hint,
-  people,
-  span,
-  guests,
-  basement,
-}: {
-  name: string
-  hint?: string
-  people: PlanPerson[]
-  span: string
-  guests?: LobbyGuest[]
-  basement?: boolean
-}) {
-  return (
-    <div
-      className={`flex min-h-[78px] flex-col rounded-lg border p-2 ${span} ${
-        basement ? 'border-dashed border-muted/40 bg-idle' : 'border-river/25 bg-river-soft/70'
-      }`}
-    >
-      <span className="flex flex-wrap items-baseline gap-x-1.5">
-        <span className="text-xs font-semibold text-ink">{name}</span>
-        {hint && <span className="truncate text-[10px] text-muted">{hint}</span>}
-      </span>
-      <span className="mt-auto flex flex-wrap items-center gap-x-3 gap-y-1 pt-1.5">
-        <Avatars people={people} size={22} max={5} />
-        {guests && guests.length > 0 && (
-          <span className="flex items-center gap-1" title="Wartende Gäste in der Lobby">
-            {guests.slice(0, 4).map((g) => (
-              <StaffAvatar key={g.booking_id} department="guest" seed={g.guest_id} size={22} title={`${g.guest} wartet auf Zimmer ${g.room_number}`} />
-            ))}
-            <span className="text-[10px] font-medium text-muted">{guests.length} in der Lobby</span>
-          </span>
-        )}
-      </span>
-    </div>
-  )
-}
-
-function FloorRow({ label, sub, children, basement }: { label: string; sub?: string; children: ReactNode; basement?: boolean }) {
-  return (
-    <div className="grid grid-cols-[3.5rem_minmax(0,1fr)] gap-2">
-      <div className="flex flex-col items-end justify-center text-right">
-        <span className="font-mono text-xs font-semibold text-ink">{label}</span>
-        {sub && <span className="text-[10px] leading-tight whitespace-nowrap text-muted">{sub}</span>}
-      </div>
-      <div className={`border-x-[3px] px-2 py-1 ${basement ? 'border-muted/40 bg-idle' : 'border-night/80 bg-raised'}`}>{children}</div>
-    </div>
-  )
-}
+const LEGEND: [Filter, string, string][] = [
+  ['in', 'Gast im Zimmer', 'in'], ['out', 'Gast unterwegs', 'out'], ['problem', 'Problem offen', 'open'], ['work', 'in Arbeit', 'work'],
+  ['cleaning', 'zu reinigen', 'clean'], ['free', 'frei', 'free'],
+]
 
 function Switch({ on, onToggle, icon, label, title }: { on: boolean; onToggle: () => void; icon: ReactNode; label: string; title: string }) {
   return (
@@ -187,6 +73,7 @@ export function HotelPlan({ onOpenRequest, me }: { onOpenRequest: (id: number) =
   const [log, setLog] = useState<string[]>([])
   const [busy, setBusy] = useState(false)
   const [confirmReset, setConfirmReset] = useState(false)
+  const [filter, setFilter] = useState<Filter | null>(null)
   const [guests, setGuests] = useState<GuestSimOverview | null>(null)
   const { clock, now, refresh: refreshClock } = useHotelNow()
 
@@ -236,15 +123,158 @@ export function HotelPlan({ onOpenRequest, me }: { onOpenRequest: (id: number) =
 
   if (!plan) return <p className="py-6 text-sm text-muted">Hotelplan wird geladen …</p>
 
-  const zone = (name: string) => plan.zones.find((z) => z.name === name)?.staff ?? []
-  const room = floors.flatMap((f) => f.rooms).find((r) => r.number === selected) ?? null
+  const staffIn = (name: string) => plan.zones.find((z) => z.name === name)?.staff ?? []
+  const guestsIn = (name: string) => plan.zones.find((z) => z.name === name)?.guests ?? []
+  const rooms = floors.flatMap((f) => f.rooms)
+  const room = rooms.find((r) => r.number === selected) ?? null
+  const problems = rooms.filter((r) => r.problem && (r.occupied || r.urgent) && r.problem.category !== 'departure_cleaning').sort((a, b) => byUrgency(a.problem!, b.problem!))
+  const clockNow = new Date(now)
+  const hour = clockNow.getHours() + clockNow.getMinutes() / 60
   // phones: five rooms per row (a floor wraps into two rows); from md on: one row per floor
   const roomsGrid = { '--plan-cols': `repeat(${columns}, minmax(0, 1fr))` } as CSSProperties
 
   return (
-    <div className="grid grid-cols-1 gap-5 py-4 xl:grid-cols-[minmax(0,1fr)_330px]">
+    <div className="space-y-5 py-4">
+      <section className="card min-w-0 p-3 md:p-4" aria-label="Gebäudeschnitt des Hotels">
+        {problems.length > 0 ? (
+          <div className="mb-3 flex flex-wrap items-center gap-2" aria-label="Zimmer mit Problemen">
+            <h2 className="flex items-center gap-1.5 text-sm font-semibold"><TriangleAlert className="size-4 text-alert" aria-hidden /> {problems.length === 1 ? 'Ein Zimmer' : `${problems.length} Zimmer`} mit Problemen</h2>
+            {problems.slice(0, 8).map((r) => {
+              const info = problemInfo(r.problem!)
+              return (
+                <button key={r.number} type="button" onClick={() => setSelected(r.number)} className="plan-pill" data-tone={roomTone(r)}>
+                  <info.icon className="size-3.5" aria-hidden /> <span className="font-mono font-bold">{r.number}</span> {info.label} <span className="tabular-nums">{waitLabel(r.problem!.minutes)}</span>
+                </button>
+              )
+            })}
+          </div>
+        ) : (
+          <h2 className="mb-3 text-sm font-semibold text-ok">Alles ruhig: kein Zimmer hat gerade ein Problem</h2>
+        )}
+        <div className="mb-3 flex flex-wrap gap-1.5" role="group" aria-label="Zimmer hervorheben">
+          {LEGEND.map(([key, label, tone]) => (
+            <button key={key} type="button" aria-pressed={filter === key} onClick={() => setFilter(filter === key ? null : key)} className="plan-legend" title="Nur diese Zimmer hervorheben">
+              <i data-tone={tone} aria-hidden /> {label} <strong className="tabular-nums">{rooms.filter(MATCH[key]).length}</strong>
+            </button>
+          ))}
+        </div>
+
+        {plan.emergency && (
+          <div className="mb-2 flex flex-wrap items-center gap-3 rounded-lg border-2 border-alert bg-alert-soft px-3 py-2 text-sm text-alert">
+            <Flame className="size-4 animate-pulse" aria-hidden />
+            <strong>ÜBUNG – Brand: {/^\d+$/.test(plan.emergency.location) ? `Zimmer ${plan.emergency.location}` : plan.emergency.location}</strong>
+            <span>{plan.emergency.status === 'extinguished' ? 'Feuer gelöscht – warten auf Entwarnung' : 'Räumung läuft'}</span>
+            <span className="ml-auto flex items-center gap-2 text-xs text-ink">
+              Sammelplatz <StaffGroup people={staffIn('Sammelplatz')} size={34} max={10} />
+            </span>
+          </div>
+        )}
+        <div className="grid grid-cols-[2.4rem_minmax(0,1fr)] gap-1.5 md:grid-cols-[3.4rem_minmax(0,1fr)] md:gap-2">
+          <span />
+          <Roof hour={hour} />
+        </div>
+        {floors.map((f) => (
+          <FloorRow key={f.floor} label={f.label} sub={`${f.rooms.filter((r) => r.occupied).length} / ${f.rooms.length}`}>
+            <div className="grid grid-cols-5 gap-1 md:grid-cols-(--plan-cols) md:gap-1.5" style={roomsGrid}>
+              {f.rooms.map((r) => (
+                <RoomTile
+                  key={r.number}
+                  r={r}
+                  fire={plan.emergency?.location === r.number && plan.emergency.status !== 'over'}
+                  selected={selected === r.number}
+                  dimmed={filter !== null && !MATCH[filter](r)}
+                  onSelect={() => setSelected(r.number === selected ? null : r.number)}
+                />
+              ))}
+              {f.rooms.length < columns && <RoofTerrace span={columns - f.rooms.length} night={isNight(hour)} />}
+            </div>
+            {room && f.rooms.includes(room) && (
+              <RoomDetail room={room} night={isNight(hour)} column={(f.rooms.indexOf(room) + 0.5) / columns} onOpenRequest={onOpenRequest} onClose={() => setSelected(null)} />
+            )}
+          </FloorRow>
+        ))}
+        <FloorRow label="EG">
+          <div className="grid grid-cols-2 gap-1.5 md:grid-cols-12">
+            <Zone name="Rezeption & Lobby" people={staffIn('Rezeption')} lobby={plan.lobby} span="col-span-2 md:col-span-4" />
+            <Zone name="Restaurant Lene" people={[]} guests={guestsIn('Restaurant Lene')} pose="dine" onPick={setSelected} span="col-span-2 md:col-span-3" note="leer" />
+            <Zone name="Kupferbar" people={[]} guests={guestsIn('Kupferbar')} pose="dine" onPick={setSelected} span="md:col-span-2" note={hour >= 17 || hour < 1 ? 'leer' : 'ab 17 Uhr'} />
+            <Zone name="Küche" people={staffIn('Küche')} span="md:col-span-3" note="Feierabend" />
+          </div>
+        </FloorRow>
+        <Street guests={guestsIn('Altenbrück')} onPick={setSelected} />
+        <FloorRow label="UG" basement>
+          <div className="grid grid-cols-2 gap-1.5 md:grid-cols-12">
+            <Zone name="Quellraum Spa" people={[]} guests={guestsIn('Quellraum Spa')} pose="spa" onPick={setSelected} span="md:col-span-4" basement note={hour >= 7 && hour < 21 ? 'leer' : 'geschlossen'} />
+            <Zone name="Wäscherei" people={staffIn('Wäscherei')} span="md:col-span-3" basement note="niemand" />
+            <Zone name="Werkstatt" people={staffIn('Werkstatt')} span="md:col-span-3" basement note="niemand" />
+            <Zone name="Pause" people={staffIn('Pause')} span="md:col-span-2" basement note="niemand" />
+          </div>
+        </FloorRow>
+        <p className="mt-2 flex flex-wrap justify-between gap-x-4 text-[11px] text-muted"><span>Zimmer oder Gast anklicken für Einzelheiten</span><span>Aufenthaltsorte der Gäste sind simuliert</span></p>
+      </section>
+      <div className="grid items-start gap-5 lg:grid-cols-2">
+        <LobbyPanel guests={plan.lobby} me={me} onChanged={() => void refresh()} />
+        {clock && clock.log.length > 0 && (
+          <section className="card p-4" aria-label="Gerade im Hotel">
+            <h3 className="section-title mb-2 flex items-center gap-1.5">
+              <Bot className="size-3.5" aria-hidden /> Gerade im Hotel
+            </h3>
+            <ol className="max-h-56 space-y-1 overflow-y-auto text-xs" aria-live="polite">
+              {clock.log.slice(0, 12).map((e, i) => (
+                <li key={`${e.time}-${i}`} className={`flex gap-2 ${i === 0 ? 'text-ink' : 'text-muted'}`}>
+                  <span className="font-mono tabular-nums">{e.time}</span>
+                  <span>{e.text}</span>
+                </li>
+              ))}
+            </ol>
+          </section>
+        )}
+      </div>
+        <section className="card p-4">
+          <h3 className="section-title mb-2">Wer ist wo?</h3>
+          <ul className="grid gap-x-8 md:grid-cols-2">
+            {plan.staff.map((l) => {
+              const st = figureState(l.staff.presence, l.busy)
+              const chip = {
+                free: ['frei', 'bg-ok-soft text-ok'],
+                busy: ['arbeitet', 'bg-blue-soft text-blue'],
+                break: ['Pause', 'bg-brass-soft text-brass'],
+                off: ['Feierabend', 'bg-paper text-muted'],
+              }[st]
+              return (
+                <li key={l.staff.id} className="flex items-center gap-3 border-b border-line py-2">
+                  <StaffAvatar department={l.staff.department} seed={l.staff.id} size={32} state={st} />
+                  <span className="min-w-0 flex-1 text-sm leading-tight">
+                    <span className="font-medium">
+                      {l.staff.first_name} {l.staff.last_name}
+                    </span>
+                    <span className="block truncate text-xs text-muted">
+                      {ROLE[l.staff.department]}
+                      {l.staff.role === 'lead' ? ' · Leitung' : ''} · {l.place}
+                    </span>
+                    {l.staff.shift && (
+                      <span className="block text-[11px] text-muted/80">
+                        Schicht {l.staff.shift}
+                        {l.staff.covers.length > 0 && ` · ${l.staff.covers.length > 1 ? 'vertritt nachts' : 'hilft auch bei'} ${l.staff.covers.map((d) => ROLE[d] ?? d).join(' und ')}`}
+                        {clock?.autopilot && !l.staff.autopilot && <strong className="ml-1 text-river">· von dir gespielt</strong>}
+                      </span>
+                    )}
+                  </span>
+                  {l.request_id ? (
+                    <button type="button" onClick={() => onOpenRequest(l.request_id!)} className="chip bg-blue-soft text-blue hover:underline">
+                      #{l.request_id}
+                    </button>
+                  ) : (
+                    <span className={`chip ${chip[1]}`}>{chip[0]}</span>
+                  )}
+                </li>
+              )
+            })}
+          </ul>
+        </section>
+      {guests && <GuestFeed data={guests} />}
       {sim && (
-        <section className="card xl:col-span-2" aria-label="Simulation">
+        <section className="card" aria-label="Simulation">
           <div className="flex flex-wrap items-center gap-x-8 gap-y-4 px-5 py-4">
             <div>
               <p className="section-title flex items-center gap-1.5">
@@ -321,192 +351,6 @@ export function HotelPlan({ onOpenRequest, me }: { onOpenRequest: (id: number) =
           )}
         </section>
       )}
-
-      <div className="min-w-0 space-y-5 self-start">
-      <section className="card min-w-0 p-4" aria-label="Gebäudeschnitt des Hotels">
-        <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[11px] text-muted">
-          <h2 className="section-title mr-auto">Gebäudeschnitt · live</h2>
-          <span className="flex items-center gap-1.5"><i className="size-2.5 rounded-sm bg-amber" /> offen</span>
-          <span className="flex items-center gap-1.5"><i className="size-2.5 rounded-sm bg-blue" /> in Arbeit</span>
-          <span className="flex items-center gap-1.5"><i className="size-2.5 rounded-sm bg-alert" /> dringend</span>
-          <span className="flex items-center gap-1.5"><BedDouble className="size-3 text-river" aria-hidden /> belegt</span>
-          <span className="flex items-center gap-1.5"><Sparkles className="size-3 text-amber" aria-hidden /> zu reinigen</span>
-        </div>
-
-        <div>
-          <div>
-            {plan.emergency && (
-              <div className="mb-2 flex flex-wrap items-center gap-3 rounded-lg border-2 border-alert bg-alert-soft px-3 py-2 text-sm text-alert">
-                <Flame className="size-4 animate-pulse" aria-hidden />
-                <strong>ÜBUNG – Brand: {/^\d+$/.test(plan.emergency.location) ? `Zimmer ${plan.emergency.location}` : plan.emergency.location}</strong>
-                <span>{plan.emergency.status === 'extinguished' ? 'Feuer gelöscht – warten auf Entwarnung' : 'Räumung läuft'}</span>
-                <span className="ml-auto flex items-center gap-2 text-xs text-ink">
-                  Sammelplatz <Avatars people={zone('Sammelplatz')} size={22} max={10} />
-                </span>
-              </div>
-            )}
-            {/* roof */}
-            <div className="grid grid-cols-[3.5rem_minmax(0,1fr)] gap-2">
-              <span />
-              <div className="rounded-t-lg bg-river py-1.5 text-center font-serif text-xs tracking-[0.35em] text-onfill">MAISON LUMEN</div>
-            </div>
-            {floors.map((f) => (
-              <FloorRow key={f.floor} label={f.label} sub={`${f.rooms.filter((r) => r.occupied).length}/${f.rooms.length} Gäste`}>
-                <div className="grid grid-cols-5 gap-1.5 border-b border-line/80 pb-1 md:grid-cols-(--plan-cols)" style={roomsGrid}>
-                  {f.rooms.map((r) => (
-                    <RoomTile
-                      key={r.number}
-                      r={r}
-                      fire={plan.emergency?.location === r.number && plan.emergency.status !== 'over'}
-                      selected={selected === r.number}
-                      onSelect={() => setSelected(r.number === selected ? null : r.number)}
-                    />
-                  ))}
-                </div>
-              </FloorRow>
-            ))}
-            <FloorRow label="EG" sub="Eingang">
-              <div className="grid grid-cols-3 gap-1.5 pb-1 md:grid-cols-10">
-                <Zone name="Rezeption & Lobby" people={zone('Rezeption')} guests={plan.lobby} span="col-span-3 md:col-span-4" />
-                <Zone name="Pause" hint="Personalraum" people={zone('Pause')} span="md:col-span-2" />
-                <Zone name="Küche" hint="Room Service" people={zone('Küche')} span="md:col-span-2" />
-                <Zone name="Wäscherei" hint="Housekeeping" people={zone('Wäscherei')} span="md:col-span-2" />
-              </div>
-            </FloorRow>
-            {/* street level */}
-            <div className="grid grid-cols-[3.5rem_minmax(0,1fr)] gap-2">
-              <span />
-              <div className="relative h-3 border-t-[3px] border-night/80">
-                <span className="absolute -top-2 right-2 bg-card px-1 text-[9px] tracking-widest text-muted uppercase">Straßenniveau</span>
-              </div>
-            </div>
-            <FloorRow label="UG" sub="Technik" basement>
-              <div className="grid grid-cols-2 gap-1.5 pb-1 md:grid-cols-10">
-                <Zone name="Werkstatt" hint="Haustechnik" people={zone('Werkstatt')} span="md:col-span-4" basement />
-                <Zone name="Lager" hint="Ersatzteile · Wäschevorrat" people={[]} span="md:col-span-6" basement />
-              </div>
-            </FloorRow>
-            <div className="grid grid-cols-[3.5rem_minmax(0,1fr)] gap-2">
-              <span />
-              <div className="h-1.5 rounded-b border-x-[3px] border-b-[3px] border-muted/40" />
-            </div>
-          </div>
-        </div>
-      </section>
-      {guests && <GuestFeed data={guests} />}
-      </div>
-
-      <aside className="space-y-4">
-        {clock && clock.log.length > 0 && (
-          <section className="card p-4" aria-label="Gerade im Hotel">
-            <h3 className="section-title mb-2 flex items-center gap-1.5">
-              <Bot className="size-3.5" aria-hidden /> Gerade im Hotel
-            </h3>
-            <ol className="max-h-56 space-y-1 overflow-y-auto text-xs" aria-live="polite">
-              {clock.log.slice(0, 12).map((e, i) => (
-                <li key={`${e.time}-${i}`} className={`flex gap-2 ${i === 0 ? 'text-ink' : 'text-muted'}`}>
-                  <span className="font-mono tabular-nums">{e.time}</span>
-                  <span>{e.text}</span>
-                </li>
-              ))}
-            </ol>
-          </section>
-        )}
-        {room ? (
-          <section className="card animate-in p-4" aria-label={`Zimmer ${room.number}`}>
-            <div className="flex items-start justify-between gap-2">
-              <div>
-                <h3 className="font-serif text-lg">Zimmer {room.number}</h3>
-                <p className="text-xs text-muted">
-                  {room.out_of_service ? 'gesperrt' : room.occupied ? `Gast ${room.guest}` : 'frei'} ·{' '}
-                  {{ clean: 'sauber', inspected: 'abgenommen', dirty: 'muss gereinigt werden', in_progress: 'Reinigung läuft' }[room.cleaning]}
-                </p>
-              </div>
-              <button type="button" className="text-xs text-muted hover:text-ink" onClick={() => setSelected(null)}>
-                Schließen
-              </button>
-            </div>
-            {room.staff.length > 0 && (
-              <p className="mt-3 flex items-center gap-2 text-xs text-muted">
-                <Avatars people={room.staff} size={24} /> {room.staff.map((p) => p.first_name).join(', ')} vor Ort
-              </p>
-            )}
-            <ul className="mt-3 space-y-2">
-              {room.requests.map((q) => (
-                <li key={q.id}>
-                  <button
-                    type="button"
-                    onClick={() => onOpenRequest(q.id)}
-                    className="flex w-full items-start gap-2 rounded-lg border border-line p-2 text-left text-sm hover:border-river"
-                  >
-                    {q.department === 'maintenance' ? (
-                      <Wrench className="mt-0.5 size-3.5 shrink-0 text-muted" aria-hidden />
-                    ) : (
-                      <Sparkles className="mt-0.5 size-3.5 shrink-0 text-muted" aria-hidden />
-                    )}
-                    <span>
-                      <span className="font-mono text-xs text-muted">#{q.id}</span> {q.description}
-                      <span className={`chip ml-1 ${q.status === 'in_progress' ? 'bg-blue-soft text-blue' : 'bg-amber-soft text-amber'}`}>
-                        {q.status === 'in_progress' ? 'in Arbeit' : 'offen'}
-                      </span>
-                    </span>
-                  </button>
-                </li>
-              ))}
-              {room.requests.length === 0 && <li className="text-sm text-muted">Keine offenen Aufgaben.</li>}
-            </ul>
-          </section>
-        ) : (
-          <p className="flex items-center gap-2 rounded-2xl border border-dashed border-line px-4 py-3 text-sm text-muted">
-            <MousePointerClick className="size-4 shrink-0" aria-hidden /> Zimmer anklicken für Gast, Aufgaben und wer gerade dort ist.
-          </p>
-        )}
-
-        <LobbyPanel guests={plan.lobby} me={me} onChanged={() => void refresh()} />
-
-        <section className="card p-4">
-          <h3 className="section-title mb-2">Wer ist wo?</h3>
-          <ul className="divide-y divide-line">
-            {plan.staff.map((l) => {
-              const st = figureState(l.staff.presence, l.busy)
-              const chip = {
-                free: ['frei', 'bg-ok-soft text-ok'],
-                busy: ['arbeitet', 'bg-blue-soft text-blue'],
-                break: ['Pause', 'bg-brass-soft text-brass'],
-                off: ['Feierabend', 'bg-paper text-muted'],
-              }[st]
-              return (
-                <li key={l.staff.id} className="flex items-center gap-3 py-2">
-                  <StaffAvatar department={l.staff.department} seed={l.staff.id} size={32} state={st} />
-                  <span className="min-w-0 flex-1 text-sm leading-tight">
-                    <span className="font-medium">
-                      {l.staff.first_name} {l.staff.last_name}
-                    </span>
-                    <span className="block truncate text-xs text-muted">
-                      {ROLE[l.staff.department]}
-                      {l.staff.role === 'lead' ? ' · Leitung' : ''} · {l.place}
-                    </span>
-                    {l.staff.shift && (
-                      <span className="block text-[11px] text-muted/80">
-                        Schicht {l.staff.shift}
-                        {l.staff.covers.length > 0 && ` · vertritt nachts ${l.staff.covers.map((d) => ROLE[d] ?? d).join(' und ')}`}
-                        {clock?.autopilot && !l.staff.autopilot && <strong className="ml-1 text-river">· von dir gespielt</strong>}
-                      </span>
-                    )}
-                  </span>
-                  {l.request_id ? (
-                    <button type="button" onClick={() => onOpenRequest(l.request_id!)} className="chip bg-blue-soft text-blue hover:underline">
-                      #{l.request_id}
-                    </button>
-                  ) : (
-                    <span className={`chip ${chip[1]}`}>{chip[0]}</span>
-                  )}
-                </li>
-              )
-            })}
-          </ul>
-        </section>
-      </aside>
     </div>
   )
 }

@@ -2,6 +2,7 @@ import { BedDouble, CloudRain, CloudSun, Coffee, Footprints, Landmark, type Luci
 import { useEffect, useState } from 'react'
 import { api, type DayPlan, type DayPlanItem, type MapPlace } from '../lib/api'
 import { formatDate, type Lang, localeOf } from '../lib/i18n'
+import { placeLabels } from '../lib/mapLabels'
 import { addDays, st, type StayKey } from '../lib/stayText'
 
 const ICON: Record<DayPlanItem['kind'], LucideIcon> = {
@@ -118,6 +119,8 @@ function TownMap({ places, hotel, stops, focus, onFocus, hotelLabel }: {
   onFocus: (name: string | null) => void
   hotelLabel: string
 }) {
+  const named = places.filter((p) => stops.includes(p.name))
+  const labels = placeLabels([{ name: hotelLabel, x: hotel.x, y: hotel.y }, ...named], [{ ...hotel, r: 3.4 }, ...named.map((p) => ({ x: p.x, y: p.y, r: 2.9 }))])
   const path = [hotel, ...stops.flatMap((s) => places.filter((p) => p.name === s)), hotel]
   return (
     <svg viewBox="0 0 100 90" className="block w-full bg-[var(--art-1)]" role="group" aria-label={hotelLabel}>
@@ -131,7 +134,7 @@ function TownMap({ places, hotel, stops, focus, onFocus, hotelLabel }: {
       <path d="M2 61c16-6 26-2 40 0M56 63c14 1 26-1 40-6" stroke="var(--color-card)" strokeWidth="0.4" fill="none" opacity="0.8" />
       <path d="M41 55v13M20 54v10M77 55v10" stroke="var(--art-4)" strokeWidth="2.6" /><path d="M41 55v13M20 54v10M77 55v10" stroke="var(--color-card)" strokeWidth="1.4" />
       <g fill="var(--art-leaf)" opacity="0.55"><ellipse cx="85" cy="68" rx="12" ry="6" /><circle cx="93" cy="66" r="3" /><circle cx="77" cy="71" r="2.5" /></g>
-      <text x="4" y="66.5" fontSize="2.6" fill="var(--art-5)" fontStyle="italic" transform="rotate(-8 4 66)">Lene</text>
+      <text x="27" y="59.4" fontSize="2.6" fill="var(--art-5)" fontStyle="italic" transform="rotate(3 27 59)">Lene</text>
       {stops.length > 0 && <polyline points={path.map((p) => `${p.x},${p.y}`).join(' ')} fill="none" stroke="var(--color-river)" strokeWidth="0.7" strokeDasharray="1.8 1.4" strokeLinejoin="round" />}
       {places.map((p) => {
         const n = stops.indexOf(p.name)
@@ -144,14 +147,16 @@ function TownMap({ places, hotel, stops, focus, onFocus, hotelLabel }: {
             <circle cx={p.x} cy={p.y} r="5" fill="transparent" />
             <circle cx={p.x} cy={p.y} r={on ? 2.9 : active ? 2.3 : 1.7} fill={on ? 'var(--color-river)' : 'var(--art-4)'} stroke="var(--color-card)" strokeWidth="0.7" />
             {on && <text x={p.x} y={p.y + 1} fontSize="2.9" fontWeight="700" textAnchor="middle" fill="var(--color-onfill)">{n + 1}</text>}
-            {(on || active) && <text x={p.x} y={p.y - 4.2} fontSize="2.7" fontWeight="600" textAnchor={p.x > 78 ? 'end' : p.x < 20 ? 'start' : 'middle'} fill="var(--color-ink)" stroke="var(--art-1)" strokeWidth="0.9" paintOrder="stroke">{p.name}</text>}
+            {active && !on && <text x={p.x} y={p.y - 4.2} fontSize="2.7" fontWeight="600" textAnchor={p.x > 78 ? 'end' : p.x < 20 ? 'start' : 'middle'} fill="var(--color-ink)" stroke="var(--art-1)" strokeWidth="0.9" paintOrder="stroke">{p.name}</text>}
           </g>
         )
       })}
       <g>
         <circle cx={hotel.x} cy={hotel.y} r="3.6" fill="var(--color-brass)" stroke="var(--color-card)" strokeWidth="0.9" />
         <text x={hotel.x} y={hotel.y + 1.3} fontSize="3.6" textAnchor="middle" fill="var(--color-onfill)" fontFamily="var(--font-serif)">L</text>
-        <text x={hotel.x} y={hotel.y - 5} fontSize="2.7" fontWeight="600" textAnchor="middle" fill="var(--color-brass)" stroke="var(--art-1)" strokeWidth="0.9" paintOrder="stroke">{hotelLabel}</text>
+      </g>
+      <g fontSize="2.7" fontWeight="600" stroke="var(--art-1)" strokeWidth="0.9" paintOrder="stroke" pointerEvents="none">
+        {Object.entries(labels).map(([name, l]) => <text key={name} x={l.x} y={l.y} textAnchor={l.anchor} fill={name === hotelLabel ? 'var(--color-brass)' : 'var(--color-ink)'}>{name}</text>)}
       </g>
     </svg>
   )

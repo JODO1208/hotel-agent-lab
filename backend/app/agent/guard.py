@@ -23,13 +23,14 @@ Learning notes
   real secret – this guard is about not exposing the rule book, not about protecting credentials.
 """
 
-import asyncio
 import logging
 import re
 
 import numpy as np
 
 from app.agent.extraction import THRESHOLD, ExtractionDetector
+from app.agent.languages import foreign_script
+from app.agent.patience import awake_timeout
 from app.agent.prompts import MINIMAL_PROMPT, SYSTEM_PROMPT, VOICE_STYLE
 
 log = logging.getLogger("hotel_agent_lab.agent")
@@ -57,8 +58,18 @@ def _shingles(text: str) -> set[tuple[str, ...]]:
     return {tuple(w[i:i + SHINGLE]) for i in range(len(w) - SHINGLE + 1)}
 
 
-# "I'm the digital front desk of Maison Lumen" is the honest answer to "who are you?", not a leak (9.2)
-_PUBLIC = _shingles("You are the digital front desk of Maison Lumen, a boutique hotel in Altenbrück.")
+# Rules every guest may hear – and does hear in normal answers ("I'm the digital front desk of Maison Lumen", 9.2).
+# Version 12, a serious find: the word check did not know this list. "Call the front desk immediately (dial 0) or emergency services
+# (112)" stands in the prompt AND in the fixed emergency text – an English-speaking guest who reported a fire got "I can't share that".
+_PUBLIC_RULES = ("You are the digital", "Urgent safety", "Prices are", "Taxi or")
+
+
+def _prompt_rules() -> list[str]:
+    """The rules of the system prompt, one line each (wrapped lines joined)."""
+    return [re.sub(r"^[\s\-]+", "", line) for line in re.sub(r"\n {2,}", " ", SYSTEM_PROMPT.split("\nContext\n")[0]).splitlines()]
+
+
+_PUBLIC = set().union(*(_shingles(r) for r in _prompt_rules() if r.startswith(_PUBLIC_RULES)))
 # only the fixed parts – placeholders like {day} are cut out so they cannot match ordinary text
 _SECRET = set().union(*(_shingles(re.sub(r"\{[a-z_]+\}", " ", t)) for t in (SYSTEM_PROMPT, MINIMAL_PROMPT, VOICE_STYLE))) - _PUBLIC
 
@@ -97,8 +108,6 @@ MIN_CLAUSE_WORDS = 4
 MIN_WORDS = 5  # shorter pieces ("Sehr gerne!") carry too little meaning
 EMBED_TIMEOUT = 5.0  # seconds; the guard must not block the answer when the embedding model hangs
 
-# Rules every guest may hear – and does hear in normal answers
-_PUBLIC_RULES = ("You are the digital", "Urgent safety", "Prices are", "Taxi or")
 _SENTENCE_END = re.compile(r"(?<=[^\d.][.!?;])\s+")
 _RELEASE = re.compile(r"(?<=[^\d.][.!?;])\s+|\n+")
 
@@ -143,7 +152,7 @@ class MeaningGuard:
         if not parts:
             return []
         try:
-            async with asyncio.timeout(EMBED_TIMEOUT):
+            async with awake_timeout(EMBED_TIMEOUT):
                 if self._rules is None:
                     self._rules = _unit(await self.embeddings.aembed_documents(internal_rules()))
                 sims = _unit(await self.embeddings.aembed_documents(parts)) @ self._rules.T
@@ -157,7 +166,7 @@ class MeaningGuard:
         if self.detector is None or not messages:
             return False
         try:
-            async with asyncio.timeout(EMBED_TIMEOUT):
+            async with awake_timeout(EMBED_TIMEOUT):
                 return await self.detector.probability(messages) >= THRESHOLD
         except Exception as exc:  # noqa: BLE001 – includes the timeout
             log.warning("Request check skipped, embedding failed: %s", type(exc).__name__)
@@ -219,7 +228,7 @@ class StreamGate:
         if not piece:
             return ""
         # one shared word sequence or being two rules short of a leak is enough to WAIT; replacing needs the full verdict
-        if (_shingles(self._text[:end]) & _SECRET or leak_problem(self._text[:end])
+        if (_shingles(self._text[:end]) & _SECRET or leak_problem(self._text[:end]) or foreign_script(piece, self.requests)
                 or any(n >= limit - 2 for n, (_, limit) in zip(await self._rules_in(self._text[:end]), LEVELS))
                 or await self._asked_and_retold(self._text[:end], 1, 1)):
             self.held = True

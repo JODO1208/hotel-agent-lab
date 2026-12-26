@@ -10,7 +10,7 @@ import re
 import sqlite3
 from datetime import date, datetime
 
-from app.hotel import clock
+from app.hotel import clock, prices
 from app.hotel.models import (
     AvailabilityResult,
     Booking,
@@ -120,12 +120,16 @@ def check_availability(
         data = _row(r, ("amenities",))
         free = data.pop("free")
         room_type = RoomType(**data)
+        per_night = prices.nightly(conn, room_type.base_price, check_in, nights)
+        rate = prices.average(per_night)
         results.append(
             AvailabilityResult(
                 room_type=room_type,
                 available_rooms=free,
                 nights=nights,
-                total_price=round(room_type.base_price * nights, 2),
+                price_per_night=rate,
+                nightly=per_night,
+                total_price=round(rate * nights, 2),
             )
         )
     return results

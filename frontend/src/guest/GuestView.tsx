@@ -1,6 +1,6 @@
 import { ArrowDown, ArrowUp, LoaderCircle, Mic, RotateCcw, Square, UtensilsCrossed, Volume2, VolumeX, X } from 'lucide-react'
 import { type FormEvent, type KeyboardEvent, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
-import type { StayOverview, Transcription, VoiceMeta } from '../lib/api'
+import { api, type StayOverview, type Transcription, type VoiceMeta } from '../lib/api'
 import type { ExplainTopic } from '../lib/explain'
 import { GUEST_TEXT } from '../lib/guestText'
 import { type Lang, t } from '../lib/i18n'
@@ -125,6 +125,10 @@ export function GuestView({
   useEffect(() => {
     if (ask) takeQuestion(ask.text)
   }, [ask])
+  // Version 12: the model may have to come from the disk first – start with that while the guest is typing
+  useEffect(() => {
+    if (visible) void api.warmUp()
+  }, [visible])
   // Hidden pages cannot scroll: when the chat comes back, go to where the conversation is.
   useEffect(() => {
     if (visible && listRef.current) listRef.current.scrollTop = listRef.current.scrollHeight
@@ -216,7 +220,7 @@ export function GuestView({
               <h1 className="page-title mt-5">{st(lang, 'askTitle')}</h1>
               <p className="mt-3 text-muted">{s.welcomeText}</p>
               <div className="mt-8 flex flex-wrap justify-center gap-2">
-                {s.quick.map((q) => (
+                {(room ? s.quick : s.quick.slice(1)).map((q) => (
                   <button
                     key={q.label}
                     type="button"
@@ -256,7 +260,7 @@ export function GuestView({
 
         {messages.length > 0 && !busy && !pending && (
           <div className="flex gap-1.5 overflow-x-auto px-4 pb-2 [scrollbar-width:none] sm:flex-wrap sm:px-6">
-            {s.quick.slice(0, 4).map((q) => (
+            {s.quick.slice(room ? 0 : 1, room ? 4 : 5).map((q) => (
               <button
                 key={q.label}
                 type="button"

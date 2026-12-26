@@ -459,31 +459,71 @@ def staff_locations(conn: sqlite3.Connection) -> list[StaffLocation]:
     return out
 
 
+PRIORITY_RANK = {"urgent": 3, "high": 2, "normal": 1, "low": 0}
+
+
+def _age(created_at: str, now: datetime) -> int:
+    return max(0, int((now - datetime.fromisoformat(created_at)).total_seconds() // 60))
+
+
+def _worst(requests: list, now: datetime) -> dict | None:
+    """The one task the plan shows on the room: the most urgent, then the oldest."""
+    if not requests:
+        return None
+    q = min(requests, key=lambda r: (-PRIORITY_RANK[r["priority"]], r["created_at"]))
+    return {"id": q["id"], "department": q["department"], "category": q["category"], "status": q["status"],
+            "priority": q["priority"], "minutes": _age(q["created_at"], now)}
+
+
+def _guests_in_house(conn: sqlite3.Connection, now: datetime, requests: list) -> dict[str, dict]:
+    """Room number → who stays there, where they are right now and how they feel (Version 12)."""
+    from app.hotel import satisfaction, whereabouts
+
+    where, levels = whereabouts.places(conn, now), satisfaction.levels(conn)
+    out = {}
+    for b in conn.execute("SELECT b.id, b.room_number, b.check_out, b.adults, b.children, g.id AS guest_id, g.first_name, g.last_name "
+                          "FROM bookings b JOIN guests g ON g.id = b.guest_id WHERE b.status = 'checked_in'"):
+        mine = [q for q in requests if q["room_number"] == b["room_number"] and q["category"] not in ("departure_cleaning", "cleaning")]
+        # somebody is already working on it → the guest is patient for longer
+        upset = levels.get(b["id"]) == "unhappy" or any(_age(q["created_at"], now) >= (90 if q["status"] == "in_progress" else 15 if q["priority"] == "urgent" else 45) for q in mine)
+        mood = "upset" if upset else "waiting" if mine or levels.get(b["id"]) == "watch" else "happy"
+        out[b["room_number"]] = {"booking_id": b["id"], "guest_id": b["guest_id"], "first_name": b["first_name"], "last_name": b["last_name"],
+                                 "adults": b["adults"], "children": b["children"], "until": b["check_out"], "mood": mood,
+                                 **where[b["room_number"]]}
+    return out
+
+
 def hotel_plan(conn: sqlite3.Connection) -> dict:
     """Floors with rooms, open/in-progress requests per room, and where the staff are."""
+    from app.hotel import room_control
+
     locations = staff_locations(conn)
-    reqs = conn.execute("SELECT id, room_number, status, priority, department, description FROM service_requests "
+    reqs = conn.execute("SELECT id, room_number, status, priority, department, category, description, created_at FROM service_requests "
                         "WHERE status IN ('open', 'in_progress') ORDER BY id").fetchall()
 
     def person(loc: StaffLocation) -> dict:
         return {"id": loc.staff.id, "first_name": loc.staff.first_name, "department": loc.staff.department,
                 "presence": loc.staff.presence, "busy": loc.busy, "place": loc.place}
 
+    now = datetime.fromisoformat(_now(conn))
     floors: dict[int, list[dict]] = {}
-    guests = {r["room_number"]: r["name"] for r in conn.execute(
-        "SELECT b.room_number, g.last_name AS name FROM bookings b JOIN guests g ON g.id = b.guest_id "
-        "WHERE b.status = 'checked_in'")}
-    for r in conn.execute("SELECT number, floor, status, cleaning_status FROM rooms ORDER BY floor, number"):
+    guests = _guests_in_house(conn, now, reqs)
+    signs, faulty = room_control.signs(conn), room_control.reported_faults(conn)  # not light or temperature: they would show who is asleep
+    for r in conn.execute("SELECT number, floor, status, cleaning_status, room_type_code FROM rooms ORDER BY floor, number"):
         mine = [q for q in reqs if q["room_number"] == r["number"]]
+        guest = guests.get(r["number"])
         floors.setdefault(r["floor"], []).append({
-            "number": r["number"], "out_of_service": r["status"] == "out_of_service",
-            "occupied": r["number"] in guests, "guest": guests.get(r["number"]), "cleaning": r["cleaning_status"],
+            "number": r["number"], "type": r["room_type_code"], "out_of_service": r["status"] == "out_of_service",
+            "occupied": guest is not None, "guest": guest["last_name"] if guest else None, "party": guest,
+            "cleaning": r["cleaning_status"],
             "open": sum(q["status"] == "open" for q in mine),
             "in_progress": sum(q["status"] == "in_progress" for q in mine),
             "urgent": any(q["priority"] in ("urgent", "high") for q in mine),
+            "problem": _worst(mine, now), "door_sign": signs.get(r["number"], "none"), "faults": faulty.get(r["number"], []),
             "staff": [person(loc) for loc in locations if loc.room == r["number"]],
-            "requests": [{"id": q["id"], "status": q["status"], "priority": q["priority"],
-                          "department": q["department"], "description": q["description"][:120]} for q in mine],
+            "requests": [{"id": q["id"], "status": q["status"], "priority": q["priority"], "category": q["category"],
+                          "department": q["department"], "description": q["description"][:120],
+                          "minutes": _age(q["created_at"], now)} for q in mine],
         })
     zones = [{"name": name, "floor": floor, "label": f"{name} ({_floor_name(floor)})",
               "staff": [person(loc) for loc in locations
@@ -491,6 +531,11 @@ def hotel_plan(conn: sqlite3.Connection) -> dict:
              for name, floor in dict.fromkeys(HOME_BASE.values())]
     zones.append({"name": "Pause", "floor": 0, "label": "Pause",
                   "staff": [person(loc) for loc in locations if loc.staff.presence == "break"]})
+    # Version 12: guests who are not in their room – in the restaurant, bar, spa or in town
+    away = [{"room": number, **g} for number, g in guests.items() if g["place"] != "room"]
+    zones += [{"name": name, "floor": floor, "label": name, "staff": [], "guests": [g for g in away if g["place"] == place]}
+              for place, name, floor in (("restaurant", "Restaurant Lene", 0), ("bar", "Kupferbar", 0), ("spa", "Quellraum Spa", -1),
+                                         ("town", "Altenbrück", 0))]
     from app.hotel import emergency
     from app.hotel.simulation import lobby
 

@@ -41,6 +41,7 @@ export function DashboardView({ version, onPage }: { version: number; onPage: (p
             Heute {d.guests.arrivals_today} {d.guests.arrivals_today === 1 ? 'Anreise' : 'Anreisen'} und {d.guests.departures_today} {d.guests.departures_today === 1 ? 'Abreise' : 'Abreisen'}
             {d.guests.in_lobby > 0 && `, ${d.guests.in_lobby} ${d.guests.in_lobby === 1 ? 'Gast wartet' : 'Gäste warten'} in der Lobby`}
             {d.guests.dirty_rooms > 0 && `, ${d.guests.dirty_rooms} Zimmer noch nicht gereinigt`}.
+            {d.unhappy.length > 0 && <button type="button" onClick={() => onPage('guests')} className="mt-1 block text-left font-semibold text-alert underline-offset-4 hover:underline">{d.unhappy.length === 1 ? 'Unzufrieden: ' : `${d.unhappy.length} Gäste sind unzufrieden: `}{d.unhappy.slice(0, 3).join(', ')}{d.unhappy.length > 3 && ' …'}</button>}
             {empty.length > 0 && <strong className="block text-alert">Niemand im Dienst: {empty.map((x) => x.label).join(', ')}</strong>}
           </p>
           <button type="button" onClick={() => onPage('tasks')} className="btn mt-4 self-start !px-4 !py-2">Zu den Aufgaben <ArrowRight className="size-4" aria-hidden /></button>

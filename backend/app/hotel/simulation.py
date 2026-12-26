@@ -14,7 +14,7 @@ import random
 import sqlite3
 from datetime import date, datetime, time, timedelta
 
-from app.hotel import clock
+from app.hotel import clock, demand, journey, prices
 from app.hotel.models import ServiceRequestCreate
 
 FIRST = ["Anna", "Ben", "Clara", "David", "Elif", "Finn", "Greta", "Hugo", "Ida", "Jan", "Kira", "Leon", "Maya",
@@ -62,6 +62,7 @@ def _book(conn: sqlite3.Connection, rng: random.Random, room: str, check_in: dat
     guest_id, name = _new_guest(conn, rng)
     rate = conn.execute("SELECT rt.base_price FROM rooms r JOIN room_types rt ON rt.code = r.room_type_code "
                         "WHERE r.number = ?", (room,)).fetchone()[0]
+    rate = prices.average(prices.nightly(conn, rate, check_in, nights))
     code = f"SIM-{rng.randint(10000, 99999)}"
     while conn.execute("SELECT 1 FROM bookings WHERE confirmation_code = ?", (code,)).fetchone():
         code = f"SIM-{rng.randint(10000, 99999)}"
@@ -82,18 +83,16 @@ def _state(conn: sqlite3.Connection):
 
 
 def start_day(conn: sqlite3.Connection, day: date) -> list[dict]:
-    """Midnight: the hotel date moves on, a few guests book future stays, the next daily special is planned."""
+    """Midnight: the hotel date moves on, guests book future stays (app/hotel/demand.py), the next daily special is planned."""
     rng = random.Random(day.toordinal())
     new_bookings = []
-    for _ in range(rng.randint(1, 3)):
-        start = day + timedelta(days=rng.randint(1, 4))
-        nights = rng.randint(1, 5)
-        free = _free_rooms(conn, start, start + timedelta(days=nights))
-        if free:
-            new_bookings.append(_book(conn, rng, rng.choice(free), start, nights, "confirmed"))
+    for room, start, nights in demand.bookings_of_the_day(conn, day):  # Version 12: a market instead of one to three guests a day
+        new_bookings.append(_book(conn, rng, room, start, nights, "confirmed"))
     _ensure_special(conn, day + timedelta(days=6))
     set_current_date(conn, day)
     conn.commit()
+    journey.simulate_online(conn, day)  # Version 12: some have checked in online and say when they arrive
+    journey.prepare_day(conn, day)
     return new_bookings
 
 
@@ -147,19 +146,22 @@ def prioritise_lobby(conn: sqlite3.Connection) -> list[int]:
     return ids
 
 
-def process_arrivals(conn: sqlite3.Connection, day: date) -> list[dict]:
+def process_arrivals(conn: sqlite3.Connection, day: date, at: time | None = None) -> list[dict]:
     """Check-in time: guests with a booking for today arrive in the LOBBY. Checking in is a front-desk task –
     and only possible once their room is clean (see team.check_in_guest). If the room is still dirty, its
-    cleaning becomes urgent."""
+    cleaning becomes urgent. With `at`, guests who said they come later are still on the way (Version 12), and who has
+    checked in online goes straight up to a room that is ready."""
     now = clock.iso(conn)
     arrivals = []
-    for b in conn.execute("""SELECT b.id, b.room_number, g.first_name || ' ' || g.last_name AS name FROM bookings b
-                             JOIN guests g ON g.id = b.guest_id
+    for b in conn.execute("""SELECT b.id, b.room_number, b.check_in, b.arrival_time, g.first_name || ' ' || g.last_name AS name
+                             FROM bookings b JOIN guests g ON g.id = b.guest_id
                              WHERE b.status = 'confirmed' AND b.arrived_at IS NULL
                              AND b.check_in <= ? AND b.check_out > ?""",
                           (day.isoformat(), day.isoformat())).fetchall():
+        if at is not None and b["check_in"] == day.isoformat() and b["arrival_time"] and time.fromisoformat(b["arrival_time"]) > at:
+            continue
         conn.execute("UPDATE bookings SET arrived_at = ? WHERE id = ?", (now, b["id"]))
-        arrivals.append({"guest": b["name"], "room": b["room_number"]})
+        arrivals.append({"guest": b["name"], "room": b["room_number"], "direct": journey.go_up(conn, b["id"])})
     prioritise_lobby(conn)
     conn.execute("UPDATE simulation SET arrivals_done_on = ? WHERE id = 1", (day.isoformat(),))
     conn.commit()
@@ -195,8 +197,10 @@ def run_due(conn: sqlite3.Connection) -> dict:
                             "AND late_checkout_until <= ? LIMIT 1", (day.isoformat(), f"{now:%H:%M}")).fetchone()
     if now.time() >= CHECK_OUT and (state["departures_done_on"] != day.isoformat() or late_due):
         done["departures"] = process_departures(conn, day, now.time())[0]
-    if now.time() >= CHECK_IN and state["arrivals_done_on"] != day.isoformat():
-        done["arrivals"] = process_arrivals(conn, day)
+    here = conn.execute("SELECT 1 FROM bookings WHERE status = 'confirmed' AND arrived_at IS NULL AND check_in = ? AND arrival_time <= ? LIMIT 1",
+                        (day.isoformat(), f"{now:%H:%M}")).fetchone()
+    if now.time() >= CHECK_IN and (state["arrivals_done_on"] != day.isoformat() or here):
+        done["arrivals"] = process_arrivals(conn, day, now.time())
     if any(done.values()):
         from app.hotel import changes
 

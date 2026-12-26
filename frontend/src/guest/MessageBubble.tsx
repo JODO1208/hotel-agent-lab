@@ -15,7 +15,7 @@ import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { ExplainButton } from '../components/ExplainDrawer'
 import type { ExplainTopic } from '../lib/explain'
-import { documentLabel, intentLabel, type Lang, t, toolLabel } from '../lib/i18n'
+import { documentLabel, intentLabel, type Lang, localeOf, t, toolLabel } from '../lib/i18n'
 import { speak, ttsSupported } from '../lib/speech'
 import { AnswerFeedback } from './AnswerFeedback'
 import { ConfirmationCard } from './ConfirmationCard'
@@ -62,7 +62,7 @@ export function MessageBubble({ message, lang, busy, learning, onOpenTrace, onDe
   }
 
   const waiting = message.status === 'streaming' && !message.text
-  const showBubble = !(message.confirmation && !message.text)
+  const showBubble = !((message.confirmation || message.stopped) && !message.text)
   return (
     <div className="animate-in flex gap-3">
       <div
@@ -113,6 +113,7 @@ export function MessageBubble({ message, lang, busy, learning, onOpenTrace, onDe
           </ul>
         )}
 
+        {message.stopped && !message.text && <p role="status" className="text-sm text-muted italic">{s.stopped}</p>}
         {message.status === 'error' ? (
           <div className="flex items-start gap-2 rounded-2xl rounded-tl-md bg-alert-soft px-4 py-3 text-[15px] text-alert">
             <AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden />
@@ -124,7 +125,7 @@ export function MessageBubble({ message, lang, busy, learning, onOpenTrace, onDe
               {waiting ? (
                 <span className="inline-flex items-center gap-2 text-muted">
                   <Loader2 className="size-4 animate-spin" aria-hidden />
-                  {s.thinking}
+                  {message.delay ? s.delay[message.delay] : s.thinking}
                 </span>
               ) : (
                 // react-markdown does not render raw HTML from the model -> no XSS via answers
@@ -132,6 +133,7 @@ export function MessageBubble({ message, lang, busy, learning, onOpenTrace, onDe
                   <Markdown remarkPlugins={[remarkGfm]}>{message.text}</Markdown>
                 </div>
               )}
+              {!waiting && message.delay && message.status === 'streaming' && <p className="mt-2 text-xs text-muted">{s.delay[message.delay]}</p>}
             </div>
           )
         )}
@@ -208,7 +210,7 @@ export function MessageBubble({ message, lang, busy, learning, onOpenTrace, onDe
             className="inline-flex items-center gap-0.5 text-xs text-muted hover:text-river focus-visible:outline-2 focus-visible:outline-river"
           >
             {s.viewTrace}
-            {message.durationMs != null && ` · ${(message.durationMs / 1000).toFixed(1)} s`}
+            {message.durationMs != null && ` · ${message.durationMs < 300 ? s.instant : `${(message.durationMs / 1000).toLocaleString(localeOf(lang), { maximumFractionDigits: 1 })} s`}`}
             <ChevronRight className="size-3" aria-hidden />
           </button>
         )}

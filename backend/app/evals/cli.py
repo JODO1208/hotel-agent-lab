@@ -8,6 +8,7 @@
     python -m app.evals.cli judge --latest core redteam           # LLM as a judge over the newest runs (8.4)
     python -m app.evals.cli router --train                        # train + measure the own intent router (8.5)
     python -m app.evals.cli learn [--force|--rollback|--status]   # router learning loop: retrain behind a gate (8.6)
+    python -m app.evals.cli answers [--confirm TOPIC …]           # checked answers: false hits? changed sections? (12)
 """
 
 import argparse
@@ -24,6 +25,31 @@ from app.services import build_knowledge_base
 
 def _pct(v) -> str:
     return "—" if v is None else f"{v * 100:.0f} %"
+
+
+def _answers(args, settings) -> None:
+    from app.agent.answers import CheckedAnswers, confirm, current_sections
+    from app.agent.router import IntentRouter
+    from app.evals import answers_eval
+
+    embeddings = get_embeddings(settings)
+    knowledge = build_knowledge_base(settings)
+    if args.confirm is not None:
+        print("Confirmed:", ", ".join(confirm(knowledge, set(args.confirm))) or "nothing (name the topics)")
+    answers = CheckedAnswers(None, current_sections(knowledge), cache=settings.answers_cache_path, embed_many=embeddings.embed_documents)
+    answers.prepare()
+    for topic, sections in answers.stale.items():
+        print(f"NOT IN USE  {topic}: changed section(s) {', '.join(sections)}")
+    router = IntentRouter.from_settings(settings, embeddings)
+    for part in ("tune", "test"):
+        r = answers_eval.measure(answers, embeddings, router, part)
+        w = answers_eval.measure_words(answers, part)
+        print(f"{part:<5} answered at once {r['answered']}/{r['questions']} · false {len(r['false'])}/{r['questions'] + r['traps']}"
+              f"   |   without the embedding model {w['answered']}/{w['questions']} · false {len(w['false'])}")
+        for f in r["false"] + w["false"]:
+            print("   FALSE", f)
+        for m in r["missed"]:
+            print(f"   missed  {m['text']}  ({m['reason']}{': ' + ', '.join(m['unknown']) if m['unknown'] else ''})")
 
 
 def main() -> None:
@@ -59,6 +85,8 @@ def main() -> None:
     le.add_argument("--force", action="store_true", help="train even with fewer new examples than ROUTER_LEARN_MIN_NEW")
     le.add_argument("--rollback", action="store_true", help="back to the previous router version")
     le.add_argument("--status", action="store_true", help="only show the queue and the history")
+    an = sub.add_parser("answers", help="measure the checked answers; --confirm after reading them against a changed section (Version 12)")
+    an.add_argument("--confirm", nargs="*", metavar="TOPIC", default=None)
     r = sub.add_parser("retrieval")
     r.add_argument("--label", default="")
     r.add_argument("--chunk-size", type=int, default=700)
@@ -70,6 +98,10 @@ def main() -> None:
     settings = get_settings()
     store = EvalStore(settings.eval_dir)
     now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+    if args.kind == "answers":
+        _answers(args, settings)
+        return
 
     if args.kind == "benchmark":
         from app.evals.benchmark import write_report
@@ -190,7 +222,7 @@ async def _simulate_days(args, settings) -> None:
         for mode in [m.strip() for m in args.modes.split(",") if m.strip()]:
             variant = settings.model_copy(update={"agent_mode": mode, "llm_model": args.model or settings.llm_model,
                                                   "hotel_today": day.isoformat(), "router_learning": False})
-            runner = build_runner(variant, InMemorySaver(), TraceStore(max_traces=500), get_chat_model(variant))
+            runner = build_runner(variant, InMemorySaver(), TraceStore(max_traces=500), get_chat_model(variant), knowledge)
             db = tmp / f"{mode}.db"
             build_database(db, day)
             conn = connect(db)

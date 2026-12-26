@@ -158,6 +158,20 @@ hotel-agent-lab/
   - [x] 11.9 Own small model: LoRA fine-tuning of Qwen3 1.7B on checked answers of the large model, fully local (see below)
   - [x] 11.10 Answers are read aloud sentence by sentence while they are still being written; a confirmation dialog comes with a sentence; if the model twice answers without looking anything up, the workflow does the lookup itself. A plain "yes" continues the last offer, the booked day is compared with the day the guest named, and a false "it is booked" never reaches the guest
 
+- [x] **Version 12 – Fast, resilient and self-critical**
+  - [x] 12.1 Fast and resilient: known questions are answered from checked answers without the model; an answer keeps being written when the page is reloaded or the connection drops, and the app picks it up again; stop button; conversations survive a restart (3 days); if the model fails, the workflow answers from what it has looked up; every price and every named place in an answer is checked in code
+  - [x] 12.2 Hotel plan: occupied rooms glow, rooms with problems stand out in red with the kind of problem and how long it has been open, guests appear as figures in their rooms
+  - [x] 12.3 Room control: light, temperature, blinds, scenes, "do not disturb" – by click or in the chat; clear commands work without the model
+  - [x] 12.4 The whole trip: online check-in with room choice on a floor plan and wishes, the phone as a key (simulated), lobby or straight up, look back at the stay
+  - [x] 12.5 Big orders: one message with several wishes becomes one plan; everything is checked first, confirmed once, and booked completely or not at all
+  - [x] 12.6 Forecast and prices: expected occupancy for 60 nights (regression on simulated history, compared with "like last week"), price proposals a person accepts
+  - [x] 12.7 Shift plan at the push of a button: covers the expected workload with 11 hours of rest and days off, shown as a comparison before it is saved
+  - [x] 12.8 Unhappy guests: a score with reasons from waiting times, repeated problems and the tone of messages; a proposed gesture that a person gives
+  - [x] 12.9 Knowledge gaps: unanswered questions are grouped, a person writes down the fact, the model words it, code checks it; the entry is known at once and becomes a test case
+  - [x] 12.10 Time travel: continue a stored run from any step with a changed instruction or tool result, both answers side by side
+  - [x] 12.11 Self-improvement: the app looks for its own mistakes, proposes a rule and tests old against new on unseen cases, everyday questions and attacks; adopted only by a person
+  - [x] 12.12 Own small model, admission exam: a second training round and an exam with rules fixed beforehand; it answers simple questions only if it passes. Result: 98 of 107 instead of 85, five times as fast as the large model, but 3 of 79 delivered answers wrong where 3 % were allowed – so it stays in the lab
+
 ## Principles
 
 - Modular, testable, runnable after every phase
@@ -253,6 +267,8 @@ The large model writes the examples, code checks them, the small model learns fr
 python3.12 -m venv data/models/lora/venv && data/models/lora/venv/bin/pip install 'mlx-lm[train]==0.32.2'
 data/models/lora/venv/bin/hf download mlx-community/Qwen3-1.7B-4bit --local-dir data/models/lora/base
 (cd backend && .venv/bin/python -m app.training.build data)     # ~40 min with qwen3:8B, can be interrupted
+(cd backend && .venv/bin/python -m app.training.build more)     # second round: questions about numbers, near misses
+(cd backend && .venv/bin/python -m app.training.build export)
 backend/app/training/train.sh                                   # training + answers of the small model
 (cd backend && .venv/bin/python -m app.training.report)         # result → AI Lab → Eigenes Modell
 ```

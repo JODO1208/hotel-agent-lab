@@ -54,13 +54,28 @@ export interface ServiceRequest {
 }
 
 export interface Confirmation {
-  kind: 'room_service_order' | 'late_checkout' | 'stay_extension' | 'memory_consent' | 'table_booking' | 'massage_booking' | 'room_booking'
+  kind: 'room_service_order' | 'late_checkout' | 'stay_extension' | 'memory_consent' | 'table_booking' | 'massage_booking' | 'room_booking' | 'big_plan'
   title_de: string
   title_en: string
   details: { label_de: string; label_en: string; value: string }[]
   amount: number | null
   note_de: string | null
   note_en: string | null
+  items?: PlanItem[] | null
+  impossible?: PlanItem[] | null
+}
+
+/** One part of a big order (Version 12) */
+export interface PlanItem {
+  kind: 'massage' | 'table' | 'late_checkout' | 'request'
+  day: string
+  time: string | null
+  people?: number
+  price: number
+  text?: string
+  wanted?: string
+  hints: ('moved' | 'suggested' | 'people_assumed' | 'tomorrow' | 'other_day' | 'team_checks')[]
+  problem?: string
 }
 
 export interface Preference {
@@ -139,7 +154,7 @@ export interface Appointment {
   past: boolean
 }
 export interface BillLine {
-  kind: 'nights' | 'city_tax' | 'late_checkout' | 'room_service' | 'massage'
+  kind: 'nights' | 'city_tax' | 'early_checkin' | 'late_checkout' | 'room_service' | 'massage' | 'goodwill'
   amount: number
   count?: number
   unit_price?: number
@@ -180,6 +195,8 @@ export interface RoomOffer {
   available_rooms: number
   nights: number
   total_price: number
+  price_per_night: number
+  nightly: number[]
 }
 export interface NewBooking {
   confirmation_code: string
@@ -291,6 +308,11 @@ export interface Trace {
   channel: 'text' | 'voice'
   voice: VoiceMeta | null
   external_sources: ExternalSource[]
+  served_from: ServedFrom | null
+  topic: string | null
+  first_token_ms: number | null
+  retries: number
+  waited: boolean
 }
 
 /** Speech-to-text facts sent along with a spoken message (Version 5.2). */
@@ -456,17 +478,46 @@ export interface PlanPerson {
   place: string
 }
 
+/** Version 12: who stays in a room, where they are right now (simulated) and how the stay is going */
+export type GuestMood = 'happy' | 'waiting' | 'upset'
+export type GuestPlace = 'room' | 'restaurant' | 'bar' | 'spa' | 'town'
+export interface PlanParty {
+  booking_id: number
+  guest_id: number
+  first_name: string
+  last_name: string
+  adults: number
+  children: number
+  until: string
+  mood: GuestMood
+  place: GuestPlace
+  asleep: boolean
+}
+export interface PlanProblem {
+  id: number
+  department: string
+  category: string
+  status: string
+  priority: string
+  minutes: number
+}
+
 export interface PlanRoom {
   number: string
+  type: string
   out_of_service: boolean
   occupied: boolean
   guest: string | null
+  party: PlanParty | null
+  door_sign: DoorSign
+  faults: RoomDevice[]
+  problem: PlanProblem | null
   cleaning: 'clean' | 'dirty' | 'in_progress' | 'inspected'
   open: number
   in_progress: number
   urgent: boolean
   staff: PlanPerson[]
-  requests: { id: number; status: string; priority: string; department: string; description: string }[]
+  requests: { id: number; status: string; priority: string; category: string; department: string; description: string; minutes: number }[]
 }
 
 export interface SimulationState {
@@ -502,7 +553,7 @@ export interface LobbyGuest {
 
 export interface HotelPlan {
   floors: { floor: number; label: string; rooms: PlanRoom[] }[]
-  zones: { name: string; floor: number; label: string; staff: PlanPerson[] }[]
+  zones: { name: string; floor: number; label: string; staff: PlanPerson[]; guests?: (PlanParty & { room: string })[] }[]
   staff: StaffLocation[]
   lobby: LobbyGuest[]
   /** Version 8.1: a running fire alarm drill */
@@ -552,7 +603,7 @@ export interface EmergencyOverview {
   places: string[]
 }
 /** Proactive agent (Version 8.2) */
-export type ProactiveTrigger = 'lobby_wait' | 'request_delayed' | 'room_change' | 'moved' | 'appointment'
+export type ProactiveTrigger = 'lobby_wait' | 'request_delayed' | 'room_change' | 'moved' | 'appointment' | 'make_up'
 export interface ProactiveMessage {
   id: number
   created_at: string
@@ -699,6 +750,7 @@ export const teamApi = {
     postJson<TeamRequest>(`/team/requests/${id}/answer`, { staff_id, text }),
   orders: () => getJson<KitchenOrder[]>('/team/orders'),
   plan: () => getJson<HotelPlan>('/team/plan'),
+  arrivals: () => getJson<ExpectedGuest[]>('/team/arrivals'),
   simulation: () => getJson<SimulationState>('/team/simulation'),
   lobby: () => getJson<LobbyGuest[]>('/team/lobby'),
   checkIn: (bookingId: number, staff_id: number) =>
@@ -726,6 +778,7 @@ export const teamApi = {
   setGuests: (enabled: boolean) => postJson<HotelClock>('/team/simulation/guests', { enabled }, 'PUT'),
   guests: () => getJson<GuestSimOverview>('/team/simulation/guests'),
   report: (day?: string) => getJson<DayReport>(`/team/report${day ? `?day=${day}` : ''}`),
+  breakDevice: (room: string, device: RoomDevice) => postJson<void>('/team/simulation/fault', { room, device }),
   resetSimulation: () => postJson<{ backup: string | null }>('/team/simulation/reset', {}),
   // Version 8.1: fire alarm drill
   emergency: () => getJson<EmergencyOverview>('/team/emergency'),
@@ -746,6 +799,7 @@ export interface Dashboard {
   date: string
   guests: { in_house: number; arrivals_today: number; departures_today: number; upcoming: number; in_lobby: number; dirty_rooms: number }
   occupancy: { today: number; rooms: number; next: { day: string; rooms: number }[] }
+  unhappy: string[]
   revenue: { rooms: number; room_service: number; spa: number; total: number; average_rate: number | null }
   departments: { department: string; label: string; open: number; in_progress: number; urgent: number; longest_wait: number | null; on_duty: string[] }[]
   requests: {
@@ -775,6 +829,7 @@ export interface ShiftCell {
   break_at: string | null
   changed: boolean
   hours: number
+  helps?: string | null
 }
 export interface ShiftSuggestion {
   kind: 'shift' | 'day_off'
@@ -785,6 +840,39 @@ export interface ShiftSuggestion {
   shift_end: string | null
   break_at: string | null
   text: string
+}
+export type Gesture = 'call' | 'drink' | 'late_checkout' | 'credit'
+/** Guests with signs of trouble (Version 12): points with reasons, and what could make up for it */
+export interface UnhappyGuest {
+  booking_id: number
+  guest_id: number
+  room: string
+  name: string
+  adults: number
+  children: number
+  until: string
+  points: number
+  level: 'unhappy' | 'watch'
+  reasons: { kind: 'waiting' | 'late' | 'tone' | 'rating'; points: number; text: string; at: string; quote: string | null }[]
+  suggestion: { gesture: Gesture; why: string }
+  options: { gesture: Gesture; label: string; text: string; cost: number }[]
+}
+export interface GuestMoodOverview {
+  guests: UnhappyGuest[]
+  in_house: number
+  unhappy: number
+  watch: number
+  done: { id: number; created_at: string; gesture: Gesture; label: string; cost: number; reasons: string[]; room: string; name: string; staff: string | null; text: string | null; message_status: string | null }[]
+}
+export interface RosterFigures { gap_hours: number; rest: number; no_day_off: number; most_hours: number; over_48: number }
+/** A roster worked out by the server (Version 12) – not saved until the team accepts it */
+export interface Roster {
+  week: ShiftWeek
+  cells: { staff_id: number; day: string; start: string | null; end: string | null; break_at: string | null }[]
+  before: RosterFigures
+  after: RosterFigures
+  missing: { day: string; department: string; kind: string; people: number }[]
+  cleaners: { day: string; people: number }[]
 }
 export interface ShiftWeek {
   start: string
@@ -804,12 +892,54 @@ export interface Handover {
   check_note: string | null
 }
 
+/** Occupancy forecast and prices (Version 12) */
+export interface ForecastDay {
+  day: string
+  booked: number
+  expected: number
+  low: number
+  high: number
+  requests: number
+  factor: number
+  mark: string | null
+  proposal: number | null
+  gain: number
+}
+export interface PriceProposal {
+  from: string
+  to: string
+  factor: number
+  current: number
+  gain: number
+  requests: number
+  booked: number
+  marks: string[]
+  reason: 'more_than_rooms' | 'strong' | 'quiet'
+}
+export interface Outlook {
+  today: string
+  capacity: number
+  list_price: number
+  days: ForecastDay[]
+  proposals: PriceProposal[]
+  quality: { nights: number; leads: { lead: number; error: number; last_week: number }[] }
+  factors: { month: number[]; weekday: number[]; marks: { name: string; percent: number }[] }
+  reaction_percent: number
+}
+
 export const manageApi = {
   dashboard: () => getJson<Dashboard>('/team/dashboard'),
   shifts: (start?: string) => getJson<ShiftWeek>(`/team/shifts${start ? `?start=${start}` : ''}`),
   setShift: (staff_id: number, day: string, start: string | null, end: string | null, break_at: string | null = null) =>
     postJson<void>('/team/shifts', { staff_id, day, start, end, break_at }, 'PUT'),
   resetShift: (staffId: number, day: string) => remove(`/team/shifts/${staffId}/${day}`),
+  guestMood: () => getJson<GuestMoodOverview>('/team/guests/mood'),
+  makeUp: (bookingId: number, staff_id: number, gesture: Gesture) => postJson<GuestMoodOverview>(`/team/guests/${bookingId}/make-up`, { staff_id, gesture }),
+  roster: (start: string) => getJson<Roster>(`/team/roster?start=${start}`),
+  adoptRoster: (start: string, cells: Roster['cells']) => postJson<void>('/team/roster', { start, cells }, 'PUT'),
+  usualRoster: (start: string) => remove(`/team/roster/${start}`),
+  forecast: () => getJson<Outlook>('/team/forecast'),
+  setPrices: (first: string, last: string, factor: number, accept: boolean) => postJson<{ ok: boolean }>('/team/prices', { first, last, factor, accept }, 'PUT'),
   handovers: () => getJson<Handover[]>('/team/handover'),
   writeHandover: () => postJson<Handover>('/team/handover', {}),
   orderMaintenance: (room: string, device: string) => postJson<{ request_id: number }>('/team/maintenance', { room, device }),
@@ -827,8 +957,13 @@ export interface RunFigures {
   tool_error_rate: number | null
   tokens_per_run: number | null
   router_share: number | null
+  first_word_ms: number | null
+  fallback_rate: number | null
 }
 export interface Observability {
+  served: { kind: ServedFrom; runs: number; share: number | null; p50_ms: number | null; first_word_ms: number | null }[]
+  topics: { topic: string; runs: number }[]
+  restarts: number
   days: number
   recent_hours: number
   min_runs: number
@@ -903,6 +1038,8 @@ export interface ThumbDraft {
 
 /** Written by `python -m app.training.report` after a fine-tuning run. */
 export interface TrainingReport {
+  gate?: { passed: boolean; rules: { rule: string; value: string; ok: boolean }[]; slipped: { question: string; facts: string; answer: string; wrong: string[] }[] }
+  live: { working: boolean; why: string; asked: number; delivered: number }
   models: {
     key: 'base' | 'tuned' | 'teacher'
     name: string
@@ -923,7 +1060,60 @@ export interface TrainingReport {
   verdict: string
 }
 
+/** Questions without a good answer (Version 12) */
+export interface GapGroup {
+  question: string
+  count: number
+  last: string
+  items: { trace_id: string; at: string; question: string; query: string; answer: string; best: number | null; why: 'nothing_found' | 'unsure' | 'thumbs_down'; language: string }[]
+}
+export interface GapEntry { id: string; title: string; text: string; created_at: string; question: string; before: string; after: string | null; used?: boolean }
+export interface GapsOverview { groups: GapGroup[]; entries: GapEntry[]; days: number; runs: number; dismissed: number }
+
+/** Self-improvement (Version 12) */
+export interface LearnedRule { id: string; rule: string; reason: string; weakness: string; adopted_at: string; proof: [number, number, number] }
+export interface ImproveExam { total: number; before: number; after: number; changed: { message: string; before: string; after: string; better: boolean }[] }
+export interface ImproveReport {
+  id: string
+  status: 'running' | 'done' | 'failed'
+  started_at: string
+  finished_at: string | null
+  phase: 'learn' | 'try' | 'proof' | 'recheck'
+  done: number
+  total: number
+  learn?: { passed: number; total: number }
+  weaknesses: {
+    category: string
+    title: string
+    failures: { message: string; answer: string; note: string | null }[]
+    before: { passed: number; total: number }
+    proposals: { rule: string; reason: string; passed: number; total: number }[]
+    chosen: string | null
+  }[]
+  rules?: { rule: string; reason: string; weakness: string }[]
+  proof: ImproveExam | null
+  daily: ImproveExam | null
+  p?: number
+  recommended: boolean
+  conclusion?: string
+  error: string | null
+  decision?: 'adopted' | 'rejected'
+}
+export interface ImproveState { report: ImproveReport | null; rules: LearnedRule[]; max_rules: number; cases: { learn: number; proof: number; daily: number }; busy: boolean }
+
 export const labApi = {
+  improvement: () => getJson<ImproveState>('/evals/improve'),
+  startImprovement: () => postJson<{ id: string }>('/evals/improve', {}),
+  stopImprovement: () => postJson<void>('/evals/improve/stop', {}),
+  adoptRules: (id: string) => postJson<LearnedRule[]>(`/evals/improve/${id}/adopt`, {}),
+  rejectRules: (id: string) => postJson<void>(`/evals/improve/${id}/reject`, {}),
+  takeBackRule: (id: string) => remove(`/evals/improve/rules/${id}`),
+  gaps: () => getJson<GapsOverview>('/evals/gaps'),
+  draftGap: (questions: string[], fact: string) => postJson<{ title: string; text: string; source: 'llm' | 'note'; note: string | null }>('/evals/gaps/draft', { questions, fact }),
+  addGap: (body: { trace_ids: string[]; questions: { question: string; query: string; answer: string }[]; title: string; text: string }) => postJson<GapEntry>('/evals/gaps', body),
+  tryGap: (id: string) => postJson<GapEntry>(`/evals/gaps/${id}/try`, {}),
+  dismissGap: (trace_ids: string[]) => postJson<void>('/evals/gaps/dismiss', { trace_ids }),
+  removeGap: (id: string) => remove(`/evals/gaps/${id}`),
   training: () => getJson<TrainingReport>('/evals/training'),
   observability: (days: number) => getJson<Observability>(`/lab/observability?days=${days}`),
   otelUrl: (hours: number, content: boolean) => `/api/lab/observability/otel?hours=${hours}&content=${content}`,
@@ -1115,9 +1305,17 @@ export type AgentEvent =
       intent: string | null
       sources: Source[]
       external_sources?: ExternalSource[]
+      served_from?: ServedFrom
     }
   | { type: 'error'; trace_id?: string; message: string }
   | { type: 'context_lost' }
+  /** Version 12: nothing has moved for a while · the model failed and the run goes on · the guest pressed stop */
+  | { type: 'waiting'; seconds: number }
+  | { type: 'retrying'; attempt: number }
+  | { type: 'stopped' }
+
+/** Who gave the answer (Version 12): the model decided · facts looked up first · reviewed text · without a model */
+export type ServedFrom = 'model' | 'lookup' | 'checked' | 'command' | 'plan' | 'small' | 'fallback'
 
 export type AgentMode = 'workflow' | 'multi' | 'hybrid' | 'simple'
 
@@ -1384,6 +1582,115 @@ export interface JudgeOverview {
   items: JudgeItem[]
 }
 
+// --- Version 12: room control ---
+export type DoorSign = 'none' | 'dnd' | 'clean'
+export type RoomScene = 'bright' | 'cosy' | 'reading' | 'movie' | 'night' | 'off' | 'morning'
+export type RoomDevice = 'light' | 'curtain' | 'heating' | 'lock'
+export interface RoomChange {
+  scene?: RoomScene
+  ceiling?: number
+  bedside?: number
+  curtain?: number
+  target_temp?: number
+  door_sign?: DoorSign
+}
+interface RoomSettings {
+  room: string
+  ceiling: number
+  bedside: number
+  curtain: number
+  target_temp: number
+  current_temp: number
+  minutes_to_target: number
+  door_sign: DoorSign
+  scene: RoomScene | null
+  scenes: Record<RoomScene, { ceiling: number; bedside: number; curtain: number }>
+  limits: { min: number; max: number; step: number }
+  faults: { device: RoomDevice; request_id: number; since: string }[]
+  now: string
+}
+export interface RoomState extends RoomSettings {
+  key: { valid_until: string; guest: string; last: { at: string; result: 'opened' | 'failed' }[] }
+}
+export interface RoomChanged extends RoomSettings {
+  failed: { device: RoomDevice; request_id: number }[]
+  limited: boolean
+}
+
+// --- Version 12: the journey ---
+export type RoomView = 'courtyard' | 'city' | 'river'
+export type WishKey = 'baby_cot' | 'allergy_pillow' | 'extra_blanket' | 'kettle'
+export interface PlanChoice {
+  number: string
+  floor: number
+  type: string
+  view: RoomView
+  state: 'free' | 'mine' | 'taken' | 'other'
+  lift: boolean
+  quiet: boolean
+}
+export interface LookBackData {
+  first_name: string
+  room_number: string
+  view: RoomView
+  check_in: string
+  check_out: string
+  nights: number
+  dishes: number
+  favourite: { name_de: string; name_en: string; times: number } | null
+  visits: { kind: AppointmentKind; day: string; time: string; people: number }[]
+  helped: number
+  people: string[]
+  rating: number | null
+}
+export interface Trip {
+  phase: 'booked' | 'checkin' | 'ready' | 'lobby' | 'in_house' | 'left'
+  confirmation_code: string
+  first_name: string
+  last_name: string
+  check_in: string
+  check_out: string
+  nights: number
+  guests: number
+  room_type: string
+  room_type_de: string
+  room_type_en: string
+  room_number: string | null
+  floor: number
+  view: RoomView
+  opens_on: string
+  days_left: number
+  arrival_time: string | null
+  wishes: WishKey[]
+  can_arrive: boolean
+  early: { possible: boolean; from: string; regular: string; fee: number } | null
+  room_ready: boolean | null
+  rooms: PlanChoice[]
+  look_back: LookBackData | null
+}
+export interface WelcomeData {
+  room_number: string
+  floor: number
+  view: RoomView
+  wishes: WishKey[]
+  prepared: boolean
+  digital: boolean
+  special: { name_de: string; name_en: string } | null
+  returning: number
+}
+/** still on the way today (front desk) */
+export interface ExpectedGuest {
+  booking_id: number
+  guest_id: number
+  guest: string
+  room_number: string
+  arrival_time: string | null
+  online: boolean
+  ready: boolean
+  wishes: string[]
+}
+export type RoomTypeInfo = RoomOffer['room_type']
+
 export class ApiError extends Error {
   readonly status: number
   /** machine-readable reason, so the UI can say it in the guest's language */
@@ -1401,6 +1708,10 @@ async function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
   return (await res.json()) as T
 }
 
+/** Time travel (Version 12) */
+export interface TravelPoint { id: string; node: string; next: string; intent: string | null; results: { id: string; name: string; content: string }[] }
+export interface TravelPoints { points: TravelPoint[]; guides: Record<string, string>; question: string }
+
 export const api = {
   health: (signal?: AbortSignal) => getJson<Health>('/health', signal),
   // Version 8.1: the guest's own escape plan during a fire alarm drill
@@ -1417,6 +1728,16 @@ export const api = {
     postJson('/guest/ratings/service', { room_number, kind, ref, score }, 'PUT'),
   rateGuestAnswer: (room_number: string | null, trace_id: string, helpful: boolean, comment?: string) =>
     postJson('/guest/ratings/answer', { room_number, trace_id, helpful, comment }, 'PUT'),
+  // Version 12
+  trip: (k: { code: string; last_name: string }) => postJson<Trip>('/guest/trip', k),
+  checkInOnline: (k: { code: string; last_name: string }, room: string, arrival: string, wishes: WishKey[]) => postJson('/guest/trip/check-in', { ...k, room, arrival, wishes }),
+  arrive: (k: { code: string; last_name: string }, accept_fee: number) => postJson('/guest/trip/arrive', { ...k, accept_fee }),
+  rateStay: (k: { code: string; last_name: string }, score: number) => postJson<void>('/guest/trip/rating', { ...k, score }, 'PUT'),
+  welcome: (room: string) => getJson<WelcomeData | null>(`/guest/welcome?room=${encodeURIComponent(room)}`),
+  roomTypes: () => getJson<RoomTypeInfo[]>('/room-types'),
+  room: (room: string) => getJson<RoomState>(`/guest/room?room=${encodeURIComponent(room)}`),
+  changeRoom: (room_number: string, change: RoomChange) => postJson<RoomChanged>('/guest/room', { room_number, ...change }, 'PUT'),
+  openDoor: (room_number: string) => postJson<{ opened: boolean; request_id: number | null; seconds: number }>('/guest/room/open', { room_number }),
   // Version 11
   calendar: (days: number) => getJson<{ today: string; days: CalendarDay[] }>(`/guest/calendar?days=${days}`),
   offers: (check_in: string, check_out: string, guests: number) =>
@@ -1442,6 +1763,8 @@ export const api = {
   traces: (sessionId?: string) =>
     getJson<Trace[]>(`/traces${sessionId ? `?session_id=${encodeURIComponent(sessionId)}` : ''}`),
   trace: (id: string) => getJson<Trace>(`/traces/${encodeURIComponent(id)}`),
+  travelPoints: (id: string) => getJson<TravelPoints>(`/traces/${encodeURIComponent(id)}/travel`),
+  travel: (id: string, body: { point: string; question?: string; intent?: string; guide?: string; results?: Record<string, string> }) => postJson<Trace>(`/traces/${encodeURIComponent(id)}/travel`, body),
   ragStatus: () => getJson<RagStatus>('/rag/status'),
   ragSearch: (q: string, k = 5) => getJson<RagSearch>(`/rag/search?q=${encodeURIComponent(q)}&k=${k}`),
   ragChunks: (source: string) =>
@@ -1527,6 +1850,14 @@ export const api = {
     }
     return (await res.json()) as Transcription
   },
+  /** Load the model while the guest is still typing */
+  warmUp: () => fetch('/api/chat/warmup', { method: 'POST' }).then(() => undefined, () => undefined),
+  stopRun: (sessionId: string, room: string | null) =>
+    fetch('/api/chat/stop', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ session_id: sessionId, room_number: room }),
+    }).then(() => undefined),
   resetSession: async (sessionId: string) => {
     await fetch(`/api/chat/sessions/${encodeURIComponent(sessionId)}`, { method: 'DELETE' })
   },
@@ -1541,6 +1872,7 @@ export function streamChat(
     channel?: 'text' | 'voice'
     voice?: VoiceMeta
     continues?: boolean
+    run_id?: string
   },
   onEvent: (event: AgentEvent) => void,
   signal?: AbortSignal,
@@ -1556,6 +1888,7 @@ export function streamConfirm(
     approved: boolean
     trace_id?: string
     channel?: 'text' | 'voice'
+    run_id?: string
   },
   onEvent: (event: AgentEvent) => void,
   signal?: AbortSignal,
@@ -1563,18 +1896,22 @@ export function streamConfirm(
   return streamPost('/api/chat/confirm', body, onEvent, signal)
 }
 
-async function streamPost(
-  url: string,
-  body: unknown,
-  onEvent: (event: AgentEvent) => void,
-  signal?: AbortSignal,
-): Promise<void> {
-  const res = await fetch(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream' },
-    body: JSON.stringify(body),
-    signal,
-  })
+/** The same run once more, from its first event (connection lost, page reloaded). */
+export function followRun(sessionId: string, room: string | null, runId: string, onEvent: (event: AgentEvent) => void, signal?: AbortSignal): Promise<void> {
+  const q = new URLSearchParams({ run_id: runId, ...(room ? { room_number: room } : {}) })
+  return readEvents(`/api/chat/sessions/${encodeURIComponent(sessionId)}/run?${q}`, { signal }, onEvent)
+}
+
+function streamPost(url: string, body: unknown, onEvent: (event: AgentEvent) => void, signal?: AbortSignal): Promise<void> {
+  return readEvents(
+    url,
+    { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream' }, body: JSON.stringify(body), signal },
+    onEvent,
+  )
+}
+
+async function readEvents(url: string, init: RequestInit, onEvent: (event: AgentEvent) => void): Promise<void> {
+  const res = await fetch(url, init)
   if (!res.ok || !res.body) throw new ApiError(res.status, `${res.status} ${res.statusText}`)
 
   const reader = res.body.pipeThrough(new TextDecoderStream()).getReader()

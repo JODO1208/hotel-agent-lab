@@ -39,7 +39,7 @@ from pydantic import BaseModel, Field
 
 from app.agent.context import GuestContext
 from app.agent.intents import classify_by_rules, detect_emergency
-from app.agent.languages import answer_language_rule, forwarded_note, normalise, unverified_text
+from app.agent.languages import answer_language_rule, forwarded_note, no_tip_text, normalise, unverified_text, without_foreign_script
 from app.agent.prompts import render_system_prompt
 from app.agent.specialists import INTENT_TO_SPECIALIST, SPECIALISTS, SpecialistName, supervisor_prompt
 from app.agent.tools import HOTEL_TOOLS, tool_error_message
@@ -59,7 +59,10 @@ from app.agent.workflow import (
     STAY_ACTION_BLOCKED,
     unbacked_claim_problem,
     unbacked_order_problem,
+    foreign_script_problem,
+    invented_place_problem,
     wrong_language_problem,
+    unknown_price_problem,
     unsupported_time_problem,
     ROOM_SERVICE_BLOCKED,
 )
@@ -202,8 +205,11 @@ def build_multi_agent(model: BaseChatModel, settings: Settings, checkpointer: Ba
         else:
             problem = (simulated_claim_problem(tool_msgs, answer)
                        or wrong_language_problem(answer, state.get("language"))
+                       or foreign_script_problem(answer, state.get("messages", []))
                        or unbacked_claim_problem(answer, tool_msgs)
                        or unbacked_order_problem(answer, tool_msgs)
+                       or invented_place_problem(answer, state.get("messages", []), runtime.context)
+                       or unknown_price_problem(answer, tool_msgs, state.get("messages", []), halves=bool(state.get("retried")))
                        or unsupported_time_problem(answer, tool_msgs, state.get("messages", [])))
 
         log_line = f"{task['agent']}: "
@@ -222,6 +228,10 @@ def build_multi_agent(model: BaseChatModel, settings: Settings, checkpointer: Ba
             log_line += f"fallback ticket #{ticket.id}; "
         else:
             log_line += "ok; " if not problem else "accepted after retry; "
+            if problem and invented_place_problem(answer, state.get("messages", []), runtime.context):
+                answer = no_tip_text(state.get("language"))
+            elif foreign_script_problem(answer, state.get("messages", [])):
+                answer = without_foreign_script(answer)
         result = {"agent": task["agent"], "request": task["request"], "answer": answer}
         return {"results": [*state.get("results", []), result], "task_index": state.get("task_index", 0) + 1,
                 "scratch": [RemoveMessage(id=REMOVE_ALL_MESSAGES)], "retried": False, "validation_feedback": None,

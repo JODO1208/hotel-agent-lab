@@ -24,7 +24,7 @@ FOLDER = REPO_ROOT / "data" / "models" / "lora" / "data"
 def ask(messages_: list[dict], schema: dict | None = None, tokens: int = 220) -> tuple[str, float]:
     s = get_settings()
     body = {"model": s.llm_model, "messages": messages_, "stream": False, "think": False, "keep_alive": "10m",
-            "options": {"temperature": 0 if schema is None else 0.7, "num_predict": tokens}}
+            "options": {"temperature": 0 if schema is None else 0.7, "num_predict": tokens, "num_ctx": s.llm_context}}
     if schema:
         body["format"] = schema
     for attempt in range(3):
@@ -55,6 +55,58 @@ def questions(facts: str, langs: list[str]) -> list[dict]:
     text, _ = ask([{"role": "user", "content": prompt}], schema, 700)
     data = json.loads(text)
     return [{"language": x, **data[x]} for x in langs if data.get(x, {}).get("question")]
+
+
+def more_questions(facts: str, langs: list[str], old: list[str]) -> list[dict]:
+    """Version 12, second round: further questions about numbers, and one question the facts do NOT answer although they are about the same thing."""
+    one = {"type": "object", "properties": {"question": {"type": "string"}, "key": {"type": "string"}}, "required": ["question", "key"]}
+    schema = {"type": "object", "properties": {**{lang: one for lang in langs}, "missing": {"type": "object", "properties": {"question": {"type": "string"}}, "required": ["question"]}},
+              "required": [*langs, "missing"]}
+    prompt = (f"Facts about a hotel:\n{facts}\n\nWrite short questions a hotel guest could type into a chat. One each in " + ", ".join(LANGUAGES[x] for x in langs)
+              + ": the answer is a number, price, time, size or distance in these facts, worded differently from each other and from these: " + " | ".join(old[:5])
+              + ". The question must not contain the answer. `key`: the exact short piece of the facts that answers it (the number with its unit).\n"
+              f"`missing`: one question in {LANGUAGES[langs[0]]} about the SAME place or dish or topic, that these facts do NOT answer (a detail that is simply not mentioned).")
+    text, _ = ask([{"role": "user", "content": prompt}], schema, 700)
+    data = json.loads(text)
+    out = [{"language": x, **data[x], "answerable": True} for x in langs if data.get(x, {}).get("question")]
+    if data.get("missing", {}).get("question"):
+        out.append({"language": langs[0], "question": data["missing"]["question"], "key": "", "answerable": False})
+    return out
+
+
+def more() -> None:
+    """Second round: more examples with numbers, two passages at once (as the search returns them), and honest gaps that are hard to see."""
+    s = get_settings()
+    conn = sqlite3.connect(s.database_path)
+    conn.row_factory = sqlite3.Row
+    all_units, rng = units(conn, s.knowledge_base_dir), random.Random(12)
+    raw = FOLDER / "raw.jsonl"
+    lines = [json.loads(x) for x in raw.read_text().splitlines()]
+    done = {x["unit"] for x in lines if x.get("round") == 2}
+    turns = [["de", "en", "fr"], ["en", "es", "de"], ["it", "de", "en"], ["fr", "it", "de"], ["es", "de", "it"]]
+    with raw.open("a", encoding="utf-8") as out:
+        for i, u in enumerate(all_units):
+            if not numbers(u["facts"]) or u["id"] in done:
+                continue
+            others = [x for x in all_units if x["id"] != u["id"] and x["id"].split(":")[0] == u["id"].split(":")[0] and split_of(x["id"]) == split_of(u["id"])]
+            try:
+                asked = more_questions(u["facts"], turns[i % 5], [x["question"] for x in lines if x["unit"] == u["id"]])
+            except (json.JSONDecodeError, httpx.HTTPError) as exc:
+                print("skip", u["id"], type(exc).__name__, flush=True)
+                continue
+            for n, q in enumerate(asked):
+                if q["answerable"] and (not numbers(q["key"]) & numbers(u["facts"]) or numbers(q["key"]) & numbers(q["question"])):
+                    continue
+                facts = u["facts"]
+                if others and (i + n) % 2:  # the search often returns two passages: the right one has to be picked
+                    pair = [u["facts"], rng.choice(others)["facts"]]
+                    rng.shuffle(pair)
+                    facts = "\n\n".join(pair)
+                answer, ms = ask(messages(facts, q["question"], q["language"]))
+                case = {"unit": u["id"], "split": split_of(u["id"]), "round": 2, **q, "facts": facts, "answer": answer, "ms": round(ms)}
+                out.write(json.dumps({**case, "wrong": check(answer, case)}, ensure_ascii=False) + "\n")
+                out.flush()
+            print(f"{i + 1}/{len(all_units)} {u['id']}", flush=True)
 
 
 def build() -> None:
@@ -114,7 +166,9 @@ def export() -> dict:
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
-    p.add_argument("step", choices=["data", "export"])
-    if p.parse_args().step == "data":
+    p.add_argument("step", choices=["data", "more", "export"])
+    if (step := p.parse_args().step) == "data":
         build()
+    elif step == "more":
+        more()
     export()

@@ -90,7 +90,7 @@ def day_context(today: date, following_days: bool = True) -> str:
 
 def render_system_prompt(
     today_iso: str, weekday: str, room_number: str | None, guest_name: str | None, variant: str = "default",
-    channel: str = "text", override: str | None = None,
+    channel: str = "text", override: str | None = None, clock: str | None = None,
 ) -> str:
     if room_number:
         who = f" ({guest_name})" if guest_name else ""
@@ -100,7 +100,8 @@ def render_system_prompt(
     template = override or PROMPT_VARIANTS.get(variant, SYSTEM_PROMPT)
     today = date.fromisoformat(today_iso)
     # the local time only makes sense if the context date is the real date (not in evaluations of a fixed day)
-    time_line = f" Current local time: {datetime.now():%H:%M}." if today == date.today() else ""
+    # Version 12: `clock` is taken once per message – a minute more in the middle of an answer would empty the prompt cache
+    time_line = f" Current local time: {clock or format(datetime.now(), '%H:%M')}." if today == date.today() else ""
     # replace instead of str.format: an edited prompt (workshop) may contain braces, and format() would even follow
     # attributes of the values
     prompt = template

@@ -70,8 +70,10 @@ class KnowledgeBase:
         chunk_size: int = 700,
         chunk_overlap: int = 100,
         query_instruction: str = "",
+        extra_dir: Path | None = None,
     ):
         self.docs_dir = docs_dir
+        self.extra_dir = extra_dir  # Version 12: entries the team added in the app – local data, not part of the repository
         self.store_dir = store_dir
         self.embeddings = embeddings
         self.embedding_model = embedding_model
@@ -83,6 +85,9 @@ class KnowledgeBase:
         self._lock = threading.Lock()
 
     # --- ingest -----------------------------------------------------------------
+
+    def load(self) -> list:
+        return load_documents(self.docs_dir) + (load_documents(self.extra_dir) if self.extra_dir and self.extra_dir.is_dir() else [])
 
     def _fingerprint(self, docs) -> dict:
         return {
@@ -96,7 +101,7 @@ class KnowledgeBase:
         """Load the stored index if it matches the documents, otherwise (re)build it."""
         with self._lock:
             t0 = time.perf_counter()
-            docs = load_documents(self.docs_dir)
+            docs = self.load()
             load_ms = (time.perf_counter() - t0) * 1000
             fingerprint = self._fingerprint(docs)
             manifest_path = self.store_dir / MANIFEST_FILE

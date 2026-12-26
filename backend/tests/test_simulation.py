@@ -25,7 +25,7 @@ def test_advance_runs_departures_arrivals_and_new_bookings(conn):
     # arrivals wait in the lobby until the front desk checks them in
     assert _status(conn, 6) == "confirmed" and "201" in [a["room"] for a in events["arrivals"]]
     assert any(g["booking_id"] == 6 for g in simulation.lobby(conn))
-    assert 1 <= len(events["new_bookings"]) <= 3
+    assert len(events["new_bookings"]) > 20  # Version 12: the market fills the nights ahead
     # departure cleaning: dirty room + housekeeping request with an alert
     assert conn.execute("SELECT cleaning_status FROM rooms WHERE number = '105'").fetchone()[0] == "dirty"
     req = team.get_request(conn, events["cleaning_requests"][0])

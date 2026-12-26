@@ -18,4 +18,11 @@ STAFF = [
     # Version 7.4: late shift in housekeeping and a night porter
     ("Paula", "Weber", "housekeeping", "staff", "15:00", "23:30", "19:00", ""),
     ("Kemal", "Arslan", "front_desk", "staff", "22:30", "07:00", "02:30", "housekeeping,maintenance"),
+    # Version 12: stand-ins. Ten people cannot run a house around the clock with days off – these five have no usual shift and work when the
+    # duty roster (app/hotel/roster.py) needs them.
+    ("Samira", "Haddad", "front_desk", "staff", None, None, None, "housekeeping,maintenance"),
+    ("Ines", "Duarte", "housekeeping", "staff", None, None, None, "room_service"),
+    ("Noor", "Bakker", "housekeeping", "staff", None, None, None, ""),
+    ("Olek", "Nowak", "room_service", "staff", None, None, None, "housekeeping"),
+    ("Timo", "Falk", "maintenance", "staff", None, None, None, "front_desk"),
 ]

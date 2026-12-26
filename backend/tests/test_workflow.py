@@ -71,7 +71,7 @@ def test_tool_outside_the_intent_allow_list_is_blocked(make_client):
         answer("Entschuldigung, dafür bin ich gerade nicht zuständig."),
         intent="dining",
     ))
-    events = sse_events(client.post("/api/chat", json={"message": "Was gibt es heute?", "room_number": "102"}))
+    events = sse_events(client.post("/api/chat", json={"message": "Ich habe Hunger", "room_number": "102"}))
     tool_end = next(e for e in events if e["type"] == "tool_end")
     assert tool_end["status"] == "error" and "not available" in tool_end["output"]
     requests = client.get("/api/service-requests", params={"room_number": "102"}).json()
@@ -82,14 +82,14 @@ def test_validation_sends_ungrounded_answer_back_once(make_client):
     client = make_client(scripted(
         answer("Klar, Hunde sind erlaubt."),  # ungrounded -> validate removes it and retries
         tool_call("search_hotel_knowledge", {"query": "Hunde erlaubt"}),
-        answer("Ja, ein Hund bis 15 kg ist erlaubt (25 EUR pro Nacht)."),
+        answer("Ja, ein Hund bis 15 kg ist erlaubt."),
         intent="hotel_info",
     ))
-    events = sse_events(client.post("/api/chat", json={"message": "Darf ich meinen Hund mitbringen?", "session_id": "v"}))
+    events = sse_events(client.post("/api/chat", json={"message": "Ich bringe meinen Hund mit", "session_id": "v"}))
     final = events[-1]
     assert final["answer"].startswith("Ja, ein Hund bis 15 kg")
     trace = client.get(f"/api/traces/{events[0]['trace_id']}").json()
-    assert trace["route"] == ["safety_check", "classify_intent", "agent", "validate", "agent", "tools", "agent", "validate"]
+    assert trace["route"] == ["safety_check", "classify_intent", "lookup", "agent", "validate", "agent", "tools", "agent", "validate"]
     assert trace["validation"] == "ok"
     # Sources come from the knowledge tool and point to the pets document
     assert final["sources"] and final["sources"][0]["source"] == "haustiere.md"

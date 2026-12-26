@@ -9,7 +9,7 @@ import sqlite3
 from collections import defaultdict
 from datetime import date, datetime, timedelta
 
-from app.hotel import appointments, changes, clock, day_report, guest_service, simulation, team
+from app.hotel import appointments, changes, clock, day_report, guest_service, satisfaction, simulation, team
 from app.hotel import repository as repo
 from app.hotel.models import ServiceRequestCreate
 
@@ -53,6 +53,7 @@ def build(conn: sqlite3.Connection) -> dict:
         "now": now.isoformat(timespec="minutes"), "date": today, "guests": simulation.summary(conn),
         "occupancy": {"today": _occupancy(conn, today), "rooms": total,
                       "next": [{"day": today + timedelta(days=i), "rooms": _occupancy(conn, today + timedelta(days=i))} for i in range(14)]},
+        "unhappy": [g["name"] + f" (Zimmer {g['room']})" for g in satisfaction.overview(conn)["guests"] if g["level"] == "unhappy"],
         "revenue": _revenue(conn, today), "departments": departments,
         "requests": {"today": report["totals"]["requests"], "reaction": report["reaction"], "completion": report["completion"],
                      "days": [{"day": r["date"], "requests": r["totals"]["requests"], "reaction": r["reaction"]["median"]} for r in reports]},

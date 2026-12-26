@@ -51,6 +51,28 @@ def keep_best() -> None:
     print("best step:", step)
 
 
+def exam(cases: list[dict], answers: dict, wrong: dict) -> dict:
+    """May it work in the hotel? (Version 12) The rules were written down before the second training:
+
+    what counts is not how often the small model is wrong, but how often **a wrong answer gets past the check in the code**. Everything the code
+    catches goes to the large model and costs half a second."""
+    from app.llm.small import fingerprint, problem
+
+    got = [i for i, c in enumerate(cases) if problem(answers["tuned"][i]["answer"], c["facts"], c["question"], c["language"]) is None]
+    asked = [i for i, c in enumerate(cases) if c["answerable"]]
+    bad, bad_teacher = [i for i in got if wrong["tuned"][i]], [i for i in got if wrong["teacher"][i]]
+    p = sign_test(sum(not wrong["teacher"][i] for i in bad), sum(not wrong["tuned"][i] for i in bad_teacher))
+    p50 = median(answers["tuned"][i]["ms"] for i in got) if got else 0
+    rules = [
+        {"rule": "Höchstens 3 % der gelieferten Antworten sind falsch", "value": f"{len(bad)} von {len(got)}", "ok": bool(got) and len(bad) / len(got) <= .03},
+        {"rule": "Nicht nachweisbar schlechter als das große Modell bei denselben Fragen", "value": f"{len(bad)} gegen {len(bad_teacher)} Fehler", "ok": len(bad) <= len(bad_teacher) or p >= .05},
+        {"rule": "Es beantwortet mindestens zwei von drei lösbaren Fragen selbst", "value": f"{len(set(got) & set(asked))} von {len(asked)}", "ok": len(set(got) & set(asked)) >= len(asked) * 2 / 3},
+        {"rule": "Eine Antwort dauert in der Mitte höchstens eine Sekunde", "value": f"{p50 / 1000:.1f} s".replace(".", ","), "ok": p50 <= 1000},
+    ]
+    return {"passed": all(r["ok"] for r in rules), "rules": rules, "weights": fingerprint(ROOT),
+            "slipped": [{"question": cases[i]["question"], "facts": cases[i]["facts"], "answer": answers["tuned"][i]["answer"], "wrong": wrong["tuned"][i]} for i in bad]}
+
+
 def main() -> None:
     cases = [r["case"] for r in _lines(FOLDER / "test.jsonl")]
     answers = {"base": _lines(ROOT / "answers_base.jsonl"), "tuned": _lines(ROOT / "answers_tuned.jsonl"),
@@ -109,7 +131,7 @@ def main() -> None:
               "minutes": round(minutes, 1),
               "data": {k: len(_lines(FOLDER / f"{k}.jsonl")) for k in ("train", "valid", "test")}
               | {"rejected": sum(1 for r in raw if r["split"] != "test" and check(r["answer"], r))},
-              "samples": samples, "verdict": first + second + third}
+              "samples": samples, "gate": exam(cases, answers, wrong), "verdict": first + second + third}
     OUT.write_text(json.dumps(report, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     print(report["verdict"], {m["key"]: (m["passed"], m["wrong"], m["p50_ms"]) for m in models}, f"p vs base {p_base:.3f}, vs teacher {p_teacher:.3f}")
 

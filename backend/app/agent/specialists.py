@@ -32,11 +32,13 @@ SPECIALISTS: dict[str, Specialist] = {
         name="front_desk", title_de="Rezeption", title_en="Front desk",
         role="hotel facts and rules (check-in/out times, Wi-Fi, parking, pets, spa, breakfast hours), the guest's "
              "own booking, late check-out, early check-in, extending the stay, the room bill, room availability and booking a room, remembering or "
-             "forgetting guest preferences, converting a hotel price into another currency",
+             "forgetting guest preferences, converting a hotel price into another currency, changing light, curtains, temperature or the "
+             "do-not-disturb sign in the guest's room (nothing broken)",
         tools=("search_hotel_knowledge", "get_hotel_information", "get_my_booking", "check_late_checkout",
                "book_late_checkout", "extend_stay", "check_room_availability", "remember_preference",
-               "list_my_preferences", "forget_preference", "convert_currency", "get_my_bill", "book_room"),
-        guide=" ".join([INTENT_GUIDES["hotel_info"], INTENT_GUIDES["my_stay"], INTENT_GUIDES["preferences"]]),
+               "list_my_preferences", "forget_preference", "convert_currency", "get_my_bill", "book_room", "control_room", "get_room_state"),
+        guide=" ".join([INTENT_GUIDES["hotel_info"], INTENT_GUIDES["my_stay"], INTENT_GUIDES["preferences"],
+                        INTENT_GUIDES["room_control"]]),
     ),
     "dining": Specialist(
         name="dining", title_de="Restaurant", title_en="Dining",
@@ -90,7 +92,7 @@ SPECIALISTS: dict[str, Specialist] = {
 INTENT_TO_SPECIALIST = {
     "hotel_info": "front_desk", "my_stay": "front_desk", "availability": "front_desk", "preferences": "front_desk",
     "dining": "dining", "housekeeping": "housekeeping", "maintenance": "maintenance", "concierge": "concierge",
-    "complaint": "guest_relations", "smalltalk": "front_desk",
+    "complaint": "guest_relations", "smalltalk": "front_desk", "room_control": "front_desk",
 }
 
 

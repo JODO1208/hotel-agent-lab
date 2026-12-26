@@ -11,11 +11,12 @@ const WATER = 'var(--art-water)'
 const LEAF = 'var(--art-leaf)'
 
 /** The house by the river, with hills, a bridge and lights in some windows. */
-export function HotelScene({ className = '' }: { className?: string }) {
+export function HotelScene({ className = '', night = false }: { className?: string; night?: boolean }) {
   const windows = [0, 1, 2, 3, 4, 5].flatMap((c) => [0, 1, 2].map((r) => ({ c, r })))
   return (
     <svg viewBox="-60 4 580 256" className={className} preserveAspectRatio="xMidYMax slice" aria-hidden>
-      <circle cx="352" cy="66" r="30" fill={GLOW} opacity="0.75" />
+      {night && <g fill={TAN}>{[[60, 40], [96, 22], [150, 34], [206, 18], [270, 30], [318, 14], [420, 40], [452, 18], [20, 66], [396, 78]].map(([x, y], i) => <circle key={x} cx={x} cy={y} r={i % 3 ? 1.4 : 2.1} opacity="0.7" />)}</g>}
+      {night ? <path d="M362 38a30 30 0 1 0 20 44 26 26 0 0 1-20-44z" fill={GLOW} stroke={TAN} strokeWidth="0.8" /> : <circle cx="352" cy="66" r="30" fill={GLOW} opacity="0.75" />}
       <circle cx="352" cy="66" r="46" fill={GLOW} opacity="0.22" />
       <path d="M-300 156C-180 150-60 192 0 150 60 108 120 112 170 132S290 96 350 118s80 8 110-6 160-10 300 20V260H-300Z" fill={SAND} />
       <path d="M-300 176C-200 160-70 206 0 172c70-34 130-24 190-10s150-22 270-14 160 14 300 6V260H-300Z" fill={CAMEL} opacity="0.55" />
@@ -33,7 +34,7 @@ export function HotelScene({ className = '' }: { className?: string }) {
         <rect x="150" y="194" width="180" height="6" fill={TAN} />
         {windows.map(({ c, r }) => {
           const door = r === 2 && (c === 2 || c === 3)
-          const lit = (c * 5 + r * 3) % 4 < 2
+          const lit = (c * 5 + r * 3) % 4 < (night ? 3 : 2)
           return door ? null : (
             <g key={`${c}-${r}`}>
               <rect x={164 + c * 27} y={103 + r * 31} width="16" height="20" rx="8" fill={lit ? GLOW : SAND} stroke={TAN} strokeWidth="1" />
@@ -62,13 +63,20 @@ export function HotelScene({ className = '' }: { className?: string }) {
   )
 }
 
-export type TileKind = 'menu' | 'table' | 'massage' | 'day' | 'bill'
+export type TileKind = 'room' | 'menu' | 'table' | 'massage' | 'day' | 'bill'
 
 /** Small pictures for the shortcuts on the start page. */
 export function TileArt({ kind, className = 'h-20 w-full' }: { kind: TileKind; className?: string }) {
   return (
     <svg viewBox="0 0 120 80" className={className} aria-hidden>
       <ellipse cx="60" cy="72" rx="44" ry="4" fill={CAMEL} opacity="0.4" />
+      {kind === 'room' && (
+        <>
+          <rect x="24" y="8" width="72" height="58" rx="3" fill={W} stroke={CAMEL} /><rect x="32" y="15" width="28" height="30" fill={WATER} stroke={TAN} /><path d="M46 15v30" stroke={TAN} />
+          <path d="M30 13q5 18 0 36h7q3-18 1-36zM62 13q-5 18 0 36h-7q-3-18-1-36z" fill={CAMEL} />
+          <circle cx="80" cy="33" r="15" fill={GLOW} opacity="0.5" /><path d="M80 8v14" stroke={DARK} /><path d="m71 33 4-11h10l4 11z" fill={GLOW} stroke={TAN} /><path d="M64 56q14-8 28 0v10H64z" fill={BROWN} />
+        </>
+      )}
       {kind === 'menu' && (
         <>
           <path d="M28 60a32 30 0 0 1 64 0z" fill={CAMEL} /><path d="M38 56a24 22 0 0 1 16-20" fill="none" stroke={W} strokeWidth="3" strokeLinecap="round" />

@@ -1,13 +1,14 @@
 import { Check, DoorOpen, Printer } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { RoomArt } from '../components/Art'
-import { api, ApiError, type Bill, type BillLine, type StayOverview } from '../lib/api'
+import { api, ApiError, type Bill, type BillLine, type LookBackData, type StayOverview } from '../lib/api'
 import { euro } from '../lib/confirmI18n'
 import type { ExplainTopic } from '../lib/explain'
 import { formatDate, type Lang, t } from '../lib/i18n'
 import { errorText, st } from '../lib/stayText'
 import { AppointmentList } from './AppointmentsPage'
 import { StayPanel } from './StayPanel'
+import { LookBack } from './trip/LookBack'
 
 interface Props {
   lang: Lang
@@ -49,10 +50,14 @@ function label(line: BillLine, lang: Lang): { text: string; sub?: string } {
       return { text: st(lang, 'b_nights', { n: line.count, p: euro(line.unit_price ?? 0, lang) }), sub: day }
     case 'city_tax':
       return { text: st(lang, 'b_city_tax', { n: line.percent }) }
+    case 'early_checkin':
+      return { text: st(lang, 'b_early_checkin'), sub: day }
     case 'late_checkout':
       return { text: st(lang, 'b_late_checkout', { n: line.until }), sub: day }
     case 'room_service':
       return { text: st(lang, 'b_room_service'), sub: [day, line.items?.map((i) => `${i.quantity}× ${lang === 'de' ? i.name_de : i.name_en}`).join(', ')].filter(Boolean).join(' · ') }
+    case 'goodwill':
+      return { text: st(lang, 'b_goodwill'), sub: day }
     case 'massage':
       return { text: st(lang, 'b_massage', { n: line.people }), sub: `${day}, ${line.time}` }
   }
@@ -138,14 +143,20 @@ function BillLines({ bill, lang }: { bill: Bill; lang: Lang }) {
 }
 
 /** After express check-out: the final bill stays on screen until the visitor moves on. */
-export function Goodbye({ bill, name, lang, onClose }: { bill: Bill; name: string; lang: Lang; onClose: () => void }) {
+export function Goodbye({ bill, name, lastName, lang, onClose }: { bill: Bill; name: string; lastName: string; lang: Lang; onClose: () => void }) {
+  const [back, setBack] = useState<LookBackData | null>(null)
+  const keys = { code: bill.confirmation_code, last_name: lastName }
+  useEffect(() => {
+    api.trip({ code: bill.confirmation_code, last_name: lastName }).then((x) => setBack(x.look_back)).catch(() => undefined) // the bill matters more than the memories
+  }, [bill.confirmation_code, lastName])
   return (
-    <div className="mx-auto max-w-xl px-4 py-10">
-      <section className="hero mb-6 px-6 py-9 text-center print:hidden" role="status">
+    <div className="mx-auto max-w-4xl space-y-6 px-4 py-8">
+      <section className="hero px-6 py-9 text-center print:hidden" role="status">
         <span className="mx-auto grid size-14 place-items-center rounded-full bg-card text-ok"><Check className="size-7" aria-hidden /></span>
         <h1 className="mt-4 font-serif text-3xl">{st(lang, 'goodbye', { n: name })}</h1>
         <p className="mt-2 text-ink/80">{st(lang, 'goodbyeText')}</p>
       </section>
+      {back && <div className="print:hidden"><LookBack data={back} keys={keys} lang={lang} /></div>}
       <section className="card p-6">
         <h2 className="font-serif text-2xl">{st(lang, 'bill')}</h2>
         <p className="font-mono text-xs text-muted">{bill.confirmation_code}</p>

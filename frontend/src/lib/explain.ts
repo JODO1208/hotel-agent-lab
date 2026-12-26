@@ -21,6 +21,7 @@ export interface Explanation {
 }
 
 const TOOL_PURPOSE: Record<string, string> = {
+  checked_answer: 'Eine von Menschen geschriebene und geprüfte Antwort auf eine häufige Frage. Sie gilt nur, solange der Abschnitt im Hotelwissen, aus dem sie stammt, unverändert ist – sonst antwortet wieder das Modell.',
   search_hotel_knowledge: 'Durchsucht die Wissensdatenbank (RAG) nach Textstellen, die die Frage beantworten.',
   get_hotel_information: 'Liest strukturierte Hotelfakten (Zeiten, Gebühren, Öffnungszeiten) aus der Datenbank.',
   check_room_availability: 'Prüft in der Datenbank, welche Zimmerkategorien im Zeitraum frei sind, inklusive Preis.',
@@ -29,6 +30,9 @@ const TOOL_PURPOSE: Record<string, string> = {
   get_my_bill: 'Rechnet die Zimmerrechnung in Python zusammen: Nächte, Bestellungen, Extras, Bettensteuer. Das Modell rechnet nie selbst.',
   plan_my_day: 'Stellt einen Tagesplan aus Wetter, Öffnungszeiten, Wegen und Vorlieben zusammen. Den Plan macht Python, das Modell formuliert ihn.',
   book_room: 'Bucht ein Zimmer für jemanden ohne Buchung. Preis und Verfügbarkeit kommen aus der Datenbank, gebucht wird erst nach der Zustimmung im Dialog.',
+  arrange_plan: 'Mehrere Buchungen als ein Plan mit einer Bestätigung. Nur der Workflow ruft es auf, nie das Modell. Scheitert ein Schritt, nimmt der Code alle früheren in umgekehrter Reihenfolge zurück (Saga).',
+  control_room: 'Stellt Licht, Vorhänge, Temperatur oder das Türschild im eigenen Zimmer ein. Die Grenzen (18 bis 26 °C) stehen im Code. Reagiert ein Gerät nicht, ist die Technik schon gerufen. Türen kann der Agent nicht öffnen: dafür gibt es absichtlich kein Tool.',
+  get_room_state: 'Liest, wie das Zimmer gerade eingestellt ist und welche Geräte gestört sind.',
   get_my_booking: 'Liest die Buchung des angemeldeten Gastes – das Zimmer kommt aus dem Kontext, nicht vom Modell.',
   check_late_checkout: 'Berechnet nach den Hausregeln, ob ein später Check-out möglich ist und was er kostet.',
   book_late_checkout: 'Bucht den späten Check-out – erst nach Bestätigung durch den Gast.',
@@ -54,6 +58,7 @@ const INTENT_TOOLS: Record<string, string[]> = {
   dining: ['get_restaurant_specials', 'search_menu', 'order_room_service', 'remember_preference', 'search_hotel_knowledge', 'convert_currency', 'get_hotel_information', 'check_appointment_times', 'book_appointment'],
   housekeeping: ['create_service_request', 'get_my_service_requests', 'search_hotel_knowledge'],
   maintenance: ['create_service_request', 'get_my_service_requests', 'search_hotel_knowledge'],
+  room_control: ['control_room', 'get_room_state', 'create_service_request', 'search_hotel_knowledge'],
   concierge: ['recommend_local_places', 'list_concierge_offers', 'search_hotel_knowledge', 'create_service_request', 'get_weather_forecast', 'plan_my_day', 'check_appointment_times', 'book_appointment'],
   complaint: ['create_service_request', 'get_my_bill', 'get_my_booking', 'get_my_service_requests', 'search_hotel_knowledge'],
   preferences: ['remember_preference', 'list_my_preferences', 'forget_preference'],
@@ -79,6 +84,10 @@ const NODE_TEXT: Record<string, { what: string; alt: string }> = {
   classify_intent: {
     what: 'Ein LLM-Aufruf mit strukturierter Ausgabe: Das Modell muss ein JSON-Objekt (Intent, Sprache, Zusammenfassung) liefern, das gegen ein Pydantic-Schema geprüft wird.',
     alt: 'Hätte das LLM versagt, hätten Schlüsselwort-Regeln den Intent bestimmt (Fallback). Bei „emergency“ ginge es zur Eskalation.',
+  },
+  lookup: {
+    what: 'Nachschlagen, bevor das Modell gefragt wird (Version 12). Für häufige Fragen gibt es Antworten, die Menschen geschrieben und geprüft haben – sie kommen in Sekundenbruchteilen. Sonst ruft dieser Knoten das offensichtlich passende Tool selbst auf. Das spart den ersten Modellaufruf, der nur „ich schlage nach“ gesagt hätte.',
+    alt: 'Ist die Frage nicht eindeutig, bezieht sie sich auf das Gespräch oder enthält sie einen Wunsch, entscheidet das Modell selbst, was es braucht.',
   },
   agent: {
     what: 'Das LLM bekommt Systemprompt, Gesprächsverlauf, gespeicherte Präferenzen und nur die Tools, die zum Intent passen.',

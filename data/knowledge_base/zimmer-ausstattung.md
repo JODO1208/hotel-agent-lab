@@ -20,7 +20,7 @@ Auf Wunsch bringen wir kostenlos: zusätzliche Kissen und Decken, Allergiker-Bet
 
 ## Klimaanlage und Heizung
 
-Alle Zimmer haben eine individuell regelbare Klimaanlage. Die Steuerung befindet sich neben der Tür; die Anlage schaltet sich bei geöffnetem Fenster automatisch ab. Funktioniert sie nicht, prüfen Sie bitte zuerst, ob alle Fenster geschlossen sind.
+Alle Zimmer haben eine individuell regelbare Klimaanlage und Heizung (18 bis 26 °C). Sie stellen sie in der App unter „Mein Zimmer“, per Nachricht an die digitale Rezeption oder am Bedienfeld neben der Tür ein; die Anlage schaltet sich bei geöffnetem Fenster automatisch ab. Funktioniert sie nicht, prüfen Sie bitte zuerst, ob alle Fenster geschlossen sind.
 
 ## Barrierefreiheit
 
@@ -28,4 +28,4 @@ Die Zimmer **101 und 201** sind barrierefrei mit bodengleicher Dusche, Haltegrif
 
 ## Reinigung
 
-Die Zimmer werden täglich zwischen 09:00 und 15:00 Uhr gereinigt. Möchten Sie nicht gestört werden, hängen Sie das Schild an die Tür; für eine Reinigung zu einer bestimmten Zeit genügt eine Nachricht an die digitale Rezeption. Aus Umweltgründen wechseln wir Handtücher nur, wenn sie auf dem Boden liegen.
+Die Zimmer werden täglich zwischen 09:00 und 15:00 Uhr gereinigt. Möchten Sie nicht gestört werden, schalten Sie in der App unter „Mein Zimmer“ „Bitte nicht stören“ ein; für eine Reinigung zu einer bestimmten Zeit genügt eine Nachricht an die digitale Rezeption. Aus Umweltgründen wechseln wir Handtücher nur, wenn sie auf dem Boden liegen.

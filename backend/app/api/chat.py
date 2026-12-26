@@ -7,6 +7,9 @@ tool_start, tool_end, confirmation_required, final, error).
 Human-in-the-loop: if a tool needs the guest's approval, the stream ends with
 `confirmation_required`. The guest's decision goes to POST /api/chat/confirm,
 which resumes the paused workflow and streams the rest of the run.
+
+Version 12: a run belongs to the session, not to the HTTP request. If the connection breaks, GET /api/chat/sessions/{id}/run delivers
+the same events again from the beginning; POST /api/chat/stop ends a run.
 """
 
 import json
@@ -14,12 +17,14 @@ import uuid
 from datetime import date
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Path, Request
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request
 from langgraph.checkpoint.memory import InMemorySaver
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
+from app.agent import time_travel
 from app.agent.context import GuestContext
+from app.agent.memory import DiskSaver
 from app.agent.runner import AgentRunner
 from app.agent.trace import Trace, TraceStore
 from app.config import Settings, get_settings
@@ -48,6 +53,8 @@ class ChatRequest(BaseModel):
     # The client shows earlier messages of this session. If the server no longer has them (restart,
     # architecture switch), the stream starts with a `context_lost` event instead of silently pretending.
     continues: bool = False
+    # Version 12: chosen by the client. The same message sent again after a lost connection joins the run instead of starting a second one.
+    run_id: str | None = Field(default=None, pattern=r"^[A-Za-z0-9_-]{8,64}$")
 
 
 def get_runner(request: Request) -> AgentRunner:
@@ -64,6 +71,7 @@ class ConfirmRequest(BaseModel):
     approved: bool
     trace_id: str | None = Field(default=None, pattern=r"^[a-f0-9]{12}$")
     channel: Literal["text", "voice"] = "text"
+    run_id: str | None = Field(default=None, pattern=r"^[A-Za-z0-9_-]{8,64}$")
 
 
 def _bind_session(request: Request, session_id: str, room_number: str | None) -> None:
@@ -72,7 +80,28 @@ def _bind_session(request: Request, session_id: str, room_number: str | None) ->
     rooms: dict[str, str | None] = request.app.state.session_rooms
     if session_id in rooms and rooms[session_id] != room_number:
         raise HTTPException(status_code=409, detail="This session belongs to another room. Start a new conversation.")
-    rooms[session_id] = room_number
+    if session_id not in rooms:
+        rooms[session_id] = room_number
+        if isinstance(request.app.state.checkpointer, DiskSaver):
+            request.app.state.checkpointer.bind(session_id, room_number)
+
+
+def _start(request: Request, session_id: str, stream, run_id: str | None = None) -> StreamingResponse:
+    """The run gets its own task; this response only listens."""
+    hub = request.app.state.hub
+    # Checked again: between the first check and here the request had to wait for the disk, and the same message may have come in twice
+    if run_id and (same := hub.get(session_id, run_id)) is not None:
+        return _sse(same.follow())
+    _refuse_if_busy(request, session_id)
+    return _sse(hub.start(session_id, stream, run_id).follow())
+
+
+def _refuse_if_busy(request: Request, session_id: str) -> None:
+    hub = request.app.state.hub
+    if hub.busy(session_id):
+        raise HTTPException(status_code=409, detail="The last message is still being answered.")
+    if hub.full:
+        raise HTTPException(status_code=429, detail="The front desk is very busy right now. Please try again in a moment.")
 
 
 def build_context(state, settings: Settings, room_number: str | None, channel: str = "text",
@@ -128,6 +157,9 @@ async def chat(
     _bind_session(request, session_id, body.room_number)
     if (alarm := _emergency_answer(settings, body.room_number)) is not None:
         return _sse(_fixed(alarm, session_id))
+    if body.run_id and (same := request.app.state.hub.get(session_id, body.run_id)) is not None:
+        return _sse(same.follow())
+    _refuse_if_busy(request, session_id)
     if await runner.pending_confirmation(session_id) is not None:
         raise HTTPException(status_code=409, detail="Please confirm or cancel the pending action first.")
     context = _context(request, settings, body.room_number, body.channel, body.message)
@@ -135,7 +167,7 @@ async def chat(
     stream = runner.stream(body.message, session_id, context, voice=voice)
     if body.continues and not await runner.has_history(session_id):
         stream = _prepend({"type": "context_lost", "session_id": session_id}, stream)
-    return _sse(stream)
+    return _start(request, session_id, stream, body.run_id)
 
 
 def _emergency_answer(settings: Settings, room_number: str | None) -> str | None:
@@ -174,18 +206,64 @@ async def confirm(
 ):
     """The guest's decision on a pending action. Only this endpoint can resume a paused workflow."""
     _bind_session(request, body.session_id, body.room_number)
+    if body.run_id and (same := request.app.state.hub.get(body.session_id, body.run_id)) is not None:
+        return _sse(same.follow())
+    _refuse_if_busy(request, body.session_id)
     if await runner.pending_confirmation(body.session_id) is None:
         raise HTTPException(status_code=409, detail="There is no pending action in this session.")
     context = _context(request, settings, body.room_number, body.channel)
-    return _sse(runner.stream(None, body.session_id, context, resume={"approved": body.approved},
-                              resumed_from=body.trace_id))
+    return _start(request, body.session_id, runner.stream(None, body.session_id, context, resume={"approved": body.approved},
+                                                          resumed_from=body.trace_id), body.run_id)
+
+
+class SessionRef(BaseModel):
+    session_id: str = Field(pattern=r"^[A-Za-z0-9_-]{1,64}$")
+    room_number: str | None = Field(default=None, pattern=r"^[0-9]{3}$")
+
+
+def _own_run(request: Request, session_id: str, room_number: str | None, run_id: str | None = None):
+    """The session's latest run – only for the room the session belongs to."""
+    rooms = request.app.state.session_rooms
+    if session_id not in rooms or rooms[session_id] != room_number:
+        return None
+    return request.app.state.hub.get(session_id, run_id)
+
+
+@router.get("/chat/sessions/{session_id}/run")
+async def follow_run(request: Request, session_id: Annotated[str, Path(pattern=r"^[A-Za-z0-9_-]{1,64}$")],
+                     room_number: Annotated[str | None, Query(pattern=r"^[0-9]{3}$")] = None,
+                     run_id: Annotated[str | None, Query(pattern=r"^[A-Za-z0-9_-]{8,64}$")] = None):
+    """The connection was lost or the page reloaded: the same events once more, then the rest as it comes."""
+    run = _own_run(request, session_id, room_number, run_id)
+    if run is None:
+        raise HTTPException(status_code=404, detail="There is no recent run in this session.")
+    return _sse(run.follow())
+
+
+@router.post("/chat/warmup", status_code=202)
+async def warm_up(request: Request) -> dict:
+    """Version 12: the guest opened the chat – load the model now, not after the first question."""
+    return {"started": request.app.state.warm_up.start()}
+
+
+@router.post("/chat/stop")
+async def stop_run(body: SessionRef, request: Request, runner: AgentRunner = Depends(get_runner)):
+    """The guest pressed "stop". Closing the page does NOT end a run any more."""
+    if _own_run(request, body.session_id, body.room_number) is None:
+        return {"stopped": False}
+    stopped = await request.app.state.hub.stop(body.session_id)
+    if stopped:
+        await runner.close_stopped(body.session_id)
+    return {"stopped": stopped}
 
 
 @router.delete("/chat/sessions/{session_id}", status_code=204)
 async def reset_session(
     request: Request, session_id: Annotated[str, Path(pattern=r"^[A-Za-z0-9_-]{1,64}$")]
 ):
-    """Forget the conversation (short-term memory) of a session – including a pending action."""
+    """Forget the conversation (short-term memory) of a session – including a pending action, also on disk."""
+    await request.app.state.hub.stop(session_id)
+    request.app.state.hub.forget(session_id)
     await request.app.state.checkpointer.adelete_thread(session_id)
     request.app.state.session_rooms.pop(session_id, None)
 
@@ -229,6 +307,45 @@ def get_trace(trace_id: str, store: TraceStore = Depends(get_trace_store)):
     return trace
 
 
+class TimeTravel(BaseModel):
+    point: str = Field(pattern=r"^[a-f0-9-]{5,40}$|^start$")
+    question: str | None = Field(default=None, min_length=1, max_length=2000)
+    intent: str | None = Field(default=None, max_length=30)
+    guide: str | None = Field(default=None, min_length=5, max_length=4000)
+    results: dict[Annotated[str, Field(max_length=80)], Annotated[str, Field(max_length=time_travel.MAX_RESULT)]] = Field(default_factory=dict, max_length=8)
+
+
+TravelId = Annotated[str, Path(pattern=r"^[a-f0-9]{12}$")]
+
+
+@lab_router.get("/traces/{trace_id}/travel")
+async def travel_points(trace_id: TravelId, request: Request, store: TraceStore = Depends(get_trace_store)):
+    """The saved steps of a run from which it can be continued with a change (Version 12)."""
+    trace = get_trace(trace_id, store)
+    try:
+        return await time_travel.points(request.app.state.runner.workflow, trace, request.app.state.settings.guide_overrides)
+    except time_travel.NotPossible as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from None
+
+
+@lab_router.post("/traces/{trace_id}/travel", response_model=Trace)
+async def travel(trace_id: TravelId, body: TimeTravel, request: Request, store: TraceStore = Depends(get_trace_store)):
+    state, trace = request.app.state, get_trace(trace_id, store)
+    if state.eval_task is not None and not state.eval_task.done():
+        raise HTTPException(status_code=409, detail="Gerade läuft eine Messung. Danach geht es wieder.")
+    if getattr(state, "travelling", False):
+        raise HTTPException(status_code=409, detail="Es läuft schon eine Zeitreise.")
+    state.travelling = True
+    try:
+        return await time_travel.rerun(state.settings, state.runner.workflow, trace, build_context(state, state.settings, trace.room_number, trace.channel),
+                                       state.chat_model, state.knowledge if state.settings.rag_enabled else None, body.point,
+                                       question=body.question, intent=body.intent, guide=body.guide, results=body.results)
+    except time_travel.NotPossible as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from None
+    finally:
+        state.travelling = False
+
+
 class AgentMode(BaseModel):
     mode: Literal["workflow", "multi", "hybrid", "simple"]
 
@@ -248,8 +365,11 @@ async def set_agent_mode(body: AgentMode, request: Request):
 
     state = request.app.state
     settings = state.settings.model_copy(update={"agent_mode": body.mode})
-    state.checkpointer = InMemorySaver()
+    if isinstance(state.checkpointer, DiskSaver):
+        state.checkpointer.clear()
+    else:
+        state.checkpointer = InMemorySaver()
     state.session_rooms.clear()
-    state.runner = build_runner(settings, state.checkpointer, state.traces, state.chat_model)
+    state.runner = build_runner(settings, state.checkpointer, state.traces, state.chat_model, state.knowledge)
     state.agent_mode = body.mode
     return AgentMode(mode=body.mode)

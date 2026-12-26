@@ -31,11 +31,11 @@ def test_chat_streams_tool_call_and_final_answer(make_client):
 
 def test_trace_records_route_and_steps(make_client):
     client = make_client(scripted(tool_call("get_restaurant_specials", {}), answer("Heute: Saibling."), intent="dining"))
-    events = sse_events(client.post("/api/chat", json={"message": "Was gibt es heute?", "session_id": "s2"}))
+    events = sse_events(client.post("/api/chat", json={"message": "Ich habe Hunger", "session_id": "s2"}))
     trace = client.get(f"/api/traces/{events[0]['trace_id']}").json()
 
     assert trace["status"] == "ok"
-    assert trace["route"] == ["safety_check", "classify_intent", "agent", "tools", "agent", "validate"]
+    assert trace["route"] == ["safety_check", "classify_intent", "lookup", "agent", "tools", "agent", "validate"]
     assert trace["intent"] == "dining" and trace["validation"] == "ok"
     assert _steps(trace, "tool_call") == ["get_restaurant_specials"]
     assert trace["tokens"]["total_tokens"] == 280
@@ -83,10 +83,10 @@ def test_conversation_memory_and_reset(make_client):
     assert agent_context(latest)["messages_in_context"] == agent_context(traces[1])["messages_in_context"]
 
 
-def test_model_failure_yields_error_event(make_client):
+def test_model_failure_still_gives_the_guest_an_answer(make_client):
     client = make_client(scripted())  # empty script -> model raises
     events = sse_events(client.post("/api/chat", json={"message": "Hallo"}))
-    assert events[-1]["type"] == "error"
+    assert events[-1]["type"] == "final" and events[-1]["served_from"] == "fallback" and events[-1]["answer"]
     trace = client.get(f"/api/traces/{events[0]['trace_id']}").json()
     assert trace["status"] == "error" and trace["error"]
 

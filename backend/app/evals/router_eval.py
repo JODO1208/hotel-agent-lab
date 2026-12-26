@@ -20,6 +20,7 @@ from app.agent.router import (
     cross_validate,
     looks_multi_part,
     test_set,
+    base_id,
     training_set,
 )
 
@@ -39,6 +40,7 @@ def train(settings, embeddings) -> tuple[LinearRouter, dict, tuple]:
     cv = cross_validate(vectors, labels)
     model = LinearRouter.train(vectors, labels, settings.embedding_model)
     model.temperature = cv["temperature"]  # fitted on held-out folds, not on data the model has seen
+    model.base = base_id()
     model.save(settings.router_model_path)
     info = {"examples": len(texts), "per_intent": dict(Counter(labels)), "cv_accuracy": cv["accuracy"],
             "temperature": round(model.temperature, 2), "embed_seconds": round(embed_s, 1)}

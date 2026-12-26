@@ -59,6 +59,8 @@ class AvailabilityResult(BaseModel):
     available_rooms: int
     nights: int
     total_price: float
+    price_per_night: float  # average over the stay (Version 12: prices can differ per night)
+    nightly: list[float] = []
 
 
 class Guest(BaseModel):

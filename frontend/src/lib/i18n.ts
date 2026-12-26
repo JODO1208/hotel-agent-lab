@@ -26,6 +26,7 @@ const de = {
   placeholder: 'Ihre Nachricht an die Rezeption …',
   send: 'Senden',
   stop: 'Stopp',
+  stopped: 'Angehalten. Was schon erledigt war, bleibt bestehen.',
   newChat: 'Neues Gespräch',
   micStart: 'Sprechen (Mikrofon)',
   micStop: 'Aufnahme beenden und senden',
@@ -52,8 +53,10 @@ const de = {
   guestAs: 'Angemeldet als',
   notGuest: 'Ohne Zimmer (Interessent)',
   thinking: 'Die Rezeption arbeitet …',
+  delay: { busy: 'Gerade ist viel los – Ihre Antwort kommt gleich.', retry: 'Kurze Unterbrechung – ich setze neu an.', offline: 'Verbindung unterbrochen – ich verbinde neu.' },
   steps: 'Schritte',
   viewTrace: 'Im AI Lab ansehen',
+  instant: 'sofort',
   errorGeneric: 'Die Anfrage konnte nicht verarbeitet werden. Bitte versuchen Sie es erneut.',
   backendDown: 'Das Backend ist nicht erreichbar. Läuft der Server auf Port 8010?',
   modelDown: 'Das Sprachmodell ist nicht erreichbar. Läuft Ollama?',
@@ -76,6 +79,7 @@ const de = {
   lateCheckout: 'Später Check-out gebucht',
   status: { open: 'Offen', in_progress: 'In Arbeit', done: 'Erledigt', cancelled: 'Storniert' },
   quick: [
+    { label: 'Hochzeitstag planen', prompt: 'Heute ist unser Hochzeitstag: Massage um 17 Uhr, danach ein Tisch für zwei, und wir möchten später auschecken.' },
     { label: 'Check-out & Late Check-out', prompt: 'Wann ist mein Check-out und kann ich später auschecken?' },
     { label: 'Heute Abend im Restaurant', prompt: 'Was gibt es heute Abend im Restaurant?' },
     { label: 'Extra Handtücher', prompt: 'Ich hätte gerne zwei zusätzliche Handtücher.' },
@@ -100,6 +104,7 @@ const en: Strings = {
   placeholder: 'Your message to the front desk …',
   send: 'Send',
   stop: 'Stop',
+  stopped: 'Stopped. Anything already done stays as it is.',
   newChat: 'New conversation',
   micStart: 'Speak (microphone)',
   micStop: 'Stop recording and send',
@@ -126,8 +131,10 @@ const en: Strings = {
   guestAs: 'Signed in as',
   notGuest: 'No room (prospective guest)',
   thinking: 'The front desk is working …',
+  delay: { busy: 'It is busy right now – your answer is on its way.', retry: "A short interruption – I'm picking it up again.", offline: 'Connection lost – reconnecting.' },
   steps: 'steps',
   viewTrace: 'View in AI Lab',
+  instant: 'instantly',
   errorGeneric: 'Your request could not be processed. Please try again.',
   backendDown: 'The backend is not reachable. Is the server running on port 8010?',
   modelDown: 'The language model is not reachable. Is Ollama running?',
@@ -150,6 +157,7 @@ const en: Strings = {
   lateCheckout: 'Late check-out booked',
   status: { open: 'Open', in_progress: 'In progress', done: 'Done', cancelled: 'Cancelled' },
   quick: [
+    { label: 'Plan our anniversary', prompt: 'It is our anniversary today: a massage at 5 pm, then a table for two, and we would like a late check-out.' },
     { label: 'Check-out & late check-out', prompt: 'When is my check-out and can I check out later?' },
     { label: "Tonight's dinner", prompt: "What's on the restaurant menu tonight?" },
     { label: 'Extra towels', prompt: "I'd like two extra towels, please." },
@@ -172,6 +180,7 @@ const fr: Strings = {
   placeholder: 'Votre message à la réception …',
   send: 'Envoyer',
   stop: 'Arrêter',
+  stopped: 'Arrêté. Ce qui était déjà fait le reste.',
   newChat: 'Nouvelle conversation',
   micStart: 'Parler (microphone)',
   micStop: "Terminer l'enregistrement et envoyer",
@@ -198,8 +207,10 @@ const fr: Strings = {
   guestAs: 'Connecté en tant que',
   notGuest: 'Sans chambre (prospect)',
   thinking: 'La réception s’en occupe …',
+  delay: { busy: 'Il y a beaucoup de demandes – votre réponse arrive.', retry: 'Petite interruption – je reprends.', offline: 'Connexion interrompue – je me reconnecte.' },
   steps: 'Étapes',
   viewTrace: "Voir dans l'AI Lab",
+  instant: 'instantané',
   errorGeneric: "La demande n'a pas pu être traitée. Veuillez réessayer.",
   backendDown: "Le backend n'est pas joignable. Le serveur tourne-t-il sur le port 8010 ?",
   modelDown: "Le modèle de langage n'est pas joignable. Ollama est-il lancé ?",
@@ -222,6 +233,7 @@ const fr: Strings = {
   lateCheckout: 'Départ tardif réservé',
   status: { open: 'Ouverte', in_progress: 'En cours', done: 'Terminée', cancelled: 'Annulée' },
   quick: [
+    { label: 'Fêter notre anniversaire', prompt: "C'est notre anniversaire de mariage : massage à 17h, puis une table pour deux, et un départ tardif, s'il vous plaît." },
     { label: 'Départ & départ tardif', prompt: 'Quand dois-je libérer la chambre et puis-je partir plus tard ?' },
     { label: 'Ce soir au restaurant', prompt: 'Que propose le restaurant ce soir ?' },
     { label: 'Serviettes en plus', prompt: 'Je voudrais deux serviettes supplémentaires.' },
@@ -244,6 +256,7 @@ const es: Strings = {
   placeholder: 'Su mensaje para la recepción …',
   send: 'Enviar',
   stop: 'Detener',
+  stopped: 'Detenido. Lo que ya estaba hecho se mantiene.',
   newChat: 'Nueva conversación',
   micStart: 'Hablar (micrófono)',
   micStop: 'Terminar la grabación y enviar',
@@ -270,8 +283,10 @@ const es: Strings = {
   guestAs: 'Conectado como',
   notGuest: 'Sin habitación (interesado)',
   thinking: 'La recepción está trabajando …',
+  delay: { busy: 'Ahora hay mucho movimiento: su respuesta llega enseguida.', retry: 'Una breve interrupción: lo retomo.', offline: 'Conexión interrumpida: vuelvo a conectar.' },
   steps: 'Pasos',
   viewTrace: 'Ver en el AI Lab',
+  instant: 'al instante',
   errorGeneric: 'No se pudo procesar la solicitud. Inténtelo de nuevo.',
   backendDown: 'El backend no está disponible. ¿Está el servidor en el puerto 8010?',
   modelDown: 'El modelo de lenguaje no está disponible. ¿Se está ejecutando Ollama?',
@@ -294,6 +309,7 @@ const es: Strings = {
   lateCheckout: 'Salida tardía reservada',
   status: { open: 'Abierta', in_progress: 'En curso', done: 'Hecha', cancelled: 'Cancelada' },
   quick: [
+    { label: 'Planear nuestro aniversario', prompt: 'Hoy es nuestro aniversario: un masaje a las 17:00, luego una mesa para dos y una salida tardía, por favor.' },
     { label: 'Salida y salida tardía', prompt: '¿Cuándo es mi salida y puedo salir más tarde?' },
     { label: 'Esta noche en el restaurante', prompt: '¿Qué hay esta noche en el restaurante?' },
     { label: 'Toallas extra', prompt: 'Quisiera dos toallas más, por favor.' },
@@ -316,6 +332,7 @@ const it: Strings = {
   placeholder: 'Il suo messaggio alla reception …',
   send: 'Invia',
   stop: 'Ferma',
+  stopped: 'Interrotto. Ciò che era già fatto resta valido.',
   newChat: 'Nuova conversazione',
   micStart: 'Parla (microfono)',
   micStop: 'Termina la registrazione e invia',
@@ -342,8 +359,10 @@ const it: Strings = {
   guestAs: 'Connesso come',
   notGuest: 'Senza camera (interessato)',
   thinking: 'La reception sta lavorando …',
+  delay: { busy: "In questo momento c'è molto da fare: la risposta arriva subito.", retry: 'Una breve interruzione: riprendo.', offline: 'Connessione interrotta: mi ricollego.' },
   steps: 'Passaggi',
   viewTrace: "Vedi nell'AI Lab",
+  instant: 'subito',
   errorGeneric: 'Non è stato possibile elaborare la richiesta. Riprovi.',
   backendDown: 'Il backend non è raggiungibile. Il server è attivo sulla porta 8010?',
   modelDown: 'Il modello linguistico non è raggiungibile. Ollama è in esecuzione?',
@@ -366,6 +385,7 @@ const it: Strings = {
   lateCheckout: 'Check-out posticipato prenotato',
   status: { open: 'Aperta', in_progress: 'In corso', done: 'Completata', cancelled: 'Annullata' },
   quick: [
+    { label: 'Festeggiare l’anniversario', prompt: 'Oggi è il nostro anniversario: un massaggio alle 17:00, poi un tavolo per due e il check-out più tardi, per favore.' },
     { label: 'Check-out e check-out posticipato', prompt: 'Quando è il mio check-out e posso partire più tardi?' },
     { label: 'Stasera al ristorante', prompt: "Cosa c'è stasera al ristorante?" },
     { label: 'Asciugamani extra', prompt: 'Vorrei due asciugamani in più, per favore.' },
@@ -385,6 +405,7 @@ export function t(lang: Lang): Strings {
 type Labels = { de: string; en: string } & Partial<Record<Lang, string>>
 
 const toolLabels: Record<string, Labels> = {
+  checked_answer: { de: 'Geprüfte Antwort', en: 'Checked answer', fr: 'Réponse vérifiée', es: 'Respuesta verificada', it: 'Risposta verificata' },
   check_appointment_times: { de: 'Freie Zeiten geprüft', en: 'Checked free times', fr: 'Créneaux vérifiés', es: 'Horas libres consultadas', it: 'Orari liberi verificati' },
   book_appointment: { de: 'Termin reservieren', en: 'Reserve an appointment', fr: 'Réserver un rendez-vous', es: 'Reservar una cita', it: 'Prenotare un appuntamento' },
   get_my_bill: { de: 'Rechnung abgerufen', en: 'Checked the bill', fr: 'Note consultée', es: 'Cuenta consultada', it: 'Conto consultato' },
@@ -425,6 +446,9 @@ const toolLabels: Record<string, Labels> = {
     es: 'Guardado preparado',
     it: 'Memorizzazione preparata',
   },
+  arrange_plan: { de: 'Plan zusammengestellt', en: 'Put a plan together', fr: 'Programme préparé', es: 'Plan preparado', it: 'Programma preparato' },
+  control_room: { de: 'Zimmer eingestellt', en: 'Adjusted your room', fr: 'Chambre réglée', es: 'Habitación ajustada', it: 'Camera regolata' },
+  get_room_state: { de: 'Zimmer abgefragt', en: 'Checked your room', fr: 'Chambre consultée', es: 'Habitación consultada', it: 'Camera consultata' },
   list_my_preferences: {
     de: 'Gedächtnis abgerufen',
     en: 'Checked memory',
@@ -544,6 +568,7 @@ const intentLabels: Record<string, Labels> = {
   dining: { de: 'Restaurant', en: 'Dining', fr: 'Restaurant', es: 'Restaurante', it: 'Ristorante' },
   housekeeping: { de: 'Housekeeping', en: 'Housekeeping', fr: 'Housekeeping', es: 'Limpieza', it: 'Pulizie' },
   maintenance: { de: 'Technik', en: 'Maintenance', fr: 'Technique', es: 'Mantenimiento', it: 'Manutenzione' },
+  room_control: { de: 'Mein Zimmer', en: 'My room', fr: 'Ma chambre', es: 'Mi habitación', it: 'La mia camera' },
   concierge: { de: 'Concierge', en: 'Concierge', fr: 'Concierge', es: 'Conserjería', it: 'Concierge' },
   complaint: { de: 'Anliegen', en: 'Concern', fr: 'Réclamation', es: 'Reclamación', it: 'Reclamo' },
   preferences: { de: 'Gedächtnis', en: 'Memory', fr: 'Mémoire', es: 'Memoria', it: 'Memoria' },
@@ -577,6 +602,7 @@ export function intentLabel(intent: string, lang: Lang): string {
 
 /** "haustiere.md" -> "Haustiere" */
 export function documentLabel(source: string): string {
+  if (source === 'wlan-technik.md') return 'WLAN & Technik'
   const base = source.replace(/\.md$/, '').replace(/-/g, ' ')
   return base.charAt(0).toUpperCase() + base.slice(1)
 }
@@ -588,7 +614,7 @@ export function toolLabel(name: string, lang: Lang): string {
 export function greeting(lang: Lang, now = new Date()): string {
   const s = t(lang)
   const h = now.getHours()
-  return h < 11 ? s.greetingMorning : h < 18 ? s.greetingDay : s.greetingEvening
+  return h >= 4 && h < 11 ? s.greetingMorning : h >= 11 && h < 18 ? s.greetingDay : s.greetingEvening
 }
 
 export function formatDate(iso: string, lang: Lang): string {

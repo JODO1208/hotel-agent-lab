@@ -10,8 +10,10 @@ import { DayPage } from './DayPage'
 import { EmergencyBanner } from './EmergencyBanner'
 import { GuestView } from './GuestView'
 import { HomePage } from './HomePage'
+import { RoomPage } from './room/RoomPage'
 import { RoomMenu } from './RoomMenu'
 import { Goodbye, StayPage } from './StayPage'
+import { TripPage } from './trip/TripPage'
 
 interface Props {
   lang: Lang
@@ -38,11 +40,12 @@ export function GuestApp(p: Props) {
   const [menu, setMenu] = useState(false)
   const [kind, setKind] = useState<AppointmentKind>('table')
   const [ask, setAsk] = useState<{ id: number; text: string } | null>(null)
-  const [left, setLeft] = useState<{ bill: Bill; name: string } | null>(null)
+  const [left, setLeft] = useState<{ bill: Bill; name: string; lastName: string } | null>(null)
 
   // Without a room there is no stay page
   useEffect(() => {
-    if (!room && page === 'stay' && !left) onPage('home')
+    if (room && page === 'trip') onPage('home') // an in-house guest has the whole app
+    if (!room && ((page === 'stay' && !left) || page === 'room')) onPage('home')
   }, [room, page, left, onPage])
 
   const asked = useCallback(() => setAsk(null), [])
@@ -58,7 +61,7 @@ export function GuestApp(p: Props) {
         {page !== 'chat' && (
           <div key={page} className="animate-in h-full overflow-y-auto">
             {left && page === 'stay' ? (
-              <Goodbye bill={left.bill} name={left.name} lang={lang} onClose={() => { setLeft(null); onPage('home') }} />
+              <Goodbye bill={left.bill} name={left.name} lastName={left.lastName} lang={lang} onClose={() => { setLeft(null); onPage('home') }} />
             ) : page === 'home' ? (
               <HomePage lang={lang} room={room} stay={stay} facilities={p.facilities} today={today} onPage={onPage} onMenu={() => setMenu(true)} onRoom={p.onRoom} onChanged={refreshStay}
                 onBook={(k) => { setKind(k); onPage('book') }}
@@ -66,14 +69,18 @@ export function GuestApp(p: Props) {
             ) : page === 'day' ? (
               <DayPage key={today} lang={lang} room={room} today={today} />
             ) : page === 'book' && !room ? (
-              <BookRoomPage lang={lang} />
+              <BookRoomPage lang={lang} onTrip={() => onPage('trip')} />
+            ) : page === 'trip' ? (
+              <TripPage lang={lang} onRoom={(r) => { p.onRoom(r); onPage('home') }} onBook={() => onPage('book')} />
             ) : !stay ? (
               waiting
+            ) : page === 'room' ? (
+              <RoomPage key={stay.room_number} lang={lang} stay={stay} onChanged={refreshStay} />
             ) : page === 'book' ? (
               <AppointmentsPage key={`${stay.room_number}${today}`} lang={lang} stay={stay} today={today} kind={kind} onKind={setKind} onChanged={refreshStay} />
             ) : (
               <StayPage lang={lang} stay={stay} learning={p.learning} onExplain={p.onExplain} onChanged={refreshStay}
-                onLeft={(bill) => { setLeft({ bill, name: stay.guest_first_name }); p.onLeft() }} />
+                onLeft={(bill) => { setLeft({ bill, name: stay.guest_first_name, lastName: stay.guest_last_name }); p.onLeft() }} />
             )}
           </div>
         )}

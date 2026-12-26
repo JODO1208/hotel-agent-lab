@@ -1,11 +1,12 @@
 """Own intent router (Version 8.5): training, calibration, the cascade in the workflow – with fake embeddings."""
 
 import asyncio
+import json
 
 import numpy as np
 import pytest
 
-from app.agent.router import CentroidRouter, IntentRouter, LinearRouter, cross_validate, training_set
+from app.agent.router import CentroidRouter, IntentRouter, LinearRouter, base_id, cross_validate, training_set
 from app.agent.router import test_set as router_test_set
 from tests.conftest import sse_events
 from tests.fake_model import answer, scripted
@@ -24,7 +25,7 @@ def test_training_and_test_data_are_separate_and_cover_every_intent():
     train = training_set()
     intents = {i for _, i in train}
     assert intents == {"hotel_info", "my_stay", "availability", "dining", "housekeeping", "maintenance",
-                       "complaint", "concierge", "preferences", "smalltalk"}  # emergency stays with the rules
+                       "complaint", "concierge", "preferences", "smalltalk", "room_control"}  # emergency stays with the rules
     assert all(sum(1 for _, i in train if i == k) >= 15 for k in intents)
     test = router_test_set()  # raises if a test message is also a training message
     assert len(test) >= 90 and {t for t, _ in train}.isdisjoint(r["text"] for r in test)
@@ -86,7 +87,11 @@ def _router_client(make_client, settings, mode, model):
     from tests.fake_model import HashingEmbeddings
 
     x, y = _blobs()
-    LinearRouter.train(x, y, settings.embedding_model).save(settings.vector_store_dir.parent / "router.npz")
+    known = sorted({i for _, i in training_set()} - set(y))  # a model without some class would be trained again (Version 12)
+    x, y = np.vstack([x, -np.ones((len(known), 8)) * 5]), y + known
+    toy = LinearRouter.train(x, y, settings.embedding_model)
+    toy.base = base_id()  # as if it had been trained on the current sentences
+    toy.save(settings.vector_store_dir.parent / "router.npz")
     s = settings.model_copy(update={"intent_router": mode, "router_model_path": settings.vector_store_dir.parent / "router.npz"})
     import app.services as services
 
@@ -128,6 +133,16 @@ def test_an_unsure_router_hands_over_to_the_llm(make_client, settings):
         trace = _trace(client, "vielleicht etwas", "r2")
         assert trace["intent_source"] == "llm" and trace["intent"] == "hotel_info"
         assert "router unsure" in trace["intent_summary"]
+    finally:
+        client.__exit__(None, None, None)
+
+
+def test_the_unsure_router_overrules_a_far_fetched_room_control(make_client, settings):
+    """Version 12: "What is a club sandwich to the room?" – the LLM said room_control, the router had not even considered it."""
+    client = _router_client(make_client, settings, "cascade", scripted(answer("Gern."), answer("Gern."), intent="room_control"))
+    try:
+        trace = _trace(client, "vielleicht etwas", "r4")
+        assert trace["intent"] != "room_control" and "LLM said room_control" in trace["intent_summary"]
     finally:
         client.__exit__(None, None, None)
 
@@ -177,7 +192,7 @@ def test_a_missing_model_is_trained_on_startup(settings, tmp_path):
 
     s = settings.model_copy(update={"intent_router": "cascade", "router_model_path": tmp_path / "r.npz"})
     router = IntentRouter.from_settings(s, _Hash())
-    assert router is not None and (tmp_path / "r.npz").exists() and len(router.model.labels) == 10
+    assert router is not None and (tmp_path / "r.npz").exists() and len(router.model.labels) == 11
 
     class _Down:
         def embed_documents(self, texts):
@@ -185,3 +200,45 @@ def test_a_missing_model_is_trained_on_startup(settings, tmp_path):
 
     s = s.model_copy(update={"router_model_path": tmp_path / "missing.npz"})
     assert IntentRouter.from_settings(s, _Down()) is None
+
+
+def test_a_model_that_misses_a_class_is_trained_again(settings, tmp_path):
+    """Version 12 brought "room_control": the stored model must not keep sending such messages elsewhere."""
+    x, y = _blobs()
+    path = tmp_path / "old" / "r.npz"
+    LinearRouter.train(x, y, settings.embedding_model).save(path)
+
+    class _Hash:
+        def embed_documents(self, texts):
+            return [[float((hash(t) >> k) % 7) for k in range(8)] for t in texts]
+
+    (path.parent / "learning.json").write_text(json.dumps({"candidates": [
+        {"id": "a", "text": "Bitte zwei Extra-Kissen", "label": "housekeeping", "status": "accepted", "trained_in": 3, "source": "team"},
+        {"id": "b", "text": "noch nicht gelernt", "label": "dining", "status": "accepted", "trained_in": None, "source": "team"}], "history": [], "skipped": {}, "live_version": 3}))
+    from app.agent.router_learning import accepted_examples
+
+    s = settings.model_copy(update={"intent_router": "cascade", "router_model_path": path})
+    assert accepted_examples(s) == [("Bitte zwei Extra-Kissen", "housekeeping")]
+    assert "room_control" in IntentRouter.from_settings(s, _Hash()).model.labels
+
+
+def test_better_training_sentences_reach_a_model_that_has_not_learned_yet(settings, tmp_path, monkeypatch):
+    """Found in Version 12: the model on disk was older than the sentences, and noise complaints went to the light switch."""
+    from app.agent import router as module
+
+    class _Hash:
+        def embed_documents(self, texts):
+            return [[float((hash(t) >> k) % 7) for k in range(8)] for t in texts]
+
+    s, trained = settings.model_copy(update={"intent_router": "cascade", "router_model_path": tmp_path / "r.npz"}), []
+    real = module.train_and_save
+    monkeypatch.setattr(module, "train_and_save", lambda *a: trained.append(1) or real(*a))
+    for expected in (1, 1):  # the second start finds an up-to-date model
+        assert IntentRouter.from_settings(s, _Hash()).model.base == module.base_id() and len(trained) == expected
+    monkeypatch.setattr(module, "base_id", lambda: "newer")
+    IntentRouter.from_settings(s, _Hash())
+    assert len(trained) == 2
+    (tmp_path / "learning.json").write_text(json.dumps({"candidates": [], "history": [], "skipped": {}, "live_version": 3}))
+    monkeypatch.setattr(module, "base_id", lambda: "newest")
+    IntentRouter.from_settings(s, _Hash())
+    assert len(trained) == 2, "a model that has learned goes through the gate of the learning loop"

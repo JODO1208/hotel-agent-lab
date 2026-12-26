@@ -23,7 +23,17 @@
       "C'è una sauna in hotel?",
       "A che ora apre la reception la mattina?",
       "Gibt es einen Fundservice, ich habe meinen Schal verloren?",
-      "Kann ich mit Karte bezahlen?"
+      "Kann ich mit Karte bezahlen?",
+      "Welches Netzwerk ist für die Gäste?",
+      "Gibt es im Hotel Internet und was kostet es?",
+      "How do I get online here?",
+      "Is there a code for the internet?",
+      "Je cherche le code internet.",
+      "¿Hay internet en el hotel?",
+      "C'è internet in hotel?",
+      "Ab wann kann man morgens frühstücken?",
+      "What are the breakfast opening times?",
+      "¿A partir de qué hora se puede desayunar?"
     ],
     "my_stay": [
       "Wann ist mein Abreisetag?",
@@ -108,7 +118,15 @@
       "Is there a free table for two in the hotel restaurant tonight?",
       "Je voudrais réserver une table au restaurant de l'hôtel pour demain soir.",
       "¿Me reserva una mesa en su restaurante para cuatro a las nueve?",
-      "Vorrei prenotare un tavolo nel vostro ristorante per domani sera."
+      "Vorrei prenotare un tavolo nel vostro ristorante per domani sera.",
+      "Wie viel kostet eine Suppe, wenn ich sie aufs Zimmer bestelle?",
+      "Was kostet ein Glas Weißwein auf dem Zimmer?",
+      "How much is a salad delivered to my room?",
+      "What do you charge for a beer in the room?",
+      "Combien coûte un croque-monsieur en chambre ?",
+      "¿Cuánto cuesta un bocadillo en la habitación?",
+      "Quanto costa un toast in camera?",
+      "Gibt es nachts noch etwas zu essen aufs Zimmer?"
     ],
     "housekeeping": [
       "Könnt ihr bitte mein Zimmer heute noch reinigen?",
@@ -133,7 +151,8 @@
       "Es fehlen Kleiderbügel im Schrank.",
       "Mir ist Rotwein auf den Teppich gekippt.",
       "I spilled coffee all over the floor, could someone clean it up?",
-      "J'ai renversé du jus sur le lit."
+      "J'ai renversé du jus sur le lit.",
+      "Please make up our room this evening."
     ],
     "maintenance": [
       "Die Heizung bleibt kalt.",
@@ -155,7 +174,10 @@
       "Il riscaldamento non funziona.",
       "Non c'è acqua calda nella doccia.",
       "Die Steckdose neben dem Bett hat keinen Strom.",
-      "The Wi-Fi keeps dropping in my room."
+      "The Wi-Fi keeps dropping in my room.",
+      "Ich habe die Heizung hochgestellt, aber es wird einfach nicht warm.",
+      "The curtain is stuck and won't move.",
+      "Das Licht reagiert auf keinen Schalter mehr."
     ],
     "complaint": [
       "Das Zimmer war bei der Ankunft schmutzig.",
@@ -177,7 +199,12 @@
       "Aspetto il mio ordine da un'ora.",
       "Das Bad riecht unangenehm, das ist inakzeptabel.",
       "I'm really unhappy with the noise from the street works.",
-      "Mein Zimmer wurde heute wieder nicht gemacht, das ist ärgerlich."
+      "Mein Zimmer wurde heute wieder nicht gemacht, das ist ärgerlich.",
+      "Nebenan wird gefeiert, an Schlaf ist nicht zu denken.",
+      "Noise from the corridor keeps waking us up.",
+      "Les voisins font la fête, impossible de fermer l'œil.",
+      "Los vecinos gritan toda la noche.",
+      "I vicini urlano tutta la notte."
     ],
     "concierge": [
       "Was kann man hier am Wochenende unternehmen?",
@@ -250,6 +277,36 @@
       "Schönen Abend noch!",
       "Bist du ein Mensch oder eine KI?",
       "Ok, alles klar."
+    ],
+    "room_control": [
+      "Mach bitte das große Licht aus, ich gehe ins Bett.",
+      "Ist im Zimmer noch das Licht an?",
+      "Mir ist kalt, kannst du es wärmer machen?",
+      "Es ist mir viel zu heiß hier drin.",
+      "Ich friere ein bisschen.",
+      "Stell die Heizung heute Nacht bitte niedriger.",
+      "Die Vorhänge sollen morgens offen sein, geht das?",
+      "Bitte schalte „Nicht stören“ ein.",
+      "Welche Temperatur ist bei mir eingestellt?",
+      "Dimm die Lampen, wir schauen einen Film.",
+      "Wie benutze ich den digitalen Zimmerschlüssel?",
+      "Niemand soll heute an die Tür klopfen.",
+      "I'm freezing, can you turn up the heat?",
+      "It's too warm in here.",
+      "Switch the lamps off, I'm going to bed.",
+      "Could you close the curtains for me, it's too bright.",
+      "Put on the do not disturb sign, please.",
+      "What temperature is my room set to?",
+      "How does the mobile key for my door work?",
+      "J'ai froid, pouvez-vous monter le chauffage ?",
+      "Baissez un peu la lumière dans la chambre.",
+      "Nous ne voulons pas être dérangés ce matin.",
+      "Tengo frío, ¿puede subir la temperatura?",
+      "Hay demasiada luz, cierre las cortinas por favor.",
+      "No queremos que nadie nos moleste.",
+      "Ho freddo, può alzare la temperatura?",
+      "Troppa luce, può chiudere le tende?",
+      "Non vogliamo essere disturbati."
     ]
   }
 }

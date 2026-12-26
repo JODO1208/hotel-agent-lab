@@ -23,20 +23,24 @@ type Layout = { id: string; x: number; y: number }[]
 const WORKFLOW_LAYOUT: Layout = [
   { id: '__start__', x: 0, y: 130 },
   { id: 'safety_check', x: 110, y: 120 },
-  { id: 'classify_intent', x: 300, y: 120 },
-  { id: 'agent', x: 500, y: 120 },
-  { id: 'tools', x: 500, y: 0 },
-  { id: 'validate', x: 700, y: 120 },
-  { id: '__end__', x: 890, y: 130 },
-  { id: 'escalate', x: 400, y: 250 },
+  { id: 'classify_intent', x: 290, y: 120 },
+  { id: 'lookup', x: 480, y: 120 },
+  { id: 'agent', x: 640, y: 120 },
+  { id: 'tools', x: 655, y: 0 },
+  { id: 'validate', x: 820, y: 120 },
+  { id: '__end__', x: 1000, y: 130 },
+  { id: 'escalate', x: 480, y: 250 },
 ]
 
 const WORKFLOW_EDGES: [string, string][] = [
   ['__start__', 'safety_check'],
   ['safety_check', 'classify_intent'],
   ['safety_check', 'escalate'],
-  ['classify_intent', 'agent'],
+  ['classify_intent', 'lookup'],
   ['classify_intent', 'escalate'],
+  ['lookup', 'tools'],
+  ['lookup', 'agent'],
+  ['lookup', '__end__'],
   ['agent', 'tools'],
   ['tools', 'agent'],
   ['agent', 'validate'],
@@ -78,9 +82,10 @@ const HYBRID_LAYOUT: Layout = [
   { id: '__start__', x: 0, y: 170 },
   { id: 'safety_check', x: 90, y: 160 },
   { id: 'classify_intent', x: 250, y: 160 },
-  { id: 'agent', x: 470, y: 60 },
-  { id: 'tools', x: 470, y: -50 },
-  { id: 'validate', x: 650, y: 60 },
+  { id: 'lookup', x: 430, y: 60 },
+  { id: 'agent', x: 600, y: 60 },
+  { id: 'tools', x: 615, y: -50 },
+  { id: 'validate', x: 780, y: 60 },
   { id: 'supervisor', x: 440, y: 260 },
   { id: 'specialist', x: 600, y: 260 },
   { id: 'specialist_tools', x: 620, y: 370 },
@@ -95,8 +100,11 @@ const HYBRID_EDGES: [string, string][] = [
   ['safety_check', 'classify_intent'],
   ['safety_check', 'escalate'],
   ['classify_intent', 'escalate'],
-  ['classify_intent', 'agent'],
+  ['classify_intent', 'lookup'],
   ['classify_intent', 'supervisor'],
+  ['lookup', 'tools'],
+  ['lookup', 'agent'],
+  ['lookup', '__end__'],
   ['agent', 'tools'],
   ['tools', 'agent'],
   ['agent', 'validate'],
@@ -194,6 +202,8 @@ export function WorkflowGraph({ trace }: { trace: Trace }) {
     })
 
     const handles: Record<string, { sourceHandle?: string; targetHandle?: string }> = {
+      'lookup->tools': { sourceHandle: 't' },
+      'lookup->__end__': { sourceHandle: 'b', targetHandle: 'b' },
       'agent->tools': { sourceHandle: 't', targetHandle: 'b' },
       'tools->agent': { sourceHandle: 'b', targetHandle: 't' },
       'validate->tools': { sourceHandle: 't', targetHandle: 'b' },
@@ -214,16 +224,18 @@ export function WorkflowGraph({ trace }: { trace: Trace }) {
         source: s,
         target: t,
         ...handles[key],
-        type: key === 'validate->agent' || key === 'specialist_check->specialist' ? 'smoothstep' : 'default',
+        type: key === 'validate->agent' || key === 'lookup->__end__' || key === 'specialist_check->specialist' ? 'smoothstep' : 'default',
         animated: running && key === lastEdge,
         label:
           n > 1
             ? `×${n}`
             : key === 'validate->agent'
-              ? 'retry'
-              : key === 'specialist_check->specialist'
-                ? 'nächste Aufgabe / retry'
-                : undefined,
+              ? used.has('lookup->__end__') ? undefined : 'retry'
+              : key === 'lookup->__end__'
+                ? n ? 'geprüfte Antwort' : undefined
+                : key === 'specialist_check->specialist'
+                  ? 'nächste Aufgabe / retry'
+                  : undefined,
         labelStyle: { fontSize: 10, fill: 'var(--color-muted)' },
         labelBgStyle: { fill: 'var(--color-paper)' },
         style: { stroke: color, strokeWidth: n ? 2.5 : 1.25, strokeDasharray: n ? undefined : '4 4' },

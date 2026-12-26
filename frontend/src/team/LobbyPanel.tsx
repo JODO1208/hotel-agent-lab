@@ -1,6 +1,6 @@
-import { BedDouble, Clock, Sparkles } from 'lucide-react'
-import { useState } from 'react'
-import { type LobbyGuest, type StaffMember, teamApi } from '../lib/api'
+import { BedDouble, Clock, Smartphone, Sparkles } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { type ExpectedGuest, type LobbyGuest, type StaffMember, teamApi } from '../lib/api'
 import { useHotelNow } from '../lib/hotelClock'
 import { StaffFigure } from './StaffFigure'
 
@@ -24,6 +24,14 @@ export function LobbyPanel({
 }) {
   const [error, setError] = useState<string | null>(null)
   const { now } = useHotelNow()
+  const [expected, setExpected] = useState<ExpectedGuest[]>([])
+  useEffect(() => {
+    let old = false
+    teamApi.arrivals().then((list) => !old && setExpected(list)).catch(() => undefined)
+    return () => {
+      old = true
+    }
+  }, [guests]) // the lobby list is new after every change in the hotel
   const frontDesk = me?.department === 'front_desk'
 
   const checkIn = async (g: LobbyGuest) => {
@@ -45,7 +53,7 @@ export function LobbyPanel({
       </h3>
       {error && <p className="mb-2 rounded-lg bg-alert-soft px-2 py-1 text-xs text-alert">{error}</p>}
       {guests.length === 0 ? (
-        <p className="text-sm text-muted">Niemand wartet. Neue Gäste kommen ab 15 Uhr (Check-in) oder als „Walk-in-Gast“.</p>
+        <p className="text-sm text-muted">Niemand wartet.{expected.length === 0 && ' Neue Gäste kommen ab 15 Uhr oder als „Walk-in-Gast“.'}</p>
       ) : (
         <ul className="space-y-2">
           {guests.map((g) => (
@@ -83,6 +91,20 @@ export function LobbyPanel({
             </li>
           ))}
         </ul>
+      )}
+      {expected.length > 0 && (
+        <>
+          <h4 className="mt-4 mb-1.5 text-xs font-semibold text-muted">Heute noch erwartet</h4>
+          <ul className="divide-y divide-line text-sm">
+            {expected.map((g) => (
+              <li key={g.booking_id} className="flex items-baseline gap-3 py-1.5">
+                <span className="w-11 shrink-0 font-mono text-xs tabular-nums">{g.arrival_time ?? '15:00'}</span>
+                <span className="min-w-0 flex-1">{g.guest} <span className="text-xs text-muted">Zimmer {g.room_number}{!g.ready && ' · noch nicht sauber'}</span>{g.wishes.length > 0 && <span className="block text-xs text-muted">{g.wishes.join(', ')}</span>}</span>
+                {g.online && <span className="chip shrink-0 bg-ok-soft text-ok" title="Online eingecheckt, geht mit dem digitalen Schlüssel direkt aufs Zimmer"><Smartphone className="size-3" aria-hidden /> online</span>}
+              </li>
+            ))}
+          </ul>
+        </>
       )}
       {!frontDesk && guests.length > 0 && (
         <p className="mt-2 text-xs text-muted">Einchecken kann die Rezeption (als Lea oder Nils anmelden).</p>

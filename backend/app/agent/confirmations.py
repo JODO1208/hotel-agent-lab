@@ -21,7 +21,7 @@ from langgraph.types import interrupt
 from pydantic import BaseModel
 
 ConfirmationKind = Literal["room_service_order", "late_checkout", "stay_extension", "memory_consent",
-                           "table_booking", "massage_booking", "room_booking"]
+                           "table_booking", "massage_booking", "room_booking", "big_plan"]
 
 
 class Detail(BaseModel):
@@ -38,6 +38,8 @@ class Confirmation(BaseModel):
     amount: float | None = None  # EUR, shown prominently
     note_de: str | None = None
     note_en: str | None = None
+    items: list[dict] | None = None  # Version 12: the parts of a big order (app/hotel/big_plan.py), drawn as a timeline
+    impossible: list[dict] | None = None  # … and the wishes that cannot be fulfilled, so nothing disappears silently
 
 
 def ask_guest(confirmation: Confirmation) -> bool:
