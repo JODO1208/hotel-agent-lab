@@ -53,6 +53,7 @@ from app.agent.workflow import (
     create_emergency_ticket,
     create_ticket,
     is_clarifying_question,
+    question_is_no_excuse,
     simulated_claim_problem,
     room_service_requested,
     stay_action_requested,
@@ -197,7 +198,7 @@ def build_multi_agent(model: BaseChatModel, settings: Settings, checkpointer: Ba
         problem = None
         if not answer:
             problem = "Your answer was empty. Answer the guest."
-        elif spec.action_department and room and not created and not is_question and not status_check:
+        elif spec.action_department and room and not created and not status_check and (not is_question or question_is_no_excuse(answer, task["request"])):
             problem = ("You did not create the request. Call create_service_request now, then confirm it briefly. "
                        "Never promise an action you did not perform.")
         elif not state.get("smalltalk") and not tool_msgs and not is_question:

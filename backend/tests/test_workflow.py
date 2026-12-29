@@ -294,3 +294,26 @@ def test_wrong_language_check():
     assert wrong_language_problem(german, "de") is None
     assert wrong_language_problem("Trattoria Fiume, Via Roma.", "de") is None  # too short / names only
     assert wrong_language_problem("Il ristorante Lene è aperto dalle 18:00 alle 22:30. Posso aiutarla con altro?", "it") is None
+
+
+@pytest.mark.parametrize(("answer_text", "guest", "excuse"), [
+    ("I'll immediately arrange for housekeeping to clean your room. Would you like anything else?", "Our room has not been cleaned again!", False),
+    ("Wir schicken jemanden. Passt es Ihnen gleich?", "Das Zimmer ist schmutzig.", False),
+    ("Potrebbe dirmi in quale stanza si trova?", "Urlano qui accanto!", False),
+    ("¿Podría decirme qué problema tiene?", "¡Exijo hablar con la dirección ahora mismo!", False),
+    ("Welche Lampe ist denn defekt?", "Eine Lampe ist kaputt.", True),
+    ("How many towels would you like?", "I need towels.", True),
+    ("Sollen wir jemanden schicken?", "Es ist etwas laut.", True),
+])
+def test_a_question_does_not_always_excuse_a_missing_request(answer_text, guest, excuse):
+    from app.agent.workflow import question_is_no_excuse
+
+    assert question_is_no_excuse(answer_text, guest) is not excuse
+
+
+def test_a_promise_with_a_question_still_creates_the_request(make_client):
+    """12.13, seen with an angry simulated guest: "I'll arrange it. Anything else?" – and no request existed."""
+    text = "I'll arrange for housekeeping to clean your room. Is there anything else?"
+    client = make_client(scripted(answer(text), answer(text), intent="housekeeping"))
+    events = sse_events(client.post("/api/chat", json={"message": "Our room has not been cleaned again! Send someone immediately!", "room_number": "102"}))
+    assert client.get(f"/api/traces/{events[0]['trace_id']}").json()["validation"].startswith("fallback ticket")

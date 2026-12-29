@@ -388,7 +388,8 @@ CREATE TABLE IF NOT EXISTS guest_signals (
     created_at          TEXT NOT NULL,
     strength            REAL NOT NULL,
     quote               TEXT,
-    ref                 TEXT NOT NULL UNIQUE    -- the run it comes from
+    ref                 TEXT NOT NULL UNIQUE,   -- the run it comes from
+    level               TEXT NOT NULL DEFAULT 'upset'  -- upset | furious
 );
 
 -- What the front desk did to make up for something (Version 12). A credit reduces the bill.

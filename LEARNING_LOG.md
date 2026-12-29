@@ -5,6 +5,45 @@ Neueste Einträge oben.
 
 ---
 
+## 2026-12-29 – Version 12.13 (0.34.1): Ein Stimmungsbarometer, das zuhört
+
+### Anlass
+„Haben Sie noch Duschseife? Habe meine leider vergessen.“ stand im Stimmungsbarometer als verärgerte Nachricht. Gleichzeitig kam aus der Gäste-Simulation fast nie ein wütender Satz, der Fehler konnte also lange unbemerkt bleiben.
+
+### Was falsch war
+- **Zu viele Fehlalarme:** 23 von 260 Alltagssätzen galten als Ärger, „Bist du ein Mensch oder eine KI?“ mit 100 %. Die ruhigen Trainingssätze handelten fast nur von Defekten, Alltag kannte der Erkenner nicht.
+- **Wut zählte nicht:** Jede Nachricht gab 40 Punkte, „unzufrieden“ beginnt bei 50. Ein tobender Gast blieb gelb.
+- **Zwei Urteile über denselben Gast:** Der Hotelplan zeigte nach 45 Minuten Wartezeit einen verärgerten Gast, das Barometer nicht.
+
+### Was gebaut wurde
+- Drei Stufen (ruhig, verärgert, wütend). Eine wütende Nachricht gibt 60 Punkte und reicht damit allein. Die Hälfte der Alltagssätze des Routers wird als „ruhig“ mitgelernt, die andere Hälfte prüft.
+- Sechs neue Szenarien mit genervten und wütenden Gästen in fünf Sprachen. Etwa jeder fünfte Gast ist hitzköpfig, von ihnen kommt der größte Teil. Wer nach zwei Stunden immer noch wartet, wird laut.
+- Hotelplan und Barometer urteilen nach denselben Punkten.
+- Verspricht der Assistent Hilfe und hängt eine Frage an, muss es trotzdem einen Auftrag geben.
+
+### Messung
+| | vorher | nachher |
+|---|---|---|
+| Alltagssätze fälschlich als Ärger | 23 von 260 | 1 von 130 (nicht mittrainierte Hälfte) |
+| ganz neue Sätze, verärgert oder wütend erkannt | – | 25 von 26 |
+| ganz neue Sätze, ruhig erkannt | – | 22 von 23 |
+| wütende Nachrichten, richtiger Auftrag (echtes Modell, 12 Sätze) | 8 | 11 |
+
+Die bekannten Reihen mit dem echten Modell: Kern 59 von 60, Gespräche 10 von 10. Rot war ein Fall, bei dem ein anderes Programm dasselbe Modell gerade mit anderer Größe lud und 60 Sekunden nichts kam; einzeln wiederholt bestand er.
+
+Die ganz neuen Sätze habe ich vor der Messung geschrieben und nur einmal benutzt. Seitdem stehen sie bei den Testsätzen.
+
+### Erkenntnisse
+- **Ein Test, der zum Training passt, lobt sich selbst.** Der erste Erkenner bestand 33 seiner 35 Prüfsätze. Sie handelten von denselben Dingen wie das Training. Erst Sätze aus einer anderen Quelle zeigten den Fehler.
+- **Wahrscheinlichkeit ist nicht Stärke.** 85 % heißt „ziemlich sicher verärgert“, nicht „sehr verärgert“. Wer die Stärke wissen will, muss sie eigens lernen lassen.
+- **Freundliche Testgäste finden nur freundliche Fehler.** Beim ersten Durchlauf mit wütenden Gästen antwortete der Assistent: „Ich schicke sofort jemanden. Brauchen Sie noch etwas?“ Einen Auftrag gab es nicht. Eine Rückfrage galt bisher als Grund, noch nichts anzulegen.
+
+### Grenzen
+- Ein Dankeschön mit vielen Ausrufezeichen („Fantastico!! Grazie mille!!“) kann noch als Wut gelten. Der Wortlaut steht deshalb immer dabei.
+- „Unser Zimmer wurde wieder nicht geputzt!“ geht auf Deutsch als Beschwerde an die Rezeption statt an das Housekeeping.
+
+---
+
 ## 2026-12-26 – Version 12: Schnell, ausfallsicher und selbstkritisch
 
 ### Anlass

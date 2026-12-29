@@ -82,7 +82,7 @@ export function GuestMoodView({ me, staff, version }: { me: StaffMember | null; 
           </ul>
         </section>
       )}
-      <p className="text-xs text-muted">Punkte gibt es für lange Wartezeiten, verärgerte Nachrichten und schlechte Bewertungen der letzten zwei Tage. Ab 50 gilt ein Gast als unzufrieden. Gäste erfahren davon nichts.</p>
+      <p className="text-xs text-muted">Punkte gibt es für lange Wartezeiten, verärgerte Nachrichten und schlechte Bewertungen der letzten zwei Tage. Eine wütende Nachricht zählt mehr als eine verärgerte. Ab 50 gilt ein Gast als unzufrieden. Gäste erfahren davon nichts.</p>
     </div>
   )
 }

@@ -204,6 +204,26 @@ def is_clarifying_question(answer: str) -> bool:
     return text.endswith("?") and len(text) <= 220
 
 
+# Version 12.13: angry simulated guests showed that a question is not always an excuse for a missing request.
+_PROMISES = re.compile(
+    r"\b(I'?ll|I will|we'?ll|we will|I'?m going to|let me) (\w+ ){0,3}(arrange|send|forward|inform|notify|take care|have (someone|somebody)|make sure|get someone)|"
+    r"\b(ich|wir) (werde\w*|schicke\w*|sende\w*|leite\w*|veranlasse\w*|informiere\w*|kümmere\w*|kümmern)\b|\bwerden (wir|ich)\b|"
+    r"\b(je vais|nous allons|j'envoie|nous envoyons|j'informe|nous informons|je transmets|nous transmettons)\b|"
+    r"\b(voy a|vamos a|enviar[ée]\w*|enviamos|mandar[ée]\w*|informar[ée]\w*|avisar[ée]\w*)\b|"
+    r"\b(invier[òe]\w*|inviamo|mander[òe]\w*|mandiamo|informer[òe]\w*|avviser[òe]\w*|provveder[òe]\w*)\b", re.IGNORECASE)
+_ASKS_ROOM = re.compile(r"\b(zimmernummer|welche[ms]? zimmer|room number|which room|what room|numéro de (votre )?chambre|quelle chambre|número de (su )?habitación|"
+                        r"qué habitación|numero di (camera|stanza)|(quale|che) (camera|stanza))\b", re.IGNORECASE)
+_INSISTS = re.compile(r"\b(sofort|auf der stelle|endlich|augenblicklich|immediately|right now|right away|at once|at last|for the last time|immédiatement|tout de suite|"
+                      r"sur-le-champ|enfin|ahora mismo|inmediatamente|de una vez|de inmediato|subito|adesso|immediatamente|una buona volta)\b", re.IGNORECASE)
+
+
+def question_is_no_excuse(answer: str, guest_text: str) -> bool:
+    """A question may replace the request only if something is really unclear. Not if the same answer promises help ("I'll send someone. Anything
+    else?"), asks for the room we know, or if the guest demands help at once: then the team starts, and the question can still be asked."""
+    statements = " ".join(s for s in re.split(r"(?<=[.!?])\s+", answer) if not s.rstrip().endswith("?"))
+    return bool(_PROMISES.search(statements) or _ASKS_ROOM.search(answer) or _INSISTS.search(guest_text))
+
+
 # Version 5.4: words that present data as real-time. Used only when a tool returned SIMULATED data.
 _REALTIME_CLAIM = re.compile(
     r"\b(current|today'?s|live|real[- ]time|up[- ]to[- ]date|aktuell\w*|heutig\w*|tagesaktuell\w*|actuel\w*|"
@@ -822,8 +842,8 @@ def build_workflow(
             return {"validation": "ok (plan, text written by the app)", "validation_feedback": None}
         if not answer:
             problem = "Your answer was empty. Answer the guest."
-        elif (intent in ACTION_DEPARTMENTS and runtime.context.room_number and not created and not is_question
-              and not status_check):
+        elif (intent in ACTION_DEPARTMENTS and runtime.context.room_number and not created
+              and (not is_question or question_is_no_excuse(answer, _last_guest_text(state["messages"]))) and not status_check):
             problem = ("You did not create the request. Call create_service_request now with the guest's issue, "
                        "then confirm it briefly. Never promise an action you did not perform.")
         elif intent in GROUNDED_INTENTS and not tool_msgs and not is_question:

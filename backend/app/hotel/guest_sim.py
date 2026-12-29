@@ -12,6 +12,8 @@ Learning notes
 - The agent runs one message at a time (a local model is the bottleneck: ~5–15 s per message). If the hotel
   clock runs faster than the agent can answer, messages queue up; beyond a small limit new ones are recorded as
   "skipped" instead of silently piling up – that, too, is a test result.
+- Not every guest is polite (12.13). A few guests per house are hot-tempered (fixed per booking), and most of the angry messages come from them: so the
+  guest mood view has something to show. An angry message has a department as well – the anger must not lead the routing astray.
 - Randomness is seeded with the hotel time slot, so the same hotel day produces the same guests.
 """
 
@@ -41,6 +43,7 @@ class Scenario:
     hours: tuple[int, int]  # when guests typically write this (from, to)
     weight: float
     texts: dict[str, tuple[str, ...]]
+    mood: str = "calm"  # upset | furious: written by hot-tempered guests first
 
 
 SCENARIOS: tuple[Scenario, ...] = (
@@ -117,7 +120,45 @@ SCENARIOS: tuple[Scenario, ...] = (
     Scenario("pharmacy-question", "open", (8, 22), .4, {
         "de": ("Wo ist die nächste Apotheke?",), "en": ("Where is the nearest pharmacy?",), "fr": ("Où est la pharmacie la plus proche ?",),
         "es": ("¿Dónde está la farmacia más cercana?",), "it": ("Dov'è la farmacia più vicina?",)}),
+    # 12.13: annoyed and furious guests. None of these sentences is in the training data of the tone detector.
+    Scenario("angry-cleaning", "housekeeping", (11, 20), .7, {
+        "de": ("Unser Zimmer wurde wieder nicht geputzt! Das ist eine Zumutung, schicken Sie sofort jemanden!",),
+        "en": ("Our room has not been cleaned again! This is outrageous, send someone immediately!",),
+        "fr": ("Notre chambre n'a encore pas été nettoyée ! C'est scandaleux, envoyez quelqu'un immédiatement !",),
+        "es": ("¡Otra vez no han limpiado nuestra habitación! ¡Es indignante, manden a alguien ahora mismo!",),
+        "it": ("La nostra camera non è stata pulita di nuovo! È scandaloso, mandate subito qualcuno!",)}, "furious"),
+    Scenario("angry-air-conditioning", "maintenance", (12, 23), .7, {
+        "de": ("Die Klimaanlage ist schon wieder kaputt! Für das Geld ist das der reinste Hohn!",),
+        "en": ("The air conditioning has broken down again! At these prices that is an absolute disgrace!",),
+        "fr": ("La climatisation est encore en panne ! À ce prix-là, c'est se moquer du monde !",),
+        "es": ("¡El aire acondicionado se ha vuelto a estropear! ¡Con lo que pagamos es una burla!",),
+        "it": ("Il condizionatore si è rotto di nuovo! Con quello che paghiamo è una presa in giro!",)}, "furious"),
+    Scenario("angry-manager", "front_desk", (9, 22), .6, {
+        "de": ("Hier geht seit Tagen alles schief. Ich will auf der Stelle mit der Hotelleitung sprechen!",),
+        "en": ("Everything has gone wrong for days. I demand to speak to the hotel management right now!",),
+        "fr": ("Tout va de travers depuis des jours. J'exige de parler à la direction sur-le-champ !",),
+        "es": ("Todo sale mal desde hace días. ¡Exijo hablar con la dirección ahora mismo!",),
+        "it": ("Va tutto storto da giorni. Pretendo di parlare con la direzione, adesso!",)}, "furious"),
+    Scenario("angry-noise", "front_desk", (21, 24), .8, {
+        "de": ("Jetzt grölen die nebenan schon die zweite Nacht! Tun Sie endlich etwas, das ist ja nicht auszuhalten!",),
+        "en": ("Second night in a row that they are shouting next door! Do something at last, this is unbearable!",),
+        "fr": ("Deuxième nuit que ça hurle à côté ! Faites enfin quelque chose, c'est intenable !",),
+        "es": ("¡Segunda noche que gritan al lado! ¡Hagan algo de una vez, no hay quien lo aguante!",),
+        "it": ("È la seconda notte che urlano qui accanto! Fate qualcosa una buona volta, non se ne può più!",)}, "furious"),
+    Scenario("annoyed-tv", "maintenance", (16, 23), .7, {
+        "de": ("Der Fernseher geht immer noch nicht. Allmählich nervt das wirklich.",),
+        "en": ("The TV still isn't working. This is really getting annoying.",),
+        "fr": ("La télé ne marche toujours pas. Ça commence vraiment à m'agacer.",),
+        "es": ("La tele sigue sin funcionar. Esto ya empieza a molestar de verdad.",),
+        "it": ("La TV non funziona ancora. Sta diventando davvero fastidioso.",)}, "upset"),
+    Scenario("annoyed-towels", "housekeeping", (8, 21), .7, {
+        "de": ("Schon wieder keine frischen Handtücher im Bad. Das kann doch nicht so schwer sein.",),
+        "en": ("No fresh towels in the bathroom again. It can't be that difficult.",),
+        "fr": ("Encore une fois pas de serviettes propres dans la salle de bain. Ce n'est quand même pas si compliqué.",),
+        "es": ("Otra vez sin toallas limpias en el baño. Tampoco es tan difícil.",),
+        "it": ("Di nuovo niente asciugamani puliti in bagno. Non può essere così difficile.",)}, "upset"),
 )
+HOT_TEMPERED = .2  # share of the guests
 SCENARIO_BY_ID = {s.id: s for s in SCENARIOS}
 
 
@@ -163,6 +204,10 @@ def writing_language(booking_id: int, profile_language: str) -> str:
     return random.Random(f"lang:{booking_id}").choices(["en", "fr", "es", "it"], weights=[4, 2, 2, 2])[0]
 
 
+def hot_tempered(booking_id: int) -> bool:
+    return random.Random(f"temper:{booking_id}").random() < HOT_TEMPERED
+
+
 def generate_due(conn: sqlite3.Connection) -> list[int]:
     """Create the guest messages that are due on the hotel clock. Returns their ids."""
     row = conn.execute("SELECT guests, guests_until FROM simulation WHERE id = 1").fetchone()
@@ -184,7 +229,8 @@ def generate_due(conn: sqlite3.Connection) -> list[int]:
         if not options:
             continue
         scenario = rng.choices(options, weights=[s.weight for s in options])[0]
-        guest = rng.choice(guests)
+        hot = [g for g in guests if hot_tempered(g["booking_id"])] if scenario.mood != "calm" else []
+        guest = rng.choice(hot if hot and rng.random() < .75 else guests)
         language = writing_language(guest["booking_id"], guest["language"])
         text = rng.choice(scenario.texts[language])
         queued = conn.execute("SELECT COUNT(*) FROM guest_messages WHERE status IN ('queued', 'running')").fetchone()[0]
@@ -211,7 +257,13 @@ IMPATIENT = {  # Version 12: who waits too long writes again – and not as poli
     "fr": ("J'attends depuis une éternité et personne ne vient. Quelqu'un s'en occupe ?",),
     "es": ("Llevo una eternidad esperando y no viene nadie. ¿Alguien se ocupa?",),
     "it": ("Aspetto da un'eternità e non arriva nessuno. Qualcuno se ne occupa?",)}
-IMPATIENT_AFTER = 60  # minutes
+FURIOUS = {  # 12.13: still nobody there – now it gets loud
+    "de": ("Jetzt sind es über zwei Stunden! Wollt ihr mich für dumm verkaufen? Ich verlange, dass sofort jemand kommt!",),
+    "en": ("It has been more than two hours now! Do you take me for a fool? I demand that someone comes at once!",),
+    "fr": ("Cela fait plus de deux heures maintenant ! Vous me prenez pour un imbécile ? J'exige que quelqu'un vienne tout de suite !",),
+    "es": ("¡Ya van más de dos horas! ¿Me toman por tonto? ¡Exijo que venga alguien inmediatamente!",),
+    "it": ("Sono passate più di due ore! Mi prendete per stupido? Esigo che venga subito qualcuno!",)}
+IMPATIENT_AFTER, FURIOUS_AFTER = 60, 120  # minutes
 
 
 def _impatient(conn: sqlite3.Connection, now: datetime) -> list[int]:
@@ -221,15 +273,20 @@ def _impatient(conn: sqlite3.Connection, now: datetime) -> list[int]:
                              WHERE s.status = 'open' AND s.created_by = 'agent' AND s.created_at <= ? AND EXISTS
                              (SELECT 1 FROM guest_messages m, json_each(m.request_ids) j WHERE m.booking_id = b.id AND j.value = s.id)""",
                           ((now - timedelta(minutes=IMPATIENT_AFTER)).isoformat(timespec="seconds"),)).fetchall():
-        scenario = f"still-waiting:{r['id']}"
-        if random.Random(scenario).random() < .4 or conn.execute("SELECT 1 FROM guest_messages WHERE scenario = ?", (scenario,)).fetchone():
+        first, loud = f"still-waiting:{r['id']}", f"furious-waiting:{r['id']}"
+        if random.Random(first).random() < .4:
             continue  # some guests simply wait
+        late = datetime.fromisoformat(r["created_at"]) <= now - timedelta(minutes=FURIOUS_AFTER)
+        # the angry follow-up comes only after the first one: after a pause of the app not both at once
+        scenario = loud if late and conn.execute("SELECT 1 FROM guest_messages WHERE scenario = ?", (first,)).fetchone() else first
+        if conn.execute("SELECT 1 FROM guest_messages WHERE scenario = ?", (scenario,)).fetchone():
+            continue
         lang = writing_language(r["booking_id"], r["language"])
         created.append(conn.execute(
             "INSERT INTO guest_messages (created_at, room_number, booking_id, guest_name, language, scenario, expected, message, status) "
             "VALUES (?, ?, ?, ?, ?, ?, 'open', ?, 'queued')",
             (now.isoformat(timespec="seconds"), r["room_number"], r["booking_id"], r["name"], lang, scenario,
-             random.Random(scenario).choice(IMPATIENT[lang]))).lastrowid)
+             random.Random(scenario).choice((FURIOUS if scenario == loud else IMPATIENT)[lang]))).lastrowid)
     return created
 
 

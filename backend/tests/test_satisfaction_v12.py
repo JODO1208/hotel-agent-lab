@@ -139,25 +139,74 @@ def test_the_tone_is_noted_after_the_answer_and_never_breaks_it(conn, settings, 
     booking = _guest(conn, "305")
 
     class Detector:
-        async def upset(self, message):
+        async def level(self, message):
             if "kaputt" in message:
                 raise RuntimeError("no embeddings")
-            return .9 if "!" in message else .1
+            return ("furious", .9) if "!" in message else ("calm", .9)
 
     def trace(text, tid, room="305"):
         return SimpleNamespace(id=tid, room_number=room, user_input=text, resumed_from=None, status="ok")
 
     for t in (trace("Das ist eine Frechheit!", "a"), trace("Danke, alles gut.", "b"), trace("kaputt kaputt!", "c"), trace("Unverschämt hier!", "d", None)):
         asyncio.run(tone.listen(Detector(), t, lambda: connect(settings.database_path)))
-    assert [r[0] for r in conn.execute("SELECT ref FROM guest_signals WHERE booking_id = ?", (booking,))] == ["a"]
+    assert [tuple(r) for r in conn.execute("SELECT ref, level FROM guest_signals WHERE booking_id = ?", (booking,))] == [("a", "furious")]
 
 
 def test_training_and_test_sentences_do_not_overlap():
     data = json.loads(tone.TRAINING.read_text())
-    train = {t.lower() for k in ("upset", "calm") for t in data[k]}
+    calm, kept_back = tone.everyday()
+    train = {t.lower() for k in tone.LEVELS for t in data[k]} | {t.lower() for t in calm}
+    simulated = {t.lower() for s in guest_sim.SCENARIOS if s.mood != "calm" for texts in s.texts.values() for t in texts}
     assert not train & {t.lower() for k in data["test"].values() for t in k}
-    model = tone.LinearRouter.train(np.eye(4), ["upset", "upset", "calm", "calm"])
-    assert model.labels == ["calm", "upset"]
+    assert not train & simulated and not train & {t.lower() for t in kept_back}
+
+
+def test_shouting_makes_an_upset_message_furious_but_never_a_calm_one():
+    detector = tone.ToneDetector(tone.LinearRouter.train(np.eye(6), ["upset", "upset", "calm", "calm", "furious", "furious"]), None)
+    vectors = np.eye(6)
+    assert detector.judge(["Das nervt."], vectors[:1])[0][0] == "upset"
+    assert detector.judge(["Das nervt! Sofort!"], vectors[:1])[0][0] == "furious"
+    assert detector.judge(["Super!! Danke!!"], vectors[2:3])[0][0] == "calm"
+
+
+def test_one_furious_message_is_enough_an_upset_one_is_not(conn, frozen):  # noqa: F811
+    at(conn, 15)
+    calm, loud = _guest(conn, "305"), _guest(conn, "306")
+    satisfaction.note_tone(conn, "305", "Das dauert mir zu lange.", .9, "u1", "upset")
+    satisfaction.note_tone(conn, "306", "Eine Unverschämtheit!!", .7, "f1", "furious")
+    assert _one(conn, calm)["level"] == "watch"
+    assert _one(conn, loud)["level"] == "unhappy" and _one(conn, loud)["reasons"][0]["text"] == "Wütende Nachricht"
+
+
+def test_plan_and_mood_view_judge_the_same_way(conn, frozen):  # noqa: F811
+    at(conn, 15)
+    booking = _guest(conn, "305")
+    _request(conn, "305", booking, "heating", "maintenance")
+    at(conn, 16)
+    room = next(r for f in team.hotel_plan(conn)["floors"] for r in f["rooms"] if r["number"] == "305")
+    assert _one(conn, booking)["level"] == "watch" and room["party"]["mood"] == "waiting"
+
+
+def test_who_still_waits_after_two_hours_gets_loud_once(conn, frozen):  # noqa: F811
+    at(conn, 13)
+    for room in ("305", "306", "307", "308", "309", "310"):
+        booking = _guest(conn, room)
+        rid = _request(conn, room, booking, "tv", "maintenance")
+        conn.execute("INSERT INTO guest_messages (created_at, room_number, booking_id, guest_name, language, scenario, expected, message, status, request_ids) "
+                     "VALUES (?, ?, ?, 'Mia Test', 'de', 'tv', 'maintenance', 'TV', 'done', ?)", (clock.iso(conn), room, booking, json.dumps([rid])))
+    conn.commit()
+    first = guest_sim._impatient(conn, at(conn, 15, 30))  # late already, but the first follow-up is never the loud one
+    second = guest_sim._impatient(conn, at(conn, 15, 40))
+    said = [r["scenario"].split(":")[0] for r in conn.execute("SELECT scenario FROM guest_messages WHERE scenario LIKE '%waiting:%' ORDER BY id")]
+    assert len(first) == len(second) > 0 and said == ["still-waiting"] * len(first) + ["furious-waiting"] * len(second)
+    assert guest_sim._impatient(conn, at(conn, 16)) == []
+
+
+def test_angry_messages_come_mostly_from_the_same_few_guests():
+    share = sum(guest_sim.hot_tempered(b) for b in range(1000)) / 1000
+    assert .15 < share < .25 and guest_sim.hot_tempered(7) == guest_sim.hot_tempered(7)
+    angry = [s for s in guest_sim.SCENARIOS if s.mood != "calm"]
+    assert {s.expected for s in angry} == {"housekeeping", "maintenance", "front_desk"} and all(set(s.texts) == set(guest_sim.LANGUAGES) for s in angry)
 
 
 def test_simulated_guests_lose_patience_once_and_rate_the_wait(conn, frozen):  # noqa: F811

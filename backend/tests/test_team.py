@@ -422,7 +422,7 @@ def test_plan_shows_the_worst_problem_and_how_the_guest_feels(conn):
     clock._anchor(conn, at, 0)
     r = _plan_room(conn, room)
     assert r["problem"]["id"] == urgent.id and r["problem"]["minutes"] == 5 and r["urgent"]
-    assert r["party"]["mood"] == "upset"  # 50 minutes without anyone taking the towels
+    assert r["party"]["mood"] == "waiting"  # 50 minutes: 31 points, the mood view says "keep an eye on" as well (12.13)
     conn.execute("UPDATE service_requests SET status = 'done' WHERE id = ?", (old.id,))
     assert _plan_room(conn, room)["party"]["mood"] == "waiting"
     conn.execute("UPDATE service_requests SET status = 'done' WHERE id = ?", (urgent.id,))

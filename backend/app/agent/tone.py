@@ -5,8 +5,11 @@ Learning notes
   there anyway, so the tone costs a fraction of a millisecond – a model call would cost seconds, on every single message.
 - The near misses decide about the quality: "The heating is broken, could you send someone?" is a problem, not an angry guest. Without such
   sentences in the training the classifier would only learn "something is broken = upset".
-- On the 35 sentences kept back it finds 13 of 15 upset messages and raises no false alarm on 20 calm ones. A missed one is no drama: waiting times
-  and ratings speak for the guest as well (app/hotel/satisfaction.py).
+- A test set can be too kind (12.13). On 35 sentences of its own the first version looked perfect, in the hotel it called "Do you still have soap? I forgot
+  mine" angry: 24 of 260 everyday sentences were false alarms, because the calm examples were nearly all about broken things. Now half of the
+  router's everyday sentences are trained as calm, the other half checks it.
+- Three levels instead of a percentage as a measure of anger: the probability says how SURE the classifier is, not how angry the guest is.
+- A missed message is no drama: waiting times and ratings speak for the guest as well (app/hotel/satisfaction.py).
 """
 
 import asyncio
@@ -17,11 +20,19 @@ from pathlib import Path
 
 import numpy as np
 
-from app.agent.router import LinearRouter
+from app.agent.router import LinearRouter, training_set
 
 log = logging.getLogger("hotel_agent_lab.agent")
 TRAINING = Path(__file__).parent / "tone_training.json"
 THRESHOLD = 0.6
+LEVELS = ("furious", "upset", "calm")
+
+
+def everyday() -> tuple[list[str], list[str]]:
+    """Everyday sentences of the router: (trained as calm, kept back for checking)."""
+    kept = {t for texts in json.loads(TRAINING.read_text(encoding="utf-8"))["test"].values() for t in texts}
+    calm = [t for t, intent in training_set() if intent != "complaint"]
+    return [t for t in calm[::2] if t not in kept], calm[1::2]
 
 
 class ToneDetector:
@@ -31,7 +42,8 @@ class ToneDetector:
     @classmethod
     def from_settings(cls, settings, embeddings) -> "ToneDetector | None":
         data = json.loads(TRAINING.read_text(encoding="utf-8"))
-        texts, labels = data["upset"] + data["calm"], ["upset"] * len(data["upset"]) + ["calm"] * len(data["calm"])
+        data["calm"] = data["calm"] + everyday()[0]
+        texts, labels = [t for k in LEVELS for t in data[k]], [k for k in LEVELS for _ in data[k]]
         version = hashlib.sha256(json.dumps([settings.embedding_model, texts, labels]).encode()).hexdigest()[:12]
         path = Path(settings.router_model_path).parent / f"tone-{version}.npz"
         try:
@@ -44,9 +56,23 @@ class ToneDetector:
             return None
         return cls(model, embeddings)
 
-    async def upset(self, message: str) -> float:
-        vector = np.array(await self.embeddings.aembed_documents([message]))
-        return float(self.model.probabilities(vector)[0, self.model.labels.index("upset")])
+    def levels(self, vectors: np.ndarray) -> list[tuple[str, float]]:
+        """(level, how sure) per message. Calm unless the two angry levels together are clearly ahead."""
+        out = []
+        for p in self.model.probabilities(vectors):
+            by = dict(zip(self.model.labels, map(float, p), strict=True))
+            angry = by["upset"] + by["furious"]
+            out.append(("calm", by["calm"]) if angry < THRESHOLD else (max(("upset", "furious"), key=by.get), angry))
+        return out
+
+    def judge(self, messages: list[str], vectors: np.ndarray) -> list[tuple[str, float]]:
+        """The classifier decides WHETHER somebody is angry, shouting decides about upset or furious as well: two exclamation marks do
+        not make a calm message angry ("Thank you!! Great!"), but an angry one loud."""
+        return [("furious", p) if level == "upset" and text.count("!") >= 2 else (level, p)
+                for text, (level, p) in zip(messages, self.levels(vectors), strict=True)]
+
+    async def level(self, message: str) -> tuple[str, float]:
+        return self.judge([message], np.array(await self.embeddings.aembed_documents([message])))[0]
 
 
 async def listen(detector: ToneDetector | None, trace, connect) -> None:
@@ -56,14 +82,14 @@ async def listen(detector: ToneDetector | None, trace, connect) -> None:
     if detector is None or not trace.room_number or trace.resumed_from or trace.status == "running" or len(trace.user_input) < 8:
         return
     try:
-        strength = await detector.upset(trace.user_input[:1000])
-        if strength < THRESHOLD:
+        level, strength = await detector.level(trace.user_input[:1000])
+        if level == "calm":
             return
 
         def store() -> None:
             conn = connect()
             try:
-                satisfaction.note_tone(conn, trace.room_number, trace.user_input, strength, trace.id)
+                satisfaction.note_tone(conn, trace.room_number, trace.user_input, strength, trace.id, level)
             finally:
                 conn.close()
 

@@ -3,6 +3,8 @@
 Learning notes
 - **Points with reasons instead of a black box.** Every sign adds points: a long wait, an upset message, a bad rating. The team sees the sum AND
   the parts, so it can say "no, that was a joke". A model that only returns "72 % unhappy" could not be argued with.
+- **One furious message is enough (12.13).** At first every upset message gave 40 points, and "unhappy" starts at 50: a guest could shout as loudly as
+  they liked and never turned red.
 - **A gesture does not repair the heater.** After making up for something, the old signs are settled – but a request that is still open goes on
   counting. Otherwise a free drink would make the real problem invisible.
 - **The guest never learns that such points exist, and neither does the agent.** Otherwise the shortest way to a voucher would be to complain.
@@ -21,6 +23,7 @@ UNHAPPY, WATCH = 50, 25  # points
 REMEMBER = timedelta(hours=48)
 QUOTE = 160
 LATE_UNTIL = "13:00"
+TONE = {"furious": ("Wütende Nachricht", 60, 25), "upset": ("Verärgerte Nachricht", 40, 15)}  # text, points for the latest, for the one before
 CREDIT_SHARE, CREDIT_MAX = .15, 60  # of one night
 
 CATEGORY = {"towels": "Handtücher", "pillows": "Kissen", "light": "Glühbirne", "tv": "Fernseher", "air_conditioning": "Klimaanlage", "heating": "Heizung",
@@ -44,14 +47,14 @@ OFFER = {  # what the message to the guest may promise
 }
 
 
-def note_tone(conn: sqlite3.Connection, room: str, message: str, strength: float, ref: str) -> None:
+def note_tone(conn: sqlite3.Connection, room: str, message: str, strength: float, ref: str, level: str = "upset") -> None:
     booking = repo.get_current_booking_for_room(conn, room)
     if booking is None:
         return
     text = " ".join(message.split())
     quote = None if repo.looks_sensitive(text) else text[:QUOTE] + ("…" if len(text) > QUOTE else "")
-    conn.execute("INSERT OR IGNORE INTO guest_signals (booking_id, created_at, strength, quote, ref) VALUES (?, ?, ?, ?, ?)",
-                 (booking.id, clock.iso(conn), round(strength, 3), quote, ref))
+    conn.execute("INSERT OR IGNORE INTO guest_signals (booking_id, created_at, strength, quote, ref, level) VALUES (?, ?, ?, ?, ?, ?)",
+                 (booking.id, clock.iso(conn), round(strength, 3), quote, ref, level))
     # A complaint is personal: it is kept only as long as it counts
     conn.execute("DELETE FROM guest_signals WHERE created_at < ?", ((clock.now(conn) - REMEMBER).isoformat(timespec="seconds"),))
     conn.commit()
@@ -94,7 +97,8 @@ def reasons(conn: sqlite3.Connection) -> dict[int, list[dict]]:
     tones: dict[int, int] = {}
     for r in conn.execute("SELECT * FROM guest_signals WHERE created_at >= ? ORDER BY created_at DESC", (since,)):
         n = tones[r["booking_id"]] = tones.get(r["booking_id"], 0) + 1
-        add(r["booking_id"], "tone", 40 if n == 1 else 15 if n == 2 else 0, "Verärgerte Nachricht", r["created_at"], r["quote"])
+        text, latest, before = TONE[r["level"]]
+        add(r["booking_id"], "tone", latest if n == 1 else before if n == 2 else 0, text, r["created_at"], r["quote"])
     for r in conn.execute("SELECT booking_id, kind, score, comment, created_at FROM guest_ratings WHERE booking_id IS NOT NULL AND created_at >= ?", (since,)):
         if r["kind"] == "answer":
             add(r["booking_id"], "rating", 0 if r["score"] else 10, "Antwort der KI war nicht hilfreich", r["created_at"], r["comment"])

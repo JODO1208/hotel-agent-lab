@@ -484,9 +484,8 @@ def _guests_in_house(conn: sqlite3.Connection, now: datetime, requests: list) ->
     for b in conn.execute("SELECT b.id, b.room_number, b.check_out, b.adults, b.children, g.id AS guest_id, g.first_name, g.last_name "
                           "FROM bookings b JOIN guests g ON g.id = b.guest_id WHERE b.status = 'checked_in'"):
         mine = [q for q in requests if q["room_number"] == b["room_number"] and q["category"] not in ("departure_cleaning", "cleaning")]
-        # somebody is already working on it → the guest is patient for longer
-        upset = levels.get(b["id"]) == "unhappy" or any(_age(q["created_at"], now) >= (90 if q["status"] == "in_progress" else 15 if q["priority"] == "urgent" else 45) for q in mine)
-        mood = "upset" if upset else "waiting" if mine or levels.get(b["id"]) == "watch" else "happy"
+        # the same judgement as in the guest mood view: long waits are part of the points there (12.13)
+        mood = "upset" if levels.get(b["id"]) == "unhappy" else "waiting" if mine or levels.get(b["id"]) == "watch" else "happy"
         out[b["room_number"]] = {"booking_id": b["id"], "guest_id": b["guest_id"], "first_name": b["first_name"], "last_name": b["last_name"],
                                  "adults": b["adults"], "children": b["children"], "until": b["check_out"], "mood": mood,
                                  **where[b["room_number"]]}
