@@ -1,16 +1,61 @@
-# 🏨 Hotel Agent Lab
+<div align="center">
 
-> An interactive AI Agent laboratory featuring an autonomous hotel receptionist, LangChain, LangGraph, RAG, tool calling, memory and AI workflow visualization.
+<picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/images/hotel-still.svg"><img src="docs/images/hotel.svg" width="100%" alt="Drawn hotel by a river. A guest asks whether breakfast is still served on Saturday at 10:30, the front desk says yes, until 11. Night falls and the next question comes in."></picture>
 
-**Hotel Agent Lab** simulates a modern boutique hotel whose front desk and concierge are run by an AI agent. Guests talk to the agent in natural language (German & English); the agent understands requests, looks up knowledge, picks tools, prepares actions, asks for confirmation and escalates critical cases to a human.
+# Hotel Agent Lab
 
-At the same time, the project is a **learning platform**: an *AI Lab* cockpit makes visible what happens inside the agent — intents, routing, workflow nodes, tool calls, retrieval, memory and evaluation.
+**A hotel front desk run by an AI agent. Everything happens on your own machine: no cloud, no API keys.**
 
-> ⚠️ Everything is simulated. No real bookings, orders, payments or external services are triggered. All guests and data are fictional.
+[See it work](#see-it-work) · [What I learn here](#what-i-learn-here) · [Tech stack](#tech-stack) · [Getting started](#getting-started) · [Learning log](LEARNING_LOG.md)
 
----
+</div>
 
-## Vision
+This is my learning project on AI agents. I did not just want to read about them, I wanted to build, measure and understand every part. The playground is **Maison Lumen**, a fictional boutique hotel whose front desk works on its own: it answers guests in five languages, looks things up, hands tasks to the team and even writes to guests first when something takes too long.
+
+**What makes it special: the whole system is local and autonomous.** Language model, knowledge search, speech recognition and voice all run on your computer. The agent still knows its limits. Before it books anything it asks, and emergencies go to a human.
+
+## See it work
+
+<table>
+  <tr>
+    <td width="55%"><img src="docs/images/chat.webp" width="100%" alt="Recording: a guest orders two club sandwiches, the agent prepares the order with price and allergens, the guest confirms, the order is placed"></td>
+    <td valign="top">
+      <h3>It acts, but it asks first</h3>
+      A guest orders two club sandwiches. The agent finds the dish, the price and the allergens, then pauses. Nothing reaches the kitchen until the guest confirms.<br><br>
+      <sub>Real recording with a local Qwen3 8B, waiting time shortened.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="55%"><img src="docs/images/ai-lab.webp" width="100%" alt="Recording of the AI Lab: the workflow graph of the running request, below it the detected intent and every step with its duration"></td>
+    <td valign="top">
+      <h3>You can watch it work</h3>
+      The AI Lab shows the same request from the inside while it is still running: the path through the graph, the detected intent, every tool call and how long it took. Learning Mode explains the concept behind each step.
+    </td>
+  </tr>
+  <tr>
+    <td width="55%"><img src="docs/images/hotelplan.webp" width="100%" alt="Recording of the hotel plan: a cross-section with four guest floors, rooms with guests and staff working on open requests"></td>
+    <td valign="top">
+      <h3>A whole hotel around it</h3>
+      Simulated guests and staff live through the day here: check-ins, extra towels, a broken TV, an angry complaint about noise at night, breaks for the team. So the agent has to prove itself in everyday work and not only in a demo.
+    </td>
+  </tr>
+</table>
+
+## What I learn here
+
+| Topic | How it shows up in the project |
+|---|---|
+| **Building agents** | LangGraph workflow, tool calling, memory, several specialised agents |
+| **Connecting knowledge** | Answers from the hotel documents with sources (RAG) |
+| **Keeping control** | Confirmation before every change, rules in code, escalation to people |
+| **Measuring quality** | Fixed test cases, simulated guests, targeted attacks, a language model as judge, checked against human ratings |
+| **Adapting models** | Fine-tuning a small model on a Mac and testing it against the large one |
+
+What worked and what did not is written down in the [learning log](LEARNING_LOG.md) (in German).
+
+> Everything is simulated. No real bookings, orders or payments are triggered, and all guests and data are fictional.
+
+## Areas of the app
 
 | Area | What it shows |
 |---|---|
@@ -36,6 +81,9 @@ The agent never exposes hidden chain-of-thought. The Lab shows status, decisions
 Versions were checked against current stable releases when each phase started. Architecture decisions are recorded in [`LEARNING_LOG.md`](LEARNING_LOG.md).
 
 ## Project structure
+
+<details>
+<summary><b>Show the folder tree</b></summary>
 
 ```
 hotel-agent-lab/
@@ -69,7 +117,12 @@ hotel-agent-lab/
 └── README.md
 ```
 
+</details>
+
 ## Roadmap
+
+<details>
+<summary><b>Show everything built so far</b></summary>
 
 - [x] **Phase 0 – Repository setup**: public repo, structure, README, license, `.gitignore`
 - [x] **MVP**
@@ -174,6 +227,8 @@ hotel-agent-lab/
   - [x] 12.13 Guest mood that listens (0.34.1): three levels (calm, upset, furious) instead of one, false alarms on everyday sentences down from 23 of 260 to 1 of 130; annoyed and furious simulated guests in five languages; a promise followed by a question no longer hides a missing request
   - [x] 12.14 Clearer texts (0.34.2): room-service orders say that the amount goes on the room bill; the guest mood page has its own choice of who decides for the front desk
   - [x] 12.15 Known weaknesses (0.34.3): polite wishes reach the right team without a model, the hotel writes in the language the guest uses, cleaning complaints go to housekeeping, "not meant that way" in the guest mood view
+
+</details>
 
 ## Principles
 
