@@ -13,6 +13,7 @@ export function GuestMoodView({ me, staff, version }: { me: StaffMember | null; 
   const [data, setData] = useState<GuestMoodOverview | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [deskId, setDeskId] = useState<number | null>(null)
   useEffect(() => {
     let old = false
     const load = () => manageApi.guestMood().then((d) => !old && setData(d)).catch(() => !old && setError('Die Gästestimmung konnte nicht geladen werden.'))
@@ -25,9 +26,9 @@ export function GuestMoodView({ me, staff, version }: { me: StaffMember | null; 
   }, [version])
 
   if (!data) return <p className="py-8 text-sm text-muted">{error ?? 'Lädt …'}</p>
-  const isDesk = !!me && (me.department === 'front_desk' || me.covers.includes('front_desk'))
-  // without a chosen person the shift of the front desk decides – the team view has no login (simulation)
-  const decider = isDesk ? me : (me ? null : staff.find((s) => s.department === 'front_desk' && s.presence === 'on_duty') ?? staff.find((s) => s.department === 'front_desk'))
+  // Only the front desk decides. Whoever is chosen under "Aufgaben" may belong to another team – so the page has its own choice (0.34.2).
+  const desk = staff.filter((s) => s.department === 'front_desk' || s.covers.includes('front_desk'))
+  const decider = desk.find((s) => s.id === deskId) ?? desk.find((s) => s.id === me?.id) ?? desk.find((s) => s.presence === 'on_duty') ?? desk[0] ?? null
 
   const act = async (g: UnhappyGuest, gesture: Gesture) => {
     if (!decider) return
@@ -55,7 +56,14 @@ export function GuestMoodView({ me, staff, version }: { me: StaffMember | null; 
       </section>
 
       {error && <p role="alert" className="text-sm text-alert">{error}</p>}
-      {!decider && data.guests.length > 0 && <p className="text-sm text-muted">Über eine Wiedergutmachung entscheidet die Rezeption. Wähle dafür oben eine Person der Rezeption.</p>}
+{decider && data.guests.length > 0 && (
+        <label className="flex flex-wrap items-center gap-2 text-sm text-muted">
+          Über eine Wiedergutmachung entscheidet die Rezeption. Du handelst als
+          <select value={decider.id} onChange={(e) => setDeskId(Number(e.target.value))} className="field !w-auto !py-1.5 text-ink">
+            {desk.map((s) => <option key={s.id} value={s.id}>{s.first_name} {s.last_name}{s.presence === 'on_duty' ? ' (im Dienst)' : ''}</option>)}
+          </select>
+        </label>
+      )}
 
       <ul className="grid gap-4 xl:grid-cols-2">
         {data.guests.map((g) => <GuestCard key={g.booking_id} g={g} disabled={busy || !decider} onAct={(x) => void act(g, x)} />)}

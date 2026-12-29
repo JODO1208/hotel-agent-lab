@@ -51,7 +51,7 @@ export const GUEST_TEXT: Record<Lang, GuestText> = {
     allergens: 'Allergene', noAllergens: 'keine deklarationspflichtigen Allergene', add: 'Hinzufügen', remove: 'Entfernen',
     cart: 'Ihre Auswahl', emptyCart: 'Noch nichts ausgewählt.', wish: 'Sonderwunsch', wishHint: 'z. B. ohne Zwiebeln',
     total: 'Gesamt', order: 'Verbindlich bestellen', back: 'Zurück', review: 'Zur Übersicht',
-    reviewHint: 'Bitte prüfen Sie Ihre Bestellung. Simulation – nichts wird berechnet.',
+    reviewHint: 'Bitte prüfen Sie Ihre Bestellung. Der Betrag kommt auf Ihre Zimmerrechnung (Simulation, keine echte Zahlung).',
     thanksOrder: 'Vielen Dank! Ihre Bestellung ist in der Küche.', eta: 'Lieferung in etwa 25–35 Minuten.',
     noMatch: 'Keine passenden Gerichte.', loadError: 'Die Speisekarte konnte nicht geladen werden.',
     errors: {
@@ -72,7 +72,7 @@ export const GUEST_TEXT: Record<Lang, GuestText> = {
     allergens: 'Allergens', noAllergens: 'no declarable allergens', add: 'Add', remove: 'Remove',
     cart: 'Your selection', emptyCart: 'Nothing selected yet.', wish: 'Special request', wishHint: 'e.g. no onions',
     total: 'Total', order: 'Place order', back: 'Back', review: 'Review order',
-    reviewHint: 'Please check your order. Simulation – nothing is charged.',
+    reviewHint: 'Please check your order. The amount goes on your room bill (simulation, no real payment).',
     thanksOrder: 'Thank you! Your order is with the kitchen.', eta: 'Delivery in about 25–35 minutes.',
     noMatch: 'No matching dishes.', loadError: 'The menu could not be loaded.',
     errors: {
@@ -93,7 +93,7 @@ export const GUEST_TEXT: Record<Lang, GuestText> = {
     allergens: 'Allergènes', noAllergens: 'aucun allergène à déclarer', add: 'Ajouter', remove: 'Retirer',
     cart: 'Votre sélection', emptyCart: 'Rien de sélectionné.', wish: 'Demande particulière', wishHint: 'p. ex. sans oignons',
     total: 'Total', order: 'Commander', back: 'Retour', review: 'Vérifier la commande',
-    reviewHint: 'Veuillez vérifier votre commande. Simulation – rien n’est facturé.',
+    reviewHint: 'Veuillez vérifier votre commande. Le montant est ajouté à la note de votre chambre (simulation, aucun paiement réel).',
     thanksOrder: 'Merci ! Votre commande est en cuisine.', eta: 'Livraison dans environ 25 à 35 minutes.',
     noMatch: 'Aucun plat correspondant.', loadError: 'La carte n’a pas pu être chargée.',
     errors: {
@@ -114,7 +114,7 @@ export const GUEST_TEXT: Record<Lang, GuestText> = {
     allergens: 'Alérgenos', noAllergens: 'sin alérgenos declarables', add: 'Añadir', remove: 'Quitar',
     cart: 'Su selección', emptyCart: 'Nada seleccionado.', wish: 'Petición especial', wishHint: 'p. ej. sin cebolla',
     total: 'Total', order: 'Pedir', back: 'Volver', review: 'Revisar pedido',
-    reviewHint: 'Por favor, revise su pedido. Simulación: no se cobra nada.',
+    reviewHint: 'Por favor, revise su pedido. El importe se añade a la cuenta de su habitación (simulación, sin pago real).',
     thanksOrder: '¡Gracias! Su pedido está en la cocina.', eta: 'Entrega en unos 25–35 minutos.',
     noMatch: 'Ningún plato coincide.', loadError: 'No se pudo cargar la carta.',
     errors: {
@@ -135,7 +135,7 @@ export const GUEST_TEXT: Record<Lang, GuestText> = {
     allergens: 'Allergeni', noAllergens: 'nessun allergene da dichiarare', add: 'Aggiungi', remove: 'Togli',
     cart: 'La sua selezione', emptyCart: 'Nessuna selezione.', wish: 'Richiesta speciale', wishHint: 'ad es. senza cipolla',
     total: 'Totale', order: 'Ordina', back: 'Indietro', review: 'Controlla l’ordine',
-    reviewHint: 'Controlli l’ordine. Simulazione: non viene addebitato nulla.',
+    reviewHint: 'Controlli l’ordine. L’importo viene aggiunto al conto della camera (simulazione, nessun pagamento reale).',
     thanksOrder: 'Grazie! Il suo ordine è in cucina.', eta: 'Consegna in circa 25–35 minuti.',
     noMatch: 'Nessun piatto corrispondente.', loadError: 'Non è stato possibile caricare il menù.',
     errors: {

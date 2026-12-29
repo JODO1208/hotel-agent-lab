@@ -485,8 +485,8 @@ def order_room_service(items: list[OrderLine], runtime: Runtime, special_request
            if special_requests else [])
         + ([Detail(label_de="Allergene", label_en="Allergens", value=", ".join(allergens))] if allergens else []),
         amount=quote.total,
-        note_de=f"Lieferung in Zimmer {booking.room_number}, ca. 25–35 Minuten. Simulation – nichts wird berechnet.",
-        note_en=f"Delivery to room {booking.room_number}, approx. 25–35 minutes. Simulation – nothing is charged.",
+        note_de=f"Lieferung in Zimmer {booking.room_number}, ca. 25–35 Minuten. Der Betrag kommt auf Ihre Zimmerrechnung (Simulation, keine echte Zahlung).",
+        note_en=f"Delivery to room {booking.room_number}, approx. 25–35 minutes. The amount goes on your room bill (simulation, no real payment).",
     ))
     if not approved:
         return _json({"status": "cancelled_by_guest", "note": "Nothing was ordered."})

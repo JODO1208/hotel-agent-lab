@@ -172,6 +172,7 @@ hotel-agent-lab/
   - [x] 12.11 Self-improvement: the app looks for its own mistakes, proposes a rule and tests old against new on unseen cases, everyday questions and attacks; adopted only by a person
   - [x] 12.12 Own small model, admission exam: a second training round and an exam with rules fixed beforehand; it answers simple questions only if it passes. Result: 98 of 107 instead of 85, five times as fast as the large model, but 3 of 79 delivered answers wrong where 3 % were allowed – so it stays in the lab
   - [x] 12.13 Guest mood that listens (0.34.1): three levels (calm, upset, furious) instead of one, false alarms on everyday sentences down from 23 of 260 to 1 of 130; annoyed and furious simulated guests in five languages; a promise followed by a question no longer hides a missing request
+  - [x] 12.14 Clearer texts (0.34.2): room-service orders say that the amount goes on the room bill; the guest mood page has its own choice of who decides for the front desk
 
 ## Principles
 

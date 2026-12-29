@@ -5,6 +5,14 @@ Neueste Einträge oben.
 
 ---
 
+## 2026-12-29 – Version 12.14 (0.34.2): Zwei Texte, die in die Irre führten
+
+- **„Simulation – nichts wird berechnet“** stand vor jeder Bestellung aufs Zimmer, der Betrag kam aber auf die Zimmerrechnung. Jetzt steht das in allen fünf Sprachen so da.
+- **„Wähle oben eine Person der Rezeption“** stand in der Gästestimmung, die Auswahl gab es dort aber nicht. Wer unter „Aufgaben“ jemand aus einem anderen Team gewählt hatte, sah gesperrte Knöpfe. Jetzt hat die Seite eine eigene Auswahl, vorbelegt mit der Rezeption im Dienst.
+- **Erkenntnis:** Eine Regel („nur die Rezeption entscheidet“) kann richtig sein und trotzdem wie ein Fehler wirken. Wer etwas sperrt, muss an derselben Stelle zeigen, wie es weitergeht.
+
+---
+
 ## 2026-12-29 – Version 12.13 (0.34.1): Ein Stimmungsbarometer, das zuhört
 
 ### Anlass

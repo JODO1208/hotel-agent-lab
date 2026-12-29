@@ -86,11 +86,11 @@ const PATTERNS: { re: RegExp; out: Record<Extra, (m: RegExpMatchArray) => string
     },
   },
   {
-    re: /^Delivery to room (\d+), approx\. 25–35 minutes\. Simulation – nothing is charged\.$/,
+    re: /^Delivery to room (\d+), approx\. 25–35 minutes\. The amount goes on your room bill \(simulation, no real payment\)\.$/,
     out: {
-      fr: (m) => `Livraison en chambre ${m[1]}, env. 25 à 35 minutes. Simulation – rien n’est facturé.`,
-      es: (m) => `Entrega en la habitación ${m[1]}, aprox. 25–35 minutos. Simulación: no se cobra nada.`,
-      it: (m) => `Consegna in camera ${m[1]}, circa 25–35 minuti. Simulazione – non viene addebitato nulla.`,
+      fr: (m) => `Livraison en chambre ${m[1]}, env. 25 à 35 minutes. Le montant est ajouté à la note de votre chambre (simulation, aucun paiement réel).`,
+      es: (m) => `Entrega en la habitación ${m[1]}, aprox. 25–35 minutos. El importe se añade a la cuenta de su habitación (simulación, sin pago real).`,
+      it: (m) => `Consegna in camera ${m[1]}, circa 25–35 minuti. L’importo viene aggiunto al conto della camera (simulazione, nessun pagamento reale).`,
     },
   },
 ]
