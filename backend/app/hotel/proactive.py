@@ -218,7 +218,7 @@ def _candidates(conn: sqlite3.Connection, now: datetime) -> list[dict]:
                     "facts": {"first_name": b["first_name"], "waited_minutes": int(waited), "eta_minutes": eta,
                               "offer": OFFER[lang]}})
     # 2) A guest's own request takes much longer than usual / 3) a defect is still not fixed
-    for r in conn.execute("""SELECT s.id, s.category, s.status, s.created_at, s.booking_id, s.room_number,
+    for r in conn.execute("""SELECT s.id, s.category, s.status, COALESCE(s.reopened_at, s.created_at) AS created_at, s.booking_id, s.room_number,
                                     g.first_name, g.language FROM service_requests s
                              JOIN bookings b ON b.id = s.booking_id AND b.status = 'checked_in'
                              AND b.room_number = s.room_number JOIN guests g ON g.id = b.guest_id

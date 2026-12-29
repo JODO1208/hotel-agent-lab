@@ -36,6 +36,8 @@ _ADDED_COLUMNS = {
         ("completed_at", "TEXT"),
         ("people_needed", "INTEGER NOT NULL DEFAULT 1"),
         ("source_message", "TEXT"),
+        ("reopened", "INTEGER NOT NULL DEFAULT 0"),
+        ("reopened_at", "TEXT"),
     ],
     "staff": [
         ("presence", "TEXT NOT NULL DEFAULT 'on_duty'"),
@@ -57,6 +59,8 @@ _ADDED_COLUMNS = {
         ("guests", "INTEGER NOT NULL DEFAULT 0"),
         ("guests_until", "TEXT"),
         ("last_seen_at", "TEXT"),
+        ("guests_hard", "INTEGER NOT NULL DEFAULT 1"),
+        ("goodwill_trial", "INTEGER NOT NULL DEFAULT 0"),
     ],
     "bookings": [
         ("arrived_at", "TEXT"),
@@ -96,7 +100,7 @@ def migrate(conn: sqlite3.Connection) -> None:
         for name, ddl in columns:
             if name not in existing:
                 conn.execute(f"ALTER TABLE {table} ADD COLUMN {name} {ddl}")
-    _rebuild_if_check_outdated(conn, "request_events", "'escalated'")
+    _rebuild_if_check_outdated(conn, "request_events", "'reopened'")
     if conn.execute("SELECT COUNT(*) FROM simulation").fetchone()[0] == 0:
         from datetime import date
 
@@ -121,6 +125,9 @@ def migrate(conn: sqlite3.Connection) -> None:
                          (start, end, brk, covers, row["id"]))
     # Until Version 11 requests the workflow opened itself began with a technical note that staff had to read (Version 12)
     conn.execute("UPDATE service_requests SET description = substr(description, 23) WHERE description LIKE '(created by workflow) %'")
+    from app.hotel.stock import ensure  # Version 13
+
+    ensure(conn)
     conn.commit()
 
 

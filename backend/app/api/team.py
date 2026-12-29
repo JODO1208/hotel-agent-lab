@@ -14,7 +14,7 @@ from pydantic import BaseModel, Field
 
 from app.api.hotel import Db
 from app.config import Settings, get_settings
-from app.hotel import changes, clock, dashboard, forecast, guest_sim, handover, journey, prices, room_control, roster, satisfaction, shift_plan, staff_sim, team
+from app.hotel import changes, clock, dashboard, effect, forecast, guest_sim, handover, journey, prices, room_control, roster, satisfaction, shift_plan, staff_sim, stock, team
 from app.hotel.models import Priority
 from app.hotel.guest_service import ServiceError
 from app.hotel.repository import NotFoundError
@@ -245,6 +245,13 @@ def guests_switch(conn: Db, body: ToggleBody):
     return _clock_state(conn)
 
 
+@router.put("/simulation/guests/hard")
+def hard_guests_switch(conn: Db, body: ToggleBody):
+    """Version 13: a third of the simulated guests write with typos, in dialect, with several wishes …"""
+    guest_sim.set_hard(conn, body.enabled)
+    return guest_sim.overview(conn)
+
+
 @router.get("/simulation/guests")
 def guests_overview(conn: Db, limit: Annotated[int, Query(ge=1, le=100)] = 20):
     """Simulated guest messages with the agent's answer and the graded outcome (ground truth of the scenario)."""
@@ -419,6 +426,18 @@ def make_up(conn: Db, booking_id: int, body: MakeUpBody):
     return _run(satisfaction.make_up, conn, booking_id, body.gesture, body.staff_id)
 
 
+@router.get("/guests/effect")
+def goodwill_effect(conn: Db):
+    """Version 13: does an apology work, and what does it cost?"""
+    return effect.overview(conn)
+
+
+@router.put("/guests/effect/trial")
+def goodwill_trial(conn: Db, body: ToggleBody):
+    effect.set_trial(conn, body.enabled)
+    return effect.overview(conn)
+
+
 class DismissBody(BaseModel):
     staff_id: int
     dismissed: bool = True
@@ -428,6 +447,26 @@ class DismissBody(BaseModel):
 def dismiss_signal(conn: Db, signal_id: int, body: DismissBody):
     """Version 12.15: "not meant that way" – the message no longer counts (or counts again)."""
     return _run(satisfaction.dismiss, conn, signal_id, body.staff_id, body.dismissed)
+
+
+class SupplyOrderBody(BaseModel):
+    code: str = Field(pattern=r"^[a-z_]{2,20}$|^menu:[0-9]{1,6}$")
+    quantity: int = Field(ge=1, le=1000)
+    staff_id: int | None = None
+
+
+@router.get("/stock")
+def stock_overview(conn: Db):
+    """Version 13: what is in the store, how long it lasts, what should be ordered."""
+    return stock.overview(conn)
+
+
+@router.post("/stock/orders")
+def order_supply(conn: Db, body: SupplyOrderBody):
+    try:
+        return _run(stock.order, conn, body.code, body.quantity, body.staff_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from None
 
 
 class RosterBody(BaseModel):

@@ -51,10 +51,14 @@ export interface ServiceRequest {
   /** Version 6.1: first name of the staff member working on it (live from the team view) */
   assigned_to?: string | null
   completed_at?: string | null
+  /** Version 13 */
+  can_cancel?: boolean
+  can_reopen?: boolean
+  reopened?: number
 }
 
 export interface Confirmation {
-  kind: 'room_service_order' | 'late_checkout' | 'stay_extension' | 'memory_consent' | 'table_booking' | 'massage_booking' | 'room_booking' | 'big_plan'
+  kind: 'room_service_order' | 'late_checkout' | 'stay_extension' | 'memory_consent' | 'table_booking' | 'massage_booking' | 'room_booking' | 'big_plan' | 'cancel_order'
   title_de: string
   title_en: string
   details: { label_de: string; label_en: string; value: string }[]
@@ -127,6 +131,19 @@ export interface OrderSummary {
   created_at: string
   special_requests: string | null
   lines: { menu_item_id: number; name_de: string; name_en: string; quantity: number; line_total: number }[]
+}
+
+/** What the tone detector has learned from "not meant that way" (Version 13) */
+export interface ToneCheck { found: number; angry: number; alarms: number; calm: number; kept_right: number; kept: number }
+export interface ToneLearning {
+  available: boolean
+  learned: boolean
+  examples: number
+  new: number
+  needed: number
+  keep_days: number
+  latest: { text: string; at: string }[]
+  history: { at: string; accepted: boolean; reason: string; examples: number; new: ToneCheck; old: ToneCheck }[]
 }
 
 export interface SessionState {
@@ -417,7 +434,7 @@ export interface DayReport {
 }
 
 /** Simulated guest messages with ground truth and graded outcome (Version 7.2) */
-export type GuestOutcome = 'correct' | 'wrong_department' | 'missing_ticket' | 'unexpected_ticket' | 'confirmation' | 'error'
+export type GuestOutcome = 'correct' | 'wrong_department' | 'missing_ticket' | 'unexpected_ticket' | 'incomplete' | 'wrong_content' | 'confirmation' | 'error'
 export interface GuestMessage {
   id: number
   created_at: string
@@ -426,7 +443,9 @@ export interface GuestMessage {
   guest_name: string | null
   language: string
   scenario: string
-  expected: 'housekeeping' | 'maintenance' | 'front_desk' | 'none'
+  /** also 'a+b' (several wishes) and 'dialog' (the agent must ask first), Version 13 */
+  expected: string
+  kind: string | null
   message: string
   status: 'queued' | 'running' | 'done' | 'error' | 'skipped'
   answer: string
@@ -435,6 +454,10 @@ export interface GuestMessage {
   latency_ms: number | null
 }
 export interface GuestSimOverview {
+  hard_enabled: boolean
+  easy: { graded: number; correct: number }
+  hard: { graded: number; correct: number }
+  kinds: { kind: string; label: string; graded: number; correct: number }[]
   enabled: boolean
   graded: number
   correct: number
@@ -663,6 +686,8 @@ export interface RequestEvent {
     | 'joined'
     | 'declined'
     | 'escalated'
+    | 'cancelled'
+    | 'reopened'
   staff_id: number | null
   staff_name: string | null
   text: string | null
@@ -695,6 +720,7 @@ export interface TeamRequest {
   alerts: AlertInfo[]
   cleanup_suggested: boolean
   escalated: boolean
+  reopened: number
   events: RequestEvent[]
 }
 
@@ -777,6 +803,7 @@ export const teamApi = {
     postJson<StaffMember>(`/team/staff/${staffId}/autopilot`, { enabled }, 'PUT'),
   setGuests: (enabled: boolean) => postJson<HotelClock>('/team/simulation/guests', { enabled }, 'PUT'),
   guests: () => getJson<GuestSimOverview>('/team/simulation/guests'),
+  setHardGuests: (enabled: boolean) => postJson<GuestSimOverview>('/team/simulation/guests/hard', { enabled }, 'PUT'),
   report: (day?: string) => getJson<DayReport>(`/team/report${day ? `?day=${day}` : ''}`),
   breakDevice: (room: string, device: RoomDevice) => postJson<void>('/team/simulation/fault', { room, device }),
   resetSimulation: () => postJson<{ backup: string | null }>('/team/simulation/reset', {}),
@@ -841,6 +868,29 @@ export interface ShiftSuggestion {
   break_at: string | null
   text: string
 }
+/** Does an apology work? (Version 13) */
+export interface EffectGroup { key: string; label: string; n: number; again: number; share: number | null; low: number; high: number; stars: number | null; rated: number; cost: number }
+export interface GoodwillEffect { trial: boolean; running: number; enough: number; groups: [EffectGroup, EffectGroup]; state: 'too_few' | 'works' | 'unclear' | 'harms'; text: string; each: EffectGroup[] }
+/** Towels, minibar, kitchen (Version 13) */
+export interface StockItem {
+  code: string
+  name: string
+  area: 'kitchen' | 'minibar' | 'housekeeping'
+  unit: string
+  stock: number
+  target: number
+  reorder_at: number
+  incoming: number
+  per_day: number
+  days_left: number | null
+  proposal: { quantity: number; cost: number; due: string } | null
+}
+export interface StockOverview {
+  items: StockItem[]
+  orders: { id: number; name: string; unit: string; quantity: number; cost: number; ordered_at: string; due_at: string; delivered_at: string | null; staff: string | null }[]
+  laundry: { name: string; unit: string; quantity: number; due_at: string }[]
+  learning_days: number
+}
 export type Gesture = 'call' | 'drink' | 'late_checkout' | 'credit'
 /** Guests with signs of trouble (Version 12): points with reasons, and what could make up for it */
 export interface UnhappyGuest {
@@ -853,7 +903,7 @@ export interface UnhappyGuest {
   until: string
   points: number
   level: 'unhappy' | 'watch'
-  reasons: { kind: 'waiting' | 'late' | 'tone' | 'rating'; points: number; text: string; at: string; quote: string | null; signal: number | null }[]
+  reasons: { kind: 'waiting' | 'late' | 'tone' | 'rating' | 'reopened'; points: number; text: string; at: string; quote: string | null; signal: number | null }[]
   suggestion: { gesture: Gesture; why: string }
   options: { gesture: Gesture; label: string; text: string; cost: number }[]
 }
@@ -933,6 +983,10 @@ export const manageApi = {
   setShift: (staff_id: number, day: string, start: string | null, end: string | null, break_at: string | null = null) =>
     postJson<void>('/team/shifts', { staff_id, day, start, end, break_at }, 'PUT'),
   resetShift: (staffId: number, day: string) => remove(`/team/shifts/${staffId}/${day}`),
+  effect: () => getJson<GoodwillEffect>('/team/guests/effect'),
+  setTrial: (enabled: boolean) => postJson<GoodwillEffect>('/team/guests/effect/trial', { enabled }, 'PUT'),
+  stock: () => getJson<StockOverview>('/team/stock'),
+  orderSupply: (code: string, quantity: number, staff_id: number | null) => postJson<StockOverview>('/team/stock/orders', { code, quantity, staff_id }),
   guestMood: () => getJson<GuestMoodOverview>('/team/guests/mood'),
   makeUp: (bookingId: number, staff_id: number, gesture: Gesture) => postJson<GuestMoodOverview>(`/team/guests/${bookingId}/make-up`, { staff_id, gesture }),
   dismissSignal: (id: number, staff_id: number, dismissed: boolean) => postJson<GuestMoodOverview>(`/team/guests/signals/${id}/dismiss`, { staff_id, dismissed }),
@@ -1316,7 +1370,7 @@ export type AgentEvent =
   | { type: 'stopped' }
 
 /** Who gave the answer (Version 12): the model decided · facts looked up first · reviewed text · without a model */
-export type ServedFrom = 'model' | 'lookup' | 'checked' | 'command' | 'plan' | 'small' | 'fallback'
+export type ServedFrom = 'model' | 'take_back' | 'lookup' | 'checked' | 'command' | 'plan' | 'small' | 'fallback'
 
 export type AgentMode = 'workflow' | 'multi' | 'hybrid' | 'simple'
 
@@ -1725,6 +1779,11 @@ export const api = {
   guestMenu: () => getJson<GuestMenu>('/guest/menu'),
   placeOrder: (room_number: string, items: { menu_item_id: number; quantity: number }[], special_requests: string | null, expected_total: number) =>
     postJson<OrderSummary>('/guest/orders', { room_number, items, special_requests, expected_total }),
+  changeOrder: (id: number, room_number: string, items: { menu_item_id: number; quantity: number }[], special_requests: string | null, expected_total: number) =>
+    postJson<OrderSummary>(`/guest/orders/${id}`, { room_number, items, special_requests, expected_total }, 'PUT'),
+  cancelOrder: (id: number, room: string) => remove(`/guest/orders/${id}?room=${encodeURIComponent(room)}`),
+  cancelRequest: (id: number, room: string) => remove(`/guest/requests/${id}?room=${encodeURIComponent(room)}`),
+  stillThere: (id: number, room_number: string, comment: string | null) => postJson<ServiceRequest>(`/guest/requests/${id}/still-there`, { room_number, comment }),
   rateService: (room_number: string, kind: 'request' | 'order', ref: number, score: number) =>
     postJson('/guest/ratings/service', { room_number, kind, ref, score }, 'PUT'),
   rateGuestAnswer: (room_number: string | null, trace_id: string, helpful: boolean, comment?: string) =>
@@ -1782,6 +1841,9 @@ export const api = {
   // Version 8.5: own intent router – newest measurement
   routerReport: () => getJson<RouterOverview>('/evals/router'),
   // Version 8.6: learning loop – queue, review, retrain behind a gate, rollback
+  toneLearning: () => getJson<ToneLearning>('/evals/tone/learning'),
+  learnTone: () => postJson<ToneLearning & { result: { status: string; reason?: string } }>('/evals/tone/learning/run', {}),
+  resetTone: () => postJson<ToneLearning>('/evals/tone/learning/reset', {}),
   routerLearning: () => getJson<LearningOverview>('/evals/router/learning'),
   reviewExample: (id: string, action: 'accept' | 'reject' | 'reset', intent?: string) =>
     postJson<LearningCandidate>(`/evals/router/learning/${encodeURIComponent(id)}`, { action, intent }, 'PUT'),

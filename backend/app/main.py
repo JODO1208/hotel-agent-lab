@@ -228,12 +228,16 @@ async def _guest_loop(app: FastAPI, settings: Settings) -> None:
 async def _learning_loop(app: FastAPI, settings: Settings) -> None:
     """Version 8.6: the router's learning loop – every few minutes, retrain once enough new examples are accepted.
     Skipped while an evaluation runs (it would compete for the embedding model and change what is measured)."""
-    from app.agent import router_learning
+    from app.agent import router_learning, tone_learning
     from app.llm.providers import get_embeddings
 
     def run() -> dict:
         conn = connect(settings.database_path)
         try:
+            if getattr(app.state, "tone", None) is not None:  # Version 13: clicks on "not meant that way"
+                result = tone_learning.learn(settings, app.state.tone.embeddings, conn, app.state.tone)
+                if result["status"] != "waiting":
+                    log.info("Tone learning: %s – %s", result["status"], result["reason"])
             return router_learning.learn(settings, get_embeddings(settings), conn)
         finally:
             conn.close()
@@ -259,7 +263,7 @@ def _tone_listener(settings: Settings):
     from app.llm.providers import get_embeddings
 
     detector = ToneDetector.from_settings(settings, get_embeddings(settings))
-    return partial(listen, detector, connect=lambda: connect(settings.database_path)) if detector else None
+    return detector, partial(listen, detector, connect=lambda: connect(settings.database_path)) if detector else None
 
 
 def _build_speaker(settings: Settings):
@@ -319,7 +323,7 @@ def create_app(
         app.state.runner = services.runner
         app.state.chat_model = services.model
         if chat_model is None and settings.team_enabled:
-            app.state.runner.listener = await asyncio.to_thread(_tone_listener, settings)
+            app.state.tone, app.state.runner.listener = await asyncio.to_thread(_tone_listener, settings)
         app.state.warm_up = WarmUp(services.model, lambda: render_system_prompt(date.today().isoformat(), "", None, None))
         app.state.agent_mode = settings.agent_mode
         app.state.knowledge = services.knowledge
@@ -342,7 +346,7 @@ def create_app(
     production = settings.app_env == "production"
     app = FastAPI(
         title=settings.app_name,
-        version="0.34.3",
+        version="0.35.0",
         lifespan=lifespan,
         # Interactive docs reveal the whole API surface – development only.
         docs_url=None if production else "/docs",

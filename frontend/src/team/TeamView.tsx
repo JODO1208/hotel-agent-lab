@@ -35,6 +35,7 @@ import { DayReportView } from './DayReportView'
 import { DashboardView } from './DashboardView'
 import { EmergencyPanel } from './EmergencyPanel'
 import { GuestMoodView } from './GuestMoodView'
+import { StockView } from './StockView'
 import { ProactivePanel } from './ProactivePanel'
 import { HandoverView } from './HandoverView'
 import { HotelPlan } from './HotelPlan'
@@ -86,7 +87,7 @@ function readStaffId(): number | null {
 }
 
 const TITLE: Record<TeamPage, string> = {
-  overview: 'Leitstand', tasks: 'Aufgaben', plan: 'Hotelplan', guests: 'Gästestimmung', forecast: 'Prognose & Preise', shifts: 'Schichtplan', handover: 'Übergabe & Wartung', report: 'Tagesbericht',
+  overview: 'Leitstand', tasks: 'Aufgaben', plan: 'Hotelplan', guests: 'Gästestimmung', stock: 'Vorräte', forecast: 'Prognose & Preise', shifts: 'Schichtplan', handover: 'Übergabe & Wartung', report: 'Tagesbericht',
 }
 const SHOW_DONE_HOURS = 24
 
@@ -374,6 +375,8 @@ export function TeamView({ page: tab, onPage: setTab }: { page: TeamPage; onPage
         <ShiftPlanView version={changes} />
       ) : tab === 'guests' ? (
         <GuestMoodView me={me} staff={staff} version={changes} />
+      ) : tab === 'stock' ? (
+        <StockView me={me} version={changes} />
       ) : tab === 'forecast' ? (
         <ForecastView version={changes} />
       ) : tab === 'handover' ? (
@@ -567,6 +570,7 @@ function Column({
                   {r.priority !== 'normal' && r.priority !== 'low' && (
                     <span className={`chip ${PRIORITY[r.priority].cls}`}>{PRIORITY[r.priority].label}</span>
                   )}
+                  {r.reopened > 0 && r.status !== 'done' && <span className="chip bg-alert-soft text-alert">Problem noch da</span>}
                   {r.escalated && r.status !== 'done' && <span className="chip bg-alert text-onfill">Eskaliert</span>}
                   {r.open_question && <MessageCircleQuestion className="size-3.5 text-brass" aria-label="Rückfrage offen" />}
                   {r.alerts.some((a) => a.status === 'pending') && <Bell className="size-3.5 text-alert" aria-label="Alarm läuft" />}
@@ -798,6 +802,8 @@ function EventLine({ e, onOpen }: { e: RequestEvent; onOpen: (id: number) => voi
     answer: 'Antwort der Rezeption',
     alerted: 'alarmiert',
     escalated: 'Eskalation',
+    cancelled: 'Zurückgenommen',
+    reopened: 'Wieder geöffnet',
     joined: 'hilft mit (Alarm angenommen)',
     declined: 'Alarm abgelehnt',
   }

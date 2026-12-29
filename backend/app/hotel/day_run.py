@@ -21,12 +21,13 @@ Ask = Callable[[dict], Awaitable[tuple[str, str, str | None, str | None, float]]
 
 
 async def run_day(conn: sqlite3.Connection, ask: Ask, day: date, start: time = time(6, 0), end: time = time(23, 30),
-                  step_minutes: int = 5, escalation_minutes: float = 2.0,
+                  step_minutes: int = 5, escalation_minutes: float = 2.0, hard: bool = False,
                   on_message: Callable[[dict, dict], None] | None = None) -> None:
     clock.set_speed(conn, 0)  # nothing moves unless we move it
     clock.set_time(conn, datetime.combine(day, start))
     staff_sim.set_enabled(conn, True)
     guest_sim.set_enabled(conn, True)
+    guest_sim.set_hard(conn, hard)  # Version 13: off, so that a day stays comparable with the earlier measurements
     now, stop = datetime.combine(day, start), datetime.combine(day, end)
     while now <= stop:
         clock.set_time(conn, now)

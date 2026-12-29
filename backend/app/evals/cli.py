@@ -70,6 +70,7 @@ def main() -> None:
     b.add_argument("--cases", nargs="*")
     d = sub.add_parser("day", help="simulate a whole hotel day (staff + guests) per architecture, with daily report")
     d.add_argument("--modes", default="workflow,hybrid")
+    d.add_argument("--hard", action="store_true", help="Version 13: a third of the guests write with typos, in dialect, several wishes")
     d.add_argument("--model")
     d.add_argument("--date", type=lambda v: datetime.strptime(v, "%Y-%m-%d").date(), help="hotel day (default: today)")
     d.add_argument("--from", dest="start", default="06:00")
@@ -240,7 +241,7 @@ async def _simulate_days(args, settings) -> None:
                       f"{message['scenario']:<20} {graded['outcome']:<18} {', '.join(graded['departments']) or '–'}")
 
             await run_day(conn, ask, day, time.fromisoformat(args.start), time.fromisoformat(args.end),
-                          escalation_minutes=settings.alert_escalation_minutes, on_message=progress)
+                          escalation_minutes=settings.alert_escalation_minutes, hard=args.hard, on_message=progress)
             report = day_report.build(conn, day)
             conn.close()
             reports[mode] = report

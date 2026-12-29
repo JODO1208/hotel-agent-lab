@@ -33,6 +33,7 @@ from pathlib import Path
 import numpy as np
 
 from app.agent.router import LinearRouter, base_id as base_fingerprint, cross_validate, holdout_set, test_set, training_set
+from app.hotel.hard_guests import HARD  # Version 13: test sentences as well
 
 log = logging.getLogger("hotel_agent_lab.router_learning")
 _LOCK = threading.RLock()
@@ -81,7 +82,7 @@ class LearningStore:
     @staticmethod
     def _protected() -> tuple[set[str], set[str]]:
         return ({_norm(t) for t, _ in training_set()},
-                {_norm(x["text"]) for x in test_set() + holdout_set()})
+                {_norm(x["text"]) for x in test_set() + holdout_set()} | {_norm(turn) for h in HARD for texts in h.texts.values() for t in texts for turn in t.split("\n")})
 
     def _skip(self, data: dict, reason: str) -> None:
         data["skipped"][reason] = data["skipped"].get(reason, 0) + 1

@@ -83,11 +83,13 @@ def reasons(conn: sqlite3.Connection) -> dict[int, list[dict]]:
         if points > 0 and (kind == "waiting" or at > settled.get(booking, "")):
             out.setdefault(booking, []).append({"kind": kind, "points": points, "text": text, "at": at, "quote": quote, "signal": signal})
 
-    for r in conn.execute("""SELECT s.booking_id, s.category, s.status, s.priority, s.created_at, s.completed_at FROM service_requests s
+    for r in conn.execute("""SELECT s.booking_id, s.category, s.status, s.priority, COALESCE(s.reopened_at, s.created_at) AS created_at, s.completed_at, s.reopened, s.reopened_at FROM service_requests s
                              JOIN bookings b ON b.id = s.booking_id AND b.status = 'checked_in'
-                             WHERE s.category NOT IN ('departure_cleaning', 'cleaning', 'goodwill') AND s.created_by != 'staff'
+                             WHERE (s.category NOT IN ('departure_cleaning', 'cleaning', 'goodwill') OR s.reopened > 0) AND s.created_by != 'staff'
                              AND (s.status IN ('open', 'in_progress') OR (s.status = 'done' AND s.completed_at >= ?))""", (since,)):
         what = CATEGORY.get(r["category"], "Anliegen")
+        if r["reopened"] and r["reopened_at"] >= since:
+            add(r["booking_id"], "reopened", min(50, 30 * r["reopened"]), f"Problem war nach „erledigt“ noch da: {what}", r["reopened_at"])
         if r["status"] == "done":
             took = emergency.net_minutes(r["created_at"], r["completed_at"], spans) or 0
             add(r["booking_id"], "late", 0 if took < 90 else 15, f"Erst nach {_hours(took)} erledigt: {what}", r["completed_at"])
@@ -186,6 +188,9 @@ def dismiss(conn: sqlite3.Connection, signal_id: int, staff_id: int, dismissed: 
     found = conn.execute("UPDATE guest_signals SET dismissed_by = ? WHERE id = ?", (staff_id if dismissed else None, signal_id)).rowcount
     if not found:
         raise ServiceError("gone", "Diese Nachricht gibt es nicht mehr.")
+    from app.agent import tone_learning
+
+    tone_learning.note(conn, signal_id, conn.execute("SELECT quote FROM guest_signals WHERE id = ?", (signal_id,)).fetchone()[0], dismissed)
     conn.commit()
     changes.bump()
     return overview(conn)
@@ -223,6 +228,9 @@ def make_up(conn: sqlite3.Connection, booking_id: int, gesture: str, staff_id: i
             (now, f"makeup:{booking_id}:{gesture}:{now}", booking_id, booking.room_number, lang, json.dumps(facts, ensure_ascii=False), staff_id, now)).lastrowid
     conn.execute("INSERT INTO goodwill (booking_id, created_at, gesture, cost, reasons, staff_id, message_id) VALUES (?, ?, ?, ?, ?, ?, ?)",
                  (booking_id, now, gesture, cost, json.dumps([s["text"] for s in signs], ensure_ascii=False), staff_id, message_id))
+    from app.hotel import effect
+
+    effect.gesture_made(conn, booking_id, gesture, cost, min(100, sum(s["points"] for s in signs)))
     if gesture == "late_checkout":
         conn.execute("UPDATE bookings SET late_checkout_until = ? WHERE id = ?", (LATE_UNTIL, booking_id))
         repo._log_change(conn, booking_id, "late_checkout", {"until": LATE_UNTIL, "goodwill": True}, 0)

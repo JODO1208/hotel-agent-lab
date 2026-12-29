@@ -44,16 +44,16 @@ def test_feedback_api_and_source_message_from_chat(make_client):
     from tests.fake_model import answer, scripted, tool_call
 
     client = make_client(scripted(
-        tool_call("create_service_request", {"department": "housekeeping", "category": "tv",
-                                             "description": "TV kaputt", "priority": "normal"}),
+        tool_call("create_service_request", {"department": "housekeeping", "category": "picture",
+                                             "description": "Bild schief", "priority": "normal"}),
         answer("Ich habe eine Anfrage erstellt."), intent="housekeeping"))
-    sse_events(client.post("/api/chat", json={"message": "Der Fernseher in meinem Zimmer ist kaputt.",
+    sse_events(client.post("/api/chat", json={"message": "Das Bild in meinem Zimmer hängt schief.",
                                                "room_number": "208", "session_id": "fb"}))
-    req = next(r for r in client.get("/api/team/requests").json() if r["description"] == "TV kaputt")
+    req = next(r for r in client.get("/api/team/requests").json() if r["description"] == "Bild schief")
     staff = client.get("/api/team/staff").json()
     hk = next(s for s in staff if s["department"] == "housekeeping")
     client.post(f"/api/team/requests/{req['id']}/reassign", json={"staff_id": hk["id"], "department": "maintenance"})
     data = client.get("/api/lab/feedback").json()
-    assert data["items"][0]["source_message"] == "Der Fernseher in meinem Zimmer ist kaputt."
+    assert data["items"][0]["source_message"] == "Das Bild in meinem Zimmer hängt schief."
     assert client.post(f"/api/lab/feedback/{req['id']}/case").json()["expect"]["tickets_all"] == ["maintenance"]
     assert client.post("/api/lab/feedback/999999/case").status_code == 404

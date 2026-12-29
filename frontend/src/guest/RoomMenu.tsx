@@ -1,9 +1,10 @@
 import { ArrowLeft, Check, Minus, Plus, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { api, ApiError, type GuestMenu, type MenuItem } from '../lib/api'
+import { api, ApiError, type GuestMenu, type MenuItem, type OrderSummary } from '../lib/api'
 import { type Cart, change, count, type DietFilter, lines, matches, total } from '../lib/cart'
 import { allergenLabel, GUEST_TEXT } from '../lib/guestText'
 import { type Lang, localeOf } from '../lib/i18n'
+import { takeBackText } from '../lib/takeBackText'
 
 const ORDER = ['starter', 'main', 'snack', 'dessert', 'drink', 'breakfast']
 const FILTERS: DietFilter[] = ['all', 'vegetarian', 'vegan', 'gluten_free']
@@ -12,14 +13,16 @@ const FILTERS: DietFilter[] = ['all', 'vegetarian', 'vegan', 'gluten_free']
  * Room-service menu with a cart (Version 10.2) – the quick way without the agent. Two steps like in the chat:
  * choose, then check and order. A native <dialog> brings focus handling and Escape for free.
  */
-export function RoomMenu({ room, lang, onClose, onOrdered }: { room: string; lang: Lang; onClose: () => void; onOrdered: () => void }) {
+/** With `order` (Version 13) an existing order is changed instead of a new one placed. */
+export function RoomMenu({ room, lang, order: existing, onClose, onOrdered }: { room: string; lang: Lang; order?: OrderSummary; onClose: () => void; onOrdered: () => void }) {
+  const x = takeBackText(lang)
   const g = GUEST_TEXT[lang]
   const ref = useRef<HTMLDialogElement>(null)
   const [menu, setMenu] = useState<GuestMenu | null>(null)
   const [filter, setFilter] = useState<DietFilter>('all')
-  const [cart, setCart] = useState<Cart>({})
-  const [wish, setWish] = useState('')
-  const [step, setStep] = useState<'choose' | 'review' | 'done'>('choose')
+  const [cart, setCart] = useState<Cart>(() => Object.fromEntries((existing?.lines ?? []).map((l) => [l.menu_item_id, l.quantity])))
+  const [wish, setWish] = useState(existing?.special_requests ?? '')
+  const [step, setStep] = useState<'choose' | 'review' | 'done'>(existing ? 'review' : 'choose')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -30,7 +33,10 @@ export function RoomMenu({ room, lang, onClose, onOrdered }: { room: string; lan
     return () => dialog?.close()
   }, [lang])
 
-  const items = menu?.items ?? []
+  // What the guest already has in the order stays choosable, even if it was the last portion
+  const own: MenuItem[] = (existing?.lines ?? []).filter((l) => menu && !menu.items.some((i) => i.id === l.menu_item_id))
+    .map((l) => ({ id: l.menu_item_id, category: 'main', name_de: l.name_de, name_en: l.name_en, description_de: '', description_en: '', price: l.line_total / l.quantity, allergens: [], tags: [] }))
+  const items = [...(menu?.items ?? []), ...own]
   const money = (n: number) => n.toLocaleString(localeOf(lang), { style: 'currency', currency: 'EUR' })
   const name = (i: MenuItem) => (lang === 'de' ? i.name_de : i.name_en) // the menu exists in German and English
   const visible = items.filter((i) => matches(i, filter))
@@ -40,13 +46,15 @@ export function RoomMenu({ room, lang, onClose, onOrdered }: { room: string; lan
     setBusy(true)
     setError(null)
     try {
-      await api.placeOrder(room, lines(cart, items).map((l) => ({ menu_item_id: l.item.id, quantity: l.quantity })), wish.trim() || null, sum)
+      const chosen = lines(cart, items).map((l) => ({ menu_item_id: l.item.id, quantity: l.quantity }))
+      if (existing) await api.changeOrder(existing.id, room, chosen, wish.trim() || null, sum)
+      else await api.placeOrder(room, chosen, wish.trim() || null, sum)
       setStep('done')
       onOrdered()
     } catch (err) {
       const code = err instanceof ApiError ? err.code : undefined
       setError(g.errors[code as keyof typeof g.errors] ?? g.errors.other)
-      if (code === 'price_changed' || code === 'closed') api.guestMenu().then(setMenu).catch(() => undefined)
+      if (code === 'price_changed' || code === 'closed' || code === 'sold_out') api.guestMenu().then(setMenu).catch(() => undefined)
     } finally {
       setBusy(false)
     }
@@ -91,7 +99,7 @@ export function RoomMenu({ room, lang, onClose, onOrdered }: { room: string; lan
             </button>
           )}
           <div className="min-w-0 flex-1">
-            <h2 id="menu-title" className="font-serif text-2xl">{step === 'review' ? g.cart : g.menu}</h2>
+            <h2 id="menu-title" className="font-serif text-2xl">{step === 'choose' ? g.menu : existing ? x.changeOrder : g.cart}</h2>
             {menu && <p className="text-xs text-muted">{g.menuHours(menu.hours)}</p>}
           </div>
           <button type="button" onClick={onClose} aria-label={g.close} className="-mr-2 rounded-lg p-2 text-muted hover:text-ink">
@@ -105,8 +113,8 @@ export function RoomMenu({ room, lang, onClose, onOrdered }: { room: string; lan
         {step === 'done' ? (
           <div className="grid flex-1 place-content-center justify-items-center gap-3 px-6 text-center" role="status">
             <span className="grid size-14 place-items-center rounded-full bg-ok-soft text-ok"><Check className="size-7" aria-hidden /></span>
-            <p className="font-serif text-xl">{g.thanksOrder}</p>
-            <p className="text-sm text-muted">{g.eta}</p>
+            <p className="font-serif text-xl">{existing ? x.changed : g.thanksOrder}</p>
+            {!existing && <p className="text-sm text-muted">{g.eta}</p>}
             <button type="button" onClick={onClose} className="btn btn-primary mt-2">{g.close}</button>
           </div>
         ) : step === 'review' ? (
@@ -181,9 +189,9 @@ export function RoomMenu({ room, lang, onClose, onOrdered }: { room: string; lan
               <span className="block text-xs text-muted">{g.total}</span>
               <span className="text-lg font-semibold tabular-nums">{money(sum)}</span>
             </p>
-            <button type="button" disabled={count(cart) === 0 || busy || !menu?.open} onClick={() => (step === 'choose' ? setStep('review') : void order())}
+            <button type="button" disabled={count(cart) === 0 || busy || !(menu?.open || (existing && menu))} onClick={() => (step === 'choose' ? setStep('review') : void order())}
               className="btn btn-primary !px-5 !py-2.5 !text-sm">
-              {step === 'choose' ? `${g.review}${count(cart) ? ` (${count(cart)})` : ''}` : g.order}
+              {step === 'choose' ? `${g.review}${count(cart) ? ` (${count(cart)})` : ''}` : existing ? x.saveChange : g.order}
             </button>
           </footer>
         )}

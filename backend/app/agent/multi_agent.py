@@ -52,6 +52,9 @@ from app.agent.workflow import (
     _handover_text,
     create_emergency_ticket,
     create_ticket,
+    TAKE_BACK_GUIDE,
+    extra_tools,
+    unbacked_cancel_problem,
     is_clarifying_question,
     question_is_no_excuse,
     simulated_claim_problem,
@@ -68,6 +71,7 @@ from app.agent.workflow import (
     ROOM_SERVICE_BLOCKED,
 )
 from app.agent.stated import missing_detail, wrong_day
+from app.agent.wishes import reading_hint, settled
 from app.config import Settings
 
 log = logging.getLogger("hotel_agent_lab.multi_agent")
@@ -172,6 +176,9 @@ def build_multi_agent(model: BaseChatModel, settings: Settings, checkpointer: Ba
         system += (f"\nYou are the {spec.title_en} specialist. Handle ONLY this task: {task['request']}\n"
                    f"{spec.guide}\nOther parts of the guest's message are handled by colleagues – do not mention "
                    f"them. {answer_language_rule(state.get('language'))}")
+        extra = extra_tools(state["messages"], ctx.room_number)
+        system += TAKE_BACK_GUIDE if extra else ""
+        system += reading_hint(task["request"])
         if state.get("validation_feedback"):
             system += f"\nImportant correction: {state['validation_feedback']}"
         # Earlier turns for context, but the latest guest message is replaced by THIS task only –
@@ -179,7 +186,7 @@ def build_multi_agent(model: BaseChatModel, settings: Settings, checkpointer: Ba
         history = [m for m in state["messages"][:-1]
                    if isinstance(m, (HumanMessage, AIMessage)) and not getattr(m, "tool_calls", None)]
         history.append(HumanMessage(content=task["request"]))
-        tools = [TOOLS_BY_NAME[n] for n in spec.tools]
+        tools = [TOOLS_BY_NAME[n] for n in dict.fromkeys((*spec.tools, *extra))]
         response = await model.bind_tools(tools).ainvoke([SystemMessage(system), *history, *state.get("scratch", [])])
         return {"scratch": [response], "model_calls": state.get("model_calls", 0) + 1}
 
@@ -193,7 +200,7 @@ def build_multi_agent(model: BaseChatModel, settings: Settings, checkpointer: Ba
         tool_msgs = _scratch_tools(scratch)
         is_question = is_clarifying_question(answer)
         created = any(m.name == "create_service_request" and m.status != "error" for m in tool_msgs)
-        status_check = any(m.name == "get_my_service_requests" and m.status != "error" for m in tool_msgs)
+        status_check = any(m.name in ("get_my_service_requests", "cancel_order_or_request", "change_room_service_order") and m.status != "error" for m in tool_msgs) or settled(task["request"])
         room = runtime.context.room_number
         problem = None
         if not answer:
@@ -209,6 +216,7 @@ def build_multi_agent(model: BaseChatModel, settings: Settings, checkpointer: Ba
                        or foreign_script_problem(answer, state.get("messages", []))
                        or unbacked_claim_problem(answer, tool_msgs)
                        or unbacked_order_problem(answer, tool_msgs)
+                       or unbacked_cancel_problem(answer, tool_msgs)
                        or invented_place_problem(answer, state.get("messages", []), runtime.context)
                        or unknown_price_problem(answer, tool_msgs, state.get("messages", []), halves=bool(state.get("retried")))
                        or unsupported_time_problem(answer, tool_msgs, state.get("messages", [])))
@@ -261,7 +269,7 @@ def build_multi_agent(model: BaseChatModel, settings: Settings, checkpointer: Ba
         task = _current(state)
         name = request.tool_call["name"]
         scratch = state.get("scratch", [])
-        allowed = SPECIALISTS[task["agent"]].tools if task else ()
+        allowed = (*SPECIALISTS[task["agent"]].tools, *extra_tools(state.get("messages", []), request.runtime.context.room_number)) if task else ()
         if name not in allowed:
             return ToolMessage(content=f"Error: tool '{name}' is not available for this specialist.",
                                tool_call_id=request.tool_call["id"], name=name, status="error")

@@ -5,6 +5,37 @@ Neueste Einträge oben.
 
 ---
 
+## 2026-12-29 – Version 13 (0.35.0): Ein Gast darf es sich anders überlegen
+
+### Anlass
+203 von 204 simulierten Nachrichten waren richtig beantwortet. Das sagte mehr über die Nachrichten als über den Agenten. Außerdem fehlte alles, was nach „bestellt“ und „erledigt“ kommt: ändern, stornieren, widersprechen.
+
+### Was gebaut wurde
+- **Stornieren und ändern** (`app/hotel/take_back.py`): per Klick oder im Chat, solange niemand angefangen hat. Die Bedingung steht im SQL-Befehl selbst (`WHERE status = 'placed'`). So gewinnt genau einer, wenn Küche und Gast gleichzeitig klicken.
+- **„Problem ist noch da“:** Der alte Auftrag wird wieder geöffnet, eine Stufe dringender, und zählt im Stimmungsbarometer. Ein neuer Auftrag hätte die Vorgeschichte verloren.
+- **Vorräte** (`stock.py`): Jede Bewegung steht in einem Buch. Ausverkauftes verschwindet aus der Karte, und das Team bekommt Vorschläge zum Nachbestellen.
+- **Wirkt die Entschuldigung?** (`effect.py`): Eine Münze entscheidet, welcher simulierte Gast eine Geste bekommt. Ohne Münze bekämen nur die Verärgertsten etwas, und die Geste sähe schädlich aus. Ein Urteil gibt es erst ab 20 Fällen je Gruppe. Die simulierten Gäste sind so gebaut, dass Gesten wirken: Geprüft wird die Auswertung, nicht der Mensch.
+- **Stimmungserkennung lernt mit** (`tone_learning.py`): Jeder Klick auf „War nicht so gemeint“ ist ein Beispiel. Eine neue Version gilt nur, wenn sie nirgends schlechter und irgendwo besser ist. Mein erster Versuch mit sechs erfundenen Beispielen wurde zu Recht verworfen: weniger Fehlalarme (1 statt 3), aber 4 verärgerte Gäste mehr übersehen.
+- **Schwierige Gäste** (`hard_guests.py`): Tippfehler, Dialekt, gemischte Sprachen, Umentscheiden, mehrere Wünsche, Bedingungen, Umschreibungen, mehrere Nachrichten. Bewertet wird der Zustand am Ende, jede Art für sich.
+
+### Messung mit dem echten Modell
+- Schwierige Nachrichten, erster Durchlauf: **60 von 83** richtig. Nach den Regeln unten: **75 von 83**. Vier der acht Fehler waren Zeitüberschreitungen auf einem ausgelasteten Rechner, einzeln wiederholt bestanden sie. Diese zweite Zahl ist geschönt, denn an diesen Sätzen habe ich die Regeln gebaut.
+- Ehrlicher sind 24 neue Sätze beim ersten Versuch: **17 richtig**.
+- Standardprüfung: **58 von 60**. Auch diese beiden Fehler waren Zeitüberschreitungen und bestanden bei der Wiederholung.
+
+### Was die schwierigen Gäste gefunden haben
+- „Ach, lassen Sie, ich habe noch welche gefunden“ legte einen **zweiten** Auftrag an, statt den ersten zu stornieren. Das Sicherheitsnetz „versprochen, aber kein Auftrag“ war selbst der Fehler.
+- „Der Wasserhahn tropft, und Shampoo fehlt“ erreichte nur ein Team, versprochen wurde beides. Jetzt informiert der Code das vergessene Team.
+- „Erst nach 20 Uhr“ fehlte im Auftrag. Das Housekeeping hätte das Baby geweckt.
+- „Wie in der Sauna, obwohl die Klimaanlage läuft“: Der Agent drehte am Regler, statt die Technik zu rufen.
+
+### Erkenntnisse
+- Ein Test, den alle bestehen, misst nichts mehr.
+- Jedes Sicherheitsnetz braucht eine Ausnahme für „Es hat sich erledigt“.
+- **Bekannte Schwäche:** „Einen Burger, aber nur unter 25 Euro“ führt oft zu einer Rückfrage statt direkt zur Bestellbestätigung. Das kostet eine Nachricht, bestellt aber nichts Falsches. Und „Ah, e il riscaldamento resta freddo“ dreht noch am Regler, statt die Technik zu rufen.
+
+---
+
 ## 2026-12-29 – Version 12.15 (0.34.3): Vier bekannte Schwächen
 
 **1. Notbetrieb ohne Sprachmodell.** Er fragte bisher nur: Steht ein Fragezeichen da? Damit war „Könnten Sie mir Handtücher bringen?“ eine Frage, und niemand brachte Handtücher. Neu ist `app/agent/wishes.py`: Ein Wunsch nennt etwas, das das Hotel **tun** soll, eine Frage will eine **Tatsache** wissen.

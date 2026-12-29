@@ -227,6 +227,7 @@ hotel-agent-lab/
   - [x] 12.13 Guest mood that listens (0.34.1): three levels (calm, upset, furious) instead of one, false alarms on everyday sentences down from 23 of 260 to 1 of 130; annoyed and furious simulated guests in five languages; a promise followed by a question no longer hides a missing request
   - [x] 12.14 Clearer texts (0.34.2): room-service orders say that the amount goes on the room bill; the guest mood page has its own choice of who decides for the front desk
   - [x] 12.15 Known weaknesses (0.34.3): polite wishes reach the right team without a model, the hotel writes in the language the guest uses, cleaning complaints go to housekeeping, "not meant that way" in the guest mood view
+- [x] **Version 13 – Guests may change their mind** (0.35.0): cancel or change orders and requests, "the problem is still there", stock with reorder proposals, a coin trial on whether apologies work, a tone detector that learns from corrections, and harder simulated guests (typos, dialect, mixed languages, several wishes)
 
 </details>
 

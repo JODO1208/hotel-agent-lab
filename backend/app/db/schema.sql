@@ -137,6 +137,8 @@ CREATE TABLE IF NOT EXISTS service_requests (
     resolution_note     TEXT,                                       -- internal, never shown to the guest
     completed_at        TEXT,
     people_needed       INTEGER NOT NULL DEFAULT 1 CHECK (people_needed BETWEEN 1 AND 3),
+    reopened            INTEGER NOT NULL DEFAULT 0,   -- Version 13: the guest said "the problem is still there", how often
+    reopened_at         TEXT,
     source_message      TEXT            -- Version 6.2: the guest's own words (for routing feedback / eval cases)
 );
 
@@ -176,7 +178,8 @@ CREATE TABLE IF NOT EXISTS request_events (
     staff_id            INTEGER REFERENCES staff(id),   -- NULL = created by the AI / the system
     kind                TEXT NOT NULL CHECK (kind IN ('created', 'claimed', 'released', 'completed', 'reassigned',
                                                       'follow_up', 'question', 'answer', 'alerted',
-                                                      'joined', 'declined', 'escalated')),
+                                                      'joined', 'declined', 'escalated',
+                                                      'cancelled', 'reopened')),
     text                TEXT,
     from_department     TEXT,
     to_department       TEXT,
@@ -260,6 +263,8 @@ CREATE TABLE IF NOT EXISTS simulation (
     arrivals_done_on    TEXT,               -- check-in (15:00) of this day has run
     guests              INTEGER NOT NULL DEFAULT 0,  -- Version 7.2: simulated guests write to the agent
     guests_until        TEXT,               -- hotel time up to which guest messages were generated
+    guests_hard         INTEGER NOT NULL DEFAULT 1,  -- Version 13: some of them write as real guests do (hard_guests.py)
+    goodwill_trial      INTEGER NOT NULL DEFAULT 0,  -- Version 13: a coin decides which unhappy guests get a gesture
     last_seen_at        TEXT                -- Version 7.9: heartbeat of the hotel loop (pause detection)
 );
 
@@ -502,4 +507,64 @@ CREATE TABLE IF NOT EXISTS door_events (
     booking_id          INTEGER REFERENCES bookings(id),
     at                  TEXT NOT NULL,
     result              TEXT NOT NULL CHECK (result IN ('opened', 'failed'))
+);
+
+-- Stock (Version 13). `moves` is the ledger: every use, delivery and return with its reason; `stock` is the running total.
+CREATE TABLE IF NOT EXISTS supplies (
+    code                TEXT PRIMARY KEY,   -- 'towel' | 'menu:12' (portions of a dish)
+    name                TEXT NOT NULL,
+    area                TEXT NOT NULL CHECK (area IN ('housekeeping', 'minibar', 'kitchen')),
+    unit                TEXT NOT NULL,
+    cost                REAL NOT NULL,      -- purchase price per unit
+    target              INTEGER NOT NULL,   -- fill up to
+    reorder_at          INTEGER NOT NULL,   -- propose an order at or below
+    washable            INTEGER NOT NULL DEFAULT 0,  -- comes back from the laundry
+    stock               INTEGER NOT NULL CHECK (stock >= 0),
+    menu_item_id        INTEGER UNIQUE REFERENCES menu_items(id)
+);
+CREATE TABLE IF NOT EXISTS supply_moves (
+    id                  INTEGER PRIMARY KEY,
+    code                TEXT NOT NULL REFERENCES supplies(code),
+    created_at          TEXT NOT NULL,
+    delta               INTEGER NOT NULL,
+    reason              TEXT NOT NULL,
+    ref                 TEXT                -- 'order:12' | 'request:7' | 'restaurant:2026-12-29T19' | 'delivery:3'
+);
+CREATE INDEX IF NOT EXISTS idx_supply_moves_code ON supply_moves(code, created_at);
+CREATE INDEX IF NOT EXISTS idx_supply_moves_ref ON supply_moves(ref);
+CREATE TABLE IF NOT EXISTS supply_orders (
+    id                  INTEGER PRIMARY KEY,
+    code                TEXT NOT NULL REFERENCES supplies(code),
+    kind                TEXT NOT NULL CHECK (kind IN ('order', 'laundry')),
+    quantity            INTEGER NOT NULL CHECK (quantity > 0),
+    cost                REAL NOT NULL DEFAULT 0,
+    ordered_at          TEXT NOT NULL,
+    due_at              TEXT NOT NULL,
+    delivered_at        TEXT,
+    staff_id            INTEGER REFERENCES staff(id)
+);
+
+-- Does an apology work? (Version 13) One row per episode of trouble, with or without a gesture, and what happened in the 24 hours after.
+CREATE TABLE IF NOT EXISTS mood_episodes (
+    id                  INTEGER PRIMARY KEY,
+    booking_id          INTEGER NOT NULL REFERENCES bookings(id),
+    started_at          TEXT NOT NULL,
+    points              INTEGER NOT NULL,
+    arm                 TEXT CHECK (arm IN ('gesture', 'nothing')),  -- decided by the coin of the trial; NULL = people decided
+    gesture             TEXT,
+    cost                REAL NOT NULL DEFAULT 0,
+    counted_from        TEXT,               -- when the 24 hours began: at the gesture, or when it was clear that there is none
+    again_at            TEXT,               -- first new sign of trouble after that
+    stars               REAL,               -- average of the ratings after that
+    closed_at           TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_mood_episodes_booking ON mood_episodes(booking_id);
+
+-- What the tone detector learns from (Version 13): only the sentence, without room or booking; deleted after 90 days.
+CREATE TABLE IF NOT EXISTS tone_examples (
+    id                  INTEGER PRIMARY KEY,
+    signal_id           INTEGER UNIQUE,     -- to take it back
+    created_at          TEXT NOT NULL,
+    text                TEXT NOT NULL,
+    label               TEXT NOT NULL CHECK (label IN ('calm', 'upset', 'furious'))
 );

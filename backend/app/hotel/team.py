@@ -101,6 +101,7 @@ class TeamRequest(BaseModel):
     team: list[str] = Field(default_factory=list)  # assignee + staff who accepted an alert
     alerts: list[AlertInfo] = Field(default_factory=list)
     cleanup_suggested: bool = False  # repair that probably leaves dirt -> pre-tick "request cleaning"
+    reopened: int = 0  # Version 13: the guest said "the problem is still there"
     escalated: bool = False  # Version 6.3: nobody accepted in time – lead / shift lead was alerted
     events: list[RequestEvent] = Field(default_factory=list)
 
@@ -275,6 +276,9 @@ def complete(conn: sqlite3.Connection, request_id: int, staff_id: int, note: str
     if req.department == "housekeeping" and req.category in ("departure_cleaning", "cleaning"):
         # Version 6.4: the room is ready for the next guest
         conn.execute("UPDATE rooms SET cleaning_status = 'clean' WHERE number = ?", (req.room_number,))
+    from app.hotel import stock
+
+    stock.request_done(conn, request_id, req.category, req.department, req.description)
     log_event(conn, request_id, "completed", staff.id, note)
     conn.commit()
     if req.category == "fire_damage":  # Version 8.1: repaired after the fire drill – the room needs a cleaning first
@@ -382,7 +386,8 @@ def advance_order(conn: sqlite3.Connection, order_id: int, staff_id: int) -> dic
     nxt = ORDER_FLOW.get(row["status"])
     if nxt is None:
         raise TeamError(f"Order is already {row['status']}.")
-    conn.execute("UPDATE room_service_orders SET status = ? WHERE id = ?", (nxt, order_id))
+    if conn.execute("UPDATE room_service_orders SET status = ? WHERE id = ? AND status = ?", (nxt, order_id, row["status"])).rowcount == 0:
+        raise TeamError("Somebody else has just changed this order.")  # Version 13: e.g. the guest cancelled it in the same second
     conn.commit()
     changes.bump()
     return next(o for o in list_kitchen_orders(conn) if o["id"] == order_id)
@@ -719,7 +724,8 @@ def escalate_overdue(conn: sqlite3.Connection, minutes: float, now: datetime | N
     escalated: list[int] = []
     rows = conn.execute("""
         SELECT r.id, r.department, r.people_needed, MIN(a.created_at) AS first_alert,
-               (SELECT COUNT(*) FROM request_events e WHERE e.request_id = r.id AND e.kind = 'escalated') AS level,
+               (SELECT COUNT(*) FROM request_events e WHERE e.request_id = r.id AND e.kind = 'escalated'
+                AND e.id > COALESCE((SELECT MAX(o.id) FROM request_events o WHERE o.request_id = r.id AND o.kind = 'reopened'), 0)) AS level,
                (SELECT COUNT(*) FROM alerts x WHERE x.request_id = r.id AND x.status = 'accepted') AS accepted
         FROM service_requests r JOIN alerts a ON a.request_id = r.id
         WHERE r.status IN ('open', 'in_progress') AND a.status = 'pending'

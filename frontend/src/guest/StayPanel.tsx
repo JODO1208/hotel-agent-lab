@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { ExplainButton } from '../components/ExplainDrawer'
 import { api, type Facility, type StayOverview } from '../lib/api'
 import type { ExplainTopic } from '../lib/explain'
+import { ServiceActions } from './ServiceActions'
 import { ServiceProgress } from './ServiceProgress'
 import { intentLabel, type Lang, localeOf, t } from '../lib/i18n'
 import { st } from '../lib/stayText'
@@ -84,6 +85,7 @@ export function StayPanel({ stay, lang, learning, onExplain, onChanged }: Props)
                     #{o.id} · {o.total.toLocaleString(localeOf(lang), { style: 'currency', currency: 'EUR' })} · {new Date(o.created_at).toLocaleTimeString(localeOf(lang), { hour: '2-digit', minute: '2-digit' })}
                   </span>
                   <ServiceProgress kind="order" id={o.id} status={o.status} room={stay.room_number} rating={stay.ratings[`order:${o.id}`]} lang={lang} onRated={onChanged} />
+                  <ServiceActions order={o} room={stay.room_number} lang={lang} onChanged={onChanged} />
                 </span>
               </li>
             ))}
@@ -153,6 +155,7 @@ export function StayPanel({ stay, lang, learning, onExplain, onChanged }: Props)
                   ) : (
                     <ServiceProgress kind="request" id={r.id} status={r.status} room={stay.room_number} rating={stay.ratings[`request:${r.id}`]} lang={lang} onRated={onChanged} />
                   )}
+                  <ServiceActions request={r} room={stay.room_number} lang={lang} onChanged={onChanged} />
                 </li>
               ))}
             </ul>

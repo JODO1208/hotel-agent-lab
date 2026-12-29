@@ -55,6 +55,7 @@ from app.agent.intents import (
 )
 from app.agent.learned import learned_prompt
 from app.agent.languages import (
+    take_back_text,
     answer_language_rule,
     detect_language,
     emergency_text,
@@ -77,12 +78,12 @@ from app.agent import big_order, room_commands
 from app.agent.router import looks_multi_part
 from app.agent.stated import missing_detail, wrong_day
 from app.agent.tools import HOTEL_TOOLS, ROOM_ARGUMENTS, ToolInputError, tool_error_message
-from app.agent.wishes import needs_cleaning
+from app.agent.wishes import forgotten_team, needs_cleaning, reading_hint, settled
 from app.config import Settings
 from app.llm.small import facts_of, suitable
 from app.db.connection import connect
 from app.hotel import repository as repo
-from app.hotel import big_plan, room_control
+from app.hotel import big_plan, room_control, take_back
 from app.hotel.guest_service import ServiceError
 from app.hotel.models import ServiceRequestCreate
 
@@ -90,7 +91,12 @@ log = logging.getLogger("hotel_agent_lab.workflow")
 TOOLS_BY_NAME = {t.name: t for t in HOTEL_TOOLS}
 # Tools that pause the workflow with interrupt() until the guest decides
 CONFIRMATION_TOOLS = {"order_room_service", "book_late_checkout", "extend_stay", "remember_preference",
-                      "book_appointment", "book_room", "arrange_plan"}
+                      "book_appointment", "book_room", "arrange_plan", "cancel_order_or_request", "change_room_service_order"}
+# Version 13: only offered when the guest sounds like a change of mind – see take_back.mind_changed
+TAKE_BACK_TOOLS = ("get_my_orders", "get_my_service_requests", "change_room_service_order", "cancel_order_or_request")
+TAKE_BACK_GUIDE = ("\nIf the guest wants to cancel or change something they already ordered or asked for: look it up with get_my_orders (food, drinks) or "
+                   "get_my_service_requests (everything else), then call cancel_order_or_request or change_room_service_order. Do NOT create a new request for it. "
+                   "Say it is cancelled or changed only if the tool says so; with status too_late, say that somebody is already working on it.")
 NODE_NAMES = ("safety_check", "classify_intent", "lookup", "agent", "tools", "validate", "escalate")
 
 
@@ -109,7 +115,8 @@ class HotelState(MessagesState):
     second_intent: str | None  # Version 9.1: the other request of a two-part message (its tools are added)
     # Version 12 – look it up first (app/agent/lookup.py, app/agent/answers.py)
     departments: list | None  # intents with probabilities from the router
-    served_from: str | None  # "checked" (reviewed answer) | "command" (plain room command) | "plan" (big order) | "lookup" (searched before the model) | None (the model decided)
+    take_back: list | None  # Version 13: ["order", 12] – what the guest no longer wants
+    served_from: str | None  # "checked" (reviewed answer) | "command" (plain room command) | "take_back" (cancelled by code) | "plan" (big order) | "lookup" (searched before the model) | None (the model decided)
     plan_wishes: list | None  # Version 12: the wishes of a big order (app/agent/big_order.py) – kept for "massage at 4 instead"
     plan_before: list | None  # … of the message before
     checked: dict | None  # topic and sources of a checked answer
@@ -291,7 +298,7 @@ def unsupported_times(answer: str, sources: list[str]) -> list[str]:
     return sorted(extract_times(statements) - known)
 
 
-CHANGING_TOOLS = {"create_service_request", "order_room_service", "book_late_checkout", "extend_stay", "arrange_plan", "control_room", "book_appointment", "book_room"}
+CHANGING_TOOLS = {"cancel_order_or_request", "change_room_service_order", "create_service_request", "order_room_service", "book_late_checkout", "extend_stay", "arrange_plan", "control_room", "book_appointment", "book_room"}
 
 
 def invented_place_problem(answer: str, conversation, context: GuestContext) -> str | None:
@@ -468,9 +475,38 @@ _ORDER_CLAIM = re.compile(
     re.IGNORECASE)
 
 
+def take_back_target(ctx: GuestContext, text: str) -> tuple[str, int] | None:
+    conn = connect(ctx.db_path)
+    try:
+        return take_back.cancel_target(conn, ctx.room_number, text)
+    finally:
+        conn.close()
+
+
+def extra_tools(messages, room: str | None) -> tuple[str, ...]:
+    """The change-of-mind tools, if this or the previous message of the guest sounds like one ("cancel it" – "which one?" – "the burger")."""
+    said = [str(m.content) for m in messages if isinstance(m, HumanMessage)][-2:]
+    return TAKE_BACK_TOOLS if room and any(take_back.mind_changed(t) for t in said) else ()
+
+
+_CANCEL_CLAIM = re.compile(r"\b(storniert|abbestellt|gestrichen|cancell?ed|annulée?s?|cancelad[oa]s?|annullat[oaie])\b", re.IGNORECASE)
+
+
+def unbacked_cancel_problem(answer: str, tool_msgs) -> str | None:
+    """Version 13: "Your order is cancelled" although it is still in the kitchen."""
+    if any(m.name in ("cancel_order_or_request", "change_room_service_order", "get_my_service_requests", "get_my_orders", "get_my_bill", "get_my_booking", "search_hotel_knowledge")
+           and m.status != "error" for m in tool_msgs):
+        return None  # done, or it reports what a tool said
+    for sentence in re.split(r"(?<=[.!?])\s+|\n+", answer):
+        if _CANCEL_CLAIM.search(sentence) and not sentence.rstrip().endswith("?") and not _NEGATION.search(sentence) \
+                and not re.search(r"\b(können|kann|can|could|pouvez|puede|può|werden kann|kostenlos|free)\b", sentence, re.IGNORECASE):
+            return "You stated that something was cancelled. NOTHING was cancelled. Use cancel_order_or_request, or say honestly that you cannot do it."
+    return None
+
+
 def unbacked_order_problem(answer: str, tool_msgs) -> str | None:
     """A statement that something was (or is being) ordered while no order or request was made this turn."""
-    if any(m.name in ("order_room_service", "create_service_request") and m.status != "error" for m in tool_msgs):
+    if any(m.name in ("order_room_service", "create_service_request", "change_room_service_order", "get_my_orders") and m.status != "error" for m in tool_msgs):
         return None
     for sentence in re.split(r"(?<=[.!?])\s+|\n+", answer):
         if sentence.rstrip().endswith("?") or _NEGATION.search(sentence):
@@ -561,6 +597,8 @@ def create_ticket(ctx: GuestContext, department: str, guest_text: str, complaint
     conn = connect(ctx.db_path)
     try:
         booking = repo.get_current_booking_for_room(conn, ctx.room_number)
+        if booking and (old := take_back.same_problem(conn, booking.id, department, "guest_request", guest_text, guest_text)):
+            return take_back.still_there(conn, ctx.room_number, old, guest_text)
         return repo.create_service_request(conn, ServiceRequestCreate(
             room_number=ctx.room_number, department=department,
             category="complaint" if complaint else "guest_request",
@@ -648,7 +686,7 @@ def build_workflow(
         """Deterministic: obvious emergencies skip the LLM entirely."""
         text = state["messages"][-1].content if state["messages"] else ""
         reset = {"model_calls": 0, "retried": False, "looked_up": False, "validation_feedback": None, "validation": None,
-                 "second_intent": None, "last_intent": state.get("intent"), "departments": None, "served_from": None, "small": None, "checked": None,
+                 "second_intent": None, "last_intent": state.get("intent"), "departments": None, "served_from": None, "small": None, "checked": None, "take_back": None,
                  "closed": False, "clock": f"{datetime.now():%H:%M}", "plan_wishes": None, "plan_before": state.get("plan_wishes")}
         if detect_emergency(str(text)):
             language = detect_language(str(text), default=normalise(state.get("language")))  # "SOS!" → the language spoken so far
@@ -698,6 +736,9 @@ def build_workflow(
         if (last := state.get("last_intent")) not in (None, "emergency", "smalltalk") and "?" in before[-200:] and is_plain_yes(text):
             return {"intent": last, "language": detect_language(before), "intent_summary": f"yes to the offer before ({last})",
                     "intent_source": "rules", "multi_part": False}
+        if runtime.context.room_number and (target := take_back_target(runtime.context, text)) is not None:
+            return {"intent": "my_stay", "language": detect_language(text, default=normalise(state.get("language"))), "intent_summary": f"takes back {target[0]} {target[1]}",
+                    "intent_source": "rules", "multi_part": False, "take_back": list(target)}
         if runtime.context.room_number and (command := room_commands.parse(text, state.get("language"))):
             return {"intent": "room_control", "language": command.language, "intent_summary": "plain room command", "intent_source": "rules", "multi_part": False}
         if runtime.context.room_number and (order := await plan_order(state, text, runtime.context)) is not None:
@@ -759,6 +800,9 @@ def build_workflow(
         history = _last_human_index(state["messages"][:-1]) >= 0
         if state.get("multi_part") or state.get("second_intent") or state.get("validation_feedback"):
             return {"served_from": None}
+        if target := state.get("take_back"):  # Version 13: "I don't need the towels any more"
+            return {"messages": [AIMessage(content="", tool_calls=[{"name": "cancel_order_or_request", "args": {"kind": target[0], "number": target[1]},
+                                                                    "id": f"takeback-{uuid4().hex[:8]}"}])], "served_from": "take_back"}
         if intent == "room_control" and state.get("intent_source") == "rules":
             return {"messages": [room_command_call(text, state.get("language"), runtime.context)], "served_from": "command"}
         if state.get("plan_wishes") and (drafted := plan_call(state["plan_wishes"], state.get("language"), runtime.context)) is not None:
@@ -783,6 +827,8 @@ def build_workflow(
         if state.get("served_from") == "command" and (done := _parsed(_tool_messages_this_turn(state["messages"]))) and done[-1]:
             # the room has already done it – saying so needs no model
             return {"messages": [AIMessage(content=room_commands.describe(done[-1], normalise(state.get("language")), voice=ctx.channel == "voice"))]}
+        if state.get("served_from") == "take_back" and (done := _parsed(_tool_messages_this_turn(state["messages"]))) and done[-1]:
+            return {"messages": [AIMessage(content=take_back_text(state.get("language"), done[-1]["kind"], done[-1]["status"]))]}
         if state.get("served_from") == "plan" and (done := _parsed(_tool_messages_this_turn(state["messages"]))) and done[-1]:
             return {"messages": [AIMessage(content=big_order.describe(done[-1], state.get("language"), ctx.today))],
                     **({"plan_wishes": None} if done[-1].get("status") == "booked" else {})}
@@ -808,11 +854,14 @@ def build_workflow(
         if second := state.get("second_intent"):  # Version 9.1: two requests in one message
             system += (f"\nThe message ALSO contains a second request ({second}): {guides.get(second, '')}\n"
                        "Handle and answer BOTH requests. Facts for each part must come from a tool result.")
+        extra = extra_tools(state["messages"], ctx.room_number)
+        system += TAKE_BACK_GUIDE if extra else ""
+        system += reading_hint(_last_guest_text(state["messages"]))
         system += f"\n{answer_language_rule(state.get('language'))}"
         if state.get("validation_feedback"):
             system += f"\nImportant correction: {state['validation_feedback']}"
 
-        tools = [TOOLS_BY_NAME[n] for n in tools_for(intent, state.get("second_intent"))]
+        tools = [TOOLS_BY_NAME[n] for n in dict.fromkeys((*tools_for(intent, state.get("second_intent")), *extra))]
         if state.get("closed") and not state.get("retried") and facts_found(_parsed(_tool_messages_this_turn(state["messages"]))):
             tools = []  # Version 12: the facts are on the table – nothing left to look up
             system += "\nThe matching facts have already been looked up (see the tool result). Answer directly from them."
@@ -837,10 +886,13 @@ def build_workflow(
         is_question = is_clarifying_question(answer)
         created = any(m.name == "create_service_request" and m.status != "error" for m in tool_msgs)
         # "Is the TV fixed yet?" is a status question about an existing request, not a new one (Version 6.1)
-        status_check = any(m.name == "get_my_service_requests" and m.status != "error" for m in tool_msgs)
+        status_check = any(m.name in ("get_my_service_requests", "cancel_order_or_request", "change_room_service_order") and m.status != "error" for m in tool_msgs) \
+            or settled(_last_guest_text(state["messages"]))  # Version 13: "it works again, never mind" – nobody has to come
         problem = None
         if state.get("served_from") == "command" and not state.get("model_calls"):
             return {"validation": "ok (room command, no model)", "validation_feedback": None}
+        if state.get("served_from") == "take_back" and not state.get("model_calls"):
+            return {"validation": "ok (taken back, text written by the app)", "validation_feedback": None}
         if state.get("served_from") == "plan" and not state.get("model_calls"):
             return {"validation": "ok (plan, text written by the app)", "validation_feedback": None}
         if not answer:
@@ -861,6 +913,7 @@ def build_workflow(
                        or foreign_script_problem(answer, earlier)
                        or unbacked_claim_problem(answer, tool_msgs)
                        or unbacked_order_problem(answer, tool_msgs)
+                       or unbacked_cancel_problem(answer, tool_msgs)
                        or invented_place_problem(answer, earlier, runtime.context)
                        or unknown_price_problem(answer, tool_msgs, earlier, halves=bool(state.get("retried")))
                        or unsupported_time_problem(answer, tool_msgs, earlier))
@@ -884,7 +937,7 @@ def build_workflow(
                     "validation": f"fallback ticket #{ticket.id} created by workflow", "validation_feedback": None}
         # A false "it is booked" must never reach the guest, and neither must silence (both seen in the conversation tests).
         firm = _OFFERED.sub(" ", answer)  # "the front desk will gladly book it" is an offer, no false claim
-        if problem and (not answer or unbacked_claim_problem(firm, tool_msgs) or unbacked_order_problem(answer, tool_msgs)):
+        if problem and (not answer or unbacked_claim_problem(firm, tool_msgs) or unbacked_order_problem(answer, tool_msgs) or unbacked_cancel_problem(firm, tool_msgs)):
             return {"messages": [RemoveMessage(id=last.id), AIMessage(content=nothing_done_text(state.get("language")))],
                     "validation": f"replaced after retry: {problem}", "validation_feedback": None}
         only_read = not any(m.status != "error" and m.name in CHANGING_TOOLS for m in tool_msgs)  # never hide that something was booked
@@ -895,6 +948,12 @@ def build_workflow(
         if foreign_script_problem(answer, state["messages"]):
             return {"messages": [RemoveMessage(id=last.id), AIMessage(content=without_foreign_script(answer))],
                     "validation": f"cleaned after retry: {problem}", "validation_feedback": None}
+        asked = {str(d["created"].get("department")) for m in tool_msgs if m.name == "create_service_request" and m.status != "error"
+                 for d in _parsed([m]) if isinstance(d, dict) and isinstance(d.get("created"), dict)}
+        if runtime.context.room_number and (team := forgotten_team(_last_guest_text(state["messages"]), asked)):
+            ticket = create_ticket(runtime.context, team, _last_guest_text(state["messages"]))
+            return {"messages": [RemoveMessage(id=last.id), AIMessage(content=answer + forwarded_note(state.get("language"), ticket.id))],
+                    "validation": f"second team told by the workflow: {team}, #{ticket.id}", "validation_feedback": None}
         if _INTERNAL_ID.search(answer):
             return {"messages": [RemoveMessage(id=last.id), AIMessage(content=_INTERNAL_ID.sub("", answer))],
                     "validation": "ok (internal number removed)", "validation_feedback": None}
@@ -914,8 +973,10 @@ def build_workflow(
         intent = (request.state or {}).get("intent") or "hotel_info"
         name = request.tool_call["name"]
         messages = (request.state or {}).get("messages", [])
-        ours = name == "arrange_plan" and str(request.tool_call["id"]).startswith("plan-") and (request.state or {}).get("served_from") == "plan"
-        if not ours and name not in tools_for(intent, (request.state or {}).get("second_intent")):
+        served, call_id = (request.state or {}).get("served_from"), str(request.tool_call["id"])
+        ours = (name == "arrange_plan" and served == "plan" and call_id.startswith("plan-")) \
+            or (name == "cancel_order_or_request" and served == "take_back" and call_id.startswith("takeback-"))
+        if not ours and name not in (*tools_for(intent, (request.state or {}).get("second_intent")), *extra_tools(messages, request.runtime.context.room_number)):
             return ToolMessage(content=f"Error: tool '{name}' is not available for this request.",
                                tool_call_id=request.tool_call["id"], name=name, status="error")
         if name == "order_room_service" and not room_service_requested(messages):
@@ -961,7 +1022,7 @@ def build_workflow(
     def after_lookup(state: HotelState) -> str:
         if state.get("served_from") == "plan":  # nothing of it is possible: the text is already there
             return "tools" if getattr(state["messages"][-1], "tool_calls", None) else END
-        return {"checked": END, "lookup": "tools", "command": "tools"}.get(state.get("served_from") or "", "agent")
+        return {"checked": END, "lookup": "tools", "command": "tools", "take_back": "tools"}.get(state.get("served_from") or "", "agent")
 
     def after_agent(state: HotelState) -> str:
         last = state["messages"][-1]

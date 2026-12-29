@@ -1,7 +1,7 @@
 /** Where the app is: area + page, kept in the address (#team/shifts), so every page can be linked and "back" works. */
 export const PAGES = {
   guest: ['home', 'chat', 'room', 'book', 'day', 'trip', 'stay'],
-  team: ['overview', 'tasks', 'plan', 'guests', 'forecast', 'shifts', 'handover', 'report'],
+  team: ['overview', 'tasks', 'plan', 'guests', 'stock', 'forecast', 'shifts', 'handover', 'report'],
   lab: ['runs', 'monitoring', 'analytics', 'state', 'rag', 'evals', 'gaps', 'improve', 'prompts', 'training', 'judge', 'router', 'feedback', 'integrations'],
 } as const
 

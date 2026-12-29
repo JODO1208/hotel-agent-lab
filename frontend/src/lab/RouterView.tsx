@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { api, type RouterOverview, type RouterScore } from '../lib/api'
 import { INTENT_DE } from './intentLabels'
 import { RouterLearning } from './RouterLearning'
+import { ToneLearning } from './ToneLearning'
 
 const pct = (v: number | null | undefined) => (v == null ? '–' : `${Math.round(v * 100)} %`)
 const ms = (v: number | undefined) => (v == null ? '–' : v >= 1000 ? `${(v / 1000).toFixed(1).replace('.', ',')} s` : `${Math.round(v)} ms`)
@@ -130,6 +131,7 @@ export function RouterView() {
       )}
 
       {data.mode !== 'llm' && <RouterLearning />}
+      <ToneLearning />
 
       <details className="card p-4 text-sm">
         <summary className="flex cursor-pointer items-center gap-2 font-medium">

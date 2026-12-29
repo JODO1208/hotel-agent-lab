@@ -13,8 +13,8 @@ from fastapi import APIRouter, HTTPException, Path, Query, Request
 from pydantic import BaseModel, Field
 
 from app.api.hotel import Db
-from app.hotel import appointments, clock, dayplan, guest_service, journey, room_control, stay
-from app.hotel.models import OrderLine, RoomServiceOrder
+from app.hotel import appointments, clock, dayplan, guest_service, journey, room_control, stay, take_back
+from app.hotel.models import OrderLine, RoomServiceOrder, ServiceRequest
 from app.hotel.repository import MAX_ORDER_LINES, NotFoundError
 from app.integrations.http import IntegrationError
 
@@ -65,6 +65,35 @@ def menu(conn: Db):
 def order(conn: Db, body: OrderBody):
     return _run(guest_service.place_order, conn, body.room_number, body.items, body.special_requests,
                 body.expected_total)
+
+
+Id = Annotated[int, Path(ge=1, le=10_000_000)]
+
+
+class StillThereBody(BaseModel):
+    room_number: RoomNumber
+    comment: Comment = None
+
+
+@lab_router.put("/guest/orders/{order_id}", response_model=RoomServiceOrder)
+def change_order(conn: Db, order_id: Id, body: OrderBody):
+    """Version 13: until the kitchen starts."""
+    return _run(take_back.change_order, conn, body.room_number, order_id, body.items, body.special_requests, body.expected_total)
+
+
+@lab_router.delete("/guest/orders/{order_id}", response_model=RoomServiceOrder)
+def cancel_order(conn: Db, order_id: Id, room: Annotated[str, Query(pattern=r"^[0-9]{3}$")]):
+    return _run(take_back.cancel_order, conn, room, order_id)
+
+
+@lab_router.delete("/guest/requests/{request_id}", response_model=ServiceRequest)
+def cancel_request(conn: Db, request_id: Id, room: Annotated[str, Query(pattern=r"^[0-9]{3}$")]):
+    return _run(take_back.cancel_request, conn, room, request_id)
+
+
+@lab_router.post("/guest/requests/{request_id}/still-there", response_model=ServiceRequest)
+def still_there(conn: Db, request_id: Id, body: StillThereBody):
+    return _run(take_back.still_there, conn, body.room_number, request_id, body.comment)
 
 
 @lab_router.put("/guest/ratings/service")

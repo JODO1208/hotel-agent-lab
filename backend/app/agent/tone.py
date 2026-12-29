@@ -28,33 +28,51 @@ THRESHOLD = 0.6
 LEVELS = ("furious", "upset", "calm")
 
 
+def data() -> dict:
+    return json.loads(TRAINING.read_text(encoding="utf-8"))
+
+
 def everyday() -> tuple[list[str], list[str]]:
     """Everyday sentences of the router: (trained as calm, kept back for checking)."""
-    kept = {t for texts in json.loads(TRAINING.read_text(encoding="utf-8"))["test"].values() for t in texts}
+    kept = {t for texts in data()["test"].values() for t in texts}
     calm = [t for t, intent in training_set() if intent != "complaint"]
     return [t for t in calm[::2] if t not in kept], calm[1::2]
 
 
+def base_set() -> tuple[list[str], list[str]]:
+    """The sentences written at the desk, with their labels."""
+    d = data()
+    d["calm"] = d["calm"] + everyday()[0]
+    return [t for k in LEVELS for t in d[k]], [k for k in LEVELS for _ in d[k]]
+
+
+def base_version(settings) -> str:
+    return hashlib.sha256(json.dumps([settings.embedding_model, *base_set()]).encode()).hexdigest()[:12]
+
+
+def base_model(settings, embeddings) -> LinearRouter:
+    path = Path(settings.router_model_path).parent / f"tone-{base_version(settings)}.npz"
+    if path.exists():
+        return LinearRouter.load(path)
+    texts, labels = base_set()
+    model = LinearRouter.train(np.array(embeddings.embed_documents(texts)), labels, settings.embedding_model)
+    model.save(path)
+    return model
+
+
 class ToneDetector:
     def __init__(self, model: LinearRouter, embeddings):
-        self.model, self.embeddings = model, embeddings
+        self.model, self.embeddings = model, embeddings  # `model` may be swapped while the app runs (tone_learning.py)
 
     @classmethod
     def from_settings(cls, settings, embeddings) -> "ToneDetector | None":
-        data = json.loads(TRAINING.read_text(encoding="utf-8"))
-        data["calm"] = data["calm"] + everyday()[0]
-        texts, labels = [t for k in LEVELS for t in data[k]], [k for k in LEVELS for _ in data[k]]
-        version = hashlib.sha256(json.dumps([settings.embedding_model, texts, labels]).encode()).hexdigest()[:12]
-        path = Path(settings.router_model_path).parent / f"tone-{version}.npz"
+        from app.agent import tone_learning
+
         try:
-            if path.exists():
-                return cls(LinearRouter.load(path), embeddings)
-            model = LinearRouter.train(np.array(embeddings.embed_documents(texts)), labels, settings.embedding_model)
-            model.save(path)
+            return cls(tone_learning.load(settings) or base_model(settings, embeddings), embeddings)
         except Exception as exc:  # noqa: BLE001 – embedding model down: waiting times and ratings still count
             log.warning("Tone detector not available (%s)", type(exc).__name__)
             return None
-        return cls(model, embeddings)
 
     def levels(self, vectors: np.ndarray) -> list[tuple[str, float]]:
         """(level, how sure) per message. Calm unless the two angry levels together are clearly ahead."""

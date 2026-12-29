@@ -70,7 +70,7 @@ _TEXT = {
 }
 _OWN_STAY = re.compile(r"check.?out|auscheck|abreise|abreisen|meine buchung|mein zimmer|wie lange (bleib|wohn)|my (booking|room|stay)|leave|départ|ma (réservation|chambre)|"
                        r"salida|mi (reserva|habitación)|partenza|la mia (prenotazione|camera)", re.IGNORECASE)
-_WRITES = ("book_appointment", "order_room_service", "book_late_checkout", "extend_stay", "book_room", "remember_preference")
+_WRITES = ("book_appointment", "order_room_service", "book_late_checkout", "extend_stay", "book_room", "remember_preference", "change_room_service_order", "cancel_order_or_request")
 
 
 def _say(key: str, language: str, **values) -> str:
@@ -85,7 +85,7 @@ def _already_done(messages: list, language: str) -> str | None:
             continue
         if m.name == "create_service_request" and (found := re.search(r'"(?:id|request_id)":\s*(\d+)', str(m.content))):
             return _say("done", language, id=found.group(1))
-        if m.name in _WRITES and re.search(r'"status":\s*"(booked|placed|stored|extended)"', str(m.content)):
+        if m.name in _WRITES and re.search(r'"status":\s*"(booked|placed|stored|extended|changed|cancelled)"', str(m.content)):
             return _say("acted", language)
     return None
 

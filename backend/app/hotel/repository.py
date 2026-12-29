@@ -8,7 +8,7 @@ business logic (e.g. what "available" means) lives here, not in prompts.
 import json
 import re
 import sqlite3
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
 from app.hotel import clock, prices
 from app.hotel.models import (
@@ -38,6 +38,14 @@ from app.hotel.models import (
 
 # Bookings in these states block a room for their date range.
 ACTIVE_BOOKING_STATES = ("confirmed", "checked_in")
+
+
+class SoldOutError(ValueError):
+    """Version 13: the kitchen has fewer portions left than wanted."""
+
+    def __init__(self, name: str, left: int):
+        super().__init__(f"'{name}' is sold out" if left <= 0 else f"Only {left} portion(s) of '{name}' left")
+        self.name, self.left = name, left
 
 
 class NotFoundError(LookupError):
@@ -329,7 +337,14 @@ def list_service_requests(
         "SELECT r.*, s.first_name AS assigned_to FROM service_requests r LEFT JOIN staff s ON s.id = r.assigned_staff_id"
         f"{where.replace('room_number', 'r.room_number').replace('booking_id', 'r.booking_id').replace('status', 'r.status')} ORDER BY r.created_at DESC",
         params)
-    return [ServiceRequest(**_row(r)) for r in rows]
+    from app.hotel import clock
+
+    recent = (clock.now(conn) - timedelta(hours=24)).isoformat(timespec="seconds")
+    out = []
+    for r in rows:
+        own = r["created_by"] != "staff" and r["category"] not in ("departure_cleaning", "emergency")
+        out.append(ServiceRequest(**_row(r), can_cancel=own and r["status"] == "open", can_reopen=own and r["status"] == "done" and (r["completed_at"] or "") >= recent))
+    return out
 
 
 def create_service_request(conn: sqlite3.Connection, req: ServiceRequestCreate) -> ServiceRequest:
@@ -387,8 +402,9 @@ def list_local_places(
 MAX_ORDER_LINES = 10
 
 
-def quote_room_service(conn: sqlite3.Connection, lines: list[OrderLine]) -> RoomServiceQuote:
-    """Price an order from the room-service menu. Raises ValueError for invalid items – nothing is stored."""
+def quote_room_service(conn: sqlite3.Connection, lines: list[OrderLine], own: dict[int, int] | None = None) -> RoomServiceQuote:
+    """Price an order from the room-service menu. Raises ValueError for invalid items – nothing is stored.
+    `own`: portions the guest already has in an order that is being changed."""
     if not lines:
         raise ValueError("The order is empty")
     if len(lines) > MAX_ORDER_LINES:
@@ -402,10 +418,14 @@ def quote_room_service(conn: sqlite3.Connection, lines: list[OrderLine]) -> Room
         if row is None:
             raise ValueError(f"Menu item {item_id} does not exist")
         item = MenuItem(**_row(row, ("allergens", "tags")))
-        if not item.room_service or not row["available"]:
+        if not item.room_service:
             raise ValueError(f"'{item.name_en}' (id {item_id}) cannot be ordered to the room")
         if qty > 10:
             raise ValueError("At most 10 portions per dish")
+        counted = conn.execute("SELECT stock FROM supplies WHERE menu_item_id = ?", (item_id,)).fetchone()
+        left = (counted["stock"] if counted else 10 if row["available"] else 0) + (own or {}).get(item_id, 0)
+        if qty > left:
+            raise SoldOutError(item.name_en, left)
         quoted.append(QuotedLine(menu_item_id=item.id, name_de=item.name_de, name_en=item.name_en, quantity=qty,
                                  unit_price=item.price, line_total=round(item.price * qty, 2),
                                  allergens=item.allergens))
@@ -421,6 +441,14 @@ def create_room_service_order(
         "VALUES (?, ?, 'placed', ?, ?, ?)",
         (booking.id, booking.room_number, special_requests, quote.total, now),
     )
+    from app.hotel import stock
+
+    try:
+        for q in quote.lines:
+            stock.sell(conn, q.menu_item_id, q.quantity, q.name_en, f"order:{cur.lastrowid}")
+    except SoldOutError:
+        conn.rollback()  # somebody else took the last portion while this guest was reading the dialog
+        raise
     conn.executemany(
         "INSERT INTO room_service_order_items (order_id, menu_item_id, quantity, unit_price) VALUES (?, ?, ?, ?)",
         [(cur.lastrowid, q.menu_item_id, q.quantity, q.unit_price) for q in quote.lines],

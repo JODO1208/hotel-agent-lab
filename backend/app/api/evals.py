@@ -285,6 +285,58 @@ def router_learning_rollback(request: Request):
         raise HTTPException(status_code=409, detail=str(exc)) from None
 
 
+# --- The tone detector learns, too (Version 13) --------------------------------------------------------------------
+
+def _tone_overview(request: Request) -> dict:
+    from app.agent import tone_learning
+
+    conn = _learning_conn(request)
+    try:
+        return tone_learning.overview(request.app.state.settings, conn, getattr(request.app.state, "tone", None))
+    finally:
+        conn.close()
+
+
+@lab_router.get("/tone/learning")
+def tone_learning_overview(request: Request):
+    return _tone_overview(request)
+
+
+@lab_router.post("/tone/learning/run")
+async def tone_learning_run(request: Request):
+    from app.agent import tone_learning
+
+    state = request.app.state
+    if getattr(state, "tone", None) is None:
+        raise HTTPException(status_code=409, detail="Die Stimmungserkennung läuft gerade nicht.")
+    if state.eval_task is not None and not state.eval_task.done():
+        raise HTTPException(status_code=409, detail="Gerade läuft eine Messung. Bitte danach noch einmal versuchen.")
+
+    def run() -> dict:
+        conn = _learning_conn(request)
+        try:
+            return tone_learning.learn(state.settings, state.tone.embeddings, conn, state.tone, force=True)
+        finally:
+            conn.close()
+
+    try:
+        result = await asyncio.to_thread(run)
+    except Exception as exc:  # noqa: BLE001 – embedding model down etc.
+        log.warning("Tone learning failed: %s", exc)
+        raise HTTPException(status_code=503, detail="Das Training hat nicht geklappt. Läuft Ollama?") from None
+    return {**_tone_overview(request), "result": result}
+
+
+@lab_router.post("/tone/learning/reset")
+def tone_learning_reset(request: Request):
+    from app.agent import tone_learning
+
+    if getattr(request.app.state, "tone", None) is None:
+        raise HTTPException(status_code=409, detail="Die Stimmungserkennung läuft gerade nicht.")
+    tone_learning.reset(request.app.state.settings, request.app.state.tone)
+    return _tone_overview(request)
+
+
 # --- Thumbs down → test case (Version 11) -------------------------------------------------------------------------
 
 from app.agent.intents import TOOLSETS  # noqa: E402

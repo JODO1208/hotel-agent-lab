@@ -286,6 +286,9 @@ def seed(conn: sqlite3.Connection, ref: date) -> None:
         "tags, restaurant, room_service) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         [(*m[:6], J(m[6]), J(m[7]), m[8], m[9]) for m in MENU],
     )
+    from app.hotel.stock import ensure  # Version 13: full shelves on the first day
+
+    ensure(conn)
     for day in range(-1, 7):
         special = SPECIALS[(ref + timedelta(days=day)).toordinal() % len(SPECIALS)]
         cur.execute(

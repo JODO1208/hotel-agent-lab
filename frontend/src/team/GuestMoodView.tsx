@@ -1,10 +1,11 @@
-import { Check, Clock3, Coffee, DoorOpen, Frown, type LucideIcon, Meh, MessageSquareWarning, Phone, Smile, Star, Ticket } from 'lucide-react'
+import { Check, Clock3, Coffee, DoorOpen, Frown, type LucideIcon, Meh, MessageSquareWarning, Phone, RotateCcw, Smile, Star, Ticket } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { ApiError, type Gesture, type GuestMoodOverview, manageApi, type StaffMember, type UnhappyGuest } from '../lib/api'
+import { GoodwillEffect } from './GoodwillEffect'
 import { Party } from './plan/GuestFigure'
 
 const ICON: Record<Gesture, LucideIcon> = { call: Phone, drink: Coffee, late_checkout: DoorOpen, credit: Ticket }
-const SIGN: Record<UnhappyGuest['reasons'][number]['kind'], LucideIcon> = { waiting: Clock3, late: Clock3, tone: MessageSquareWarning, rating: Star }
+const SIGN: Record<UnhappyGuest['reasons'][number]['kind'], LucideIcon> = { waiting: Clock3, late: Clock3, tone: MessageSquareWarning, rating: Star, reopened: RotateCcw }
 const euro = (n: number) => n.toLocaleString('de-DE', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 })
 const when = (iso: string) => new Date(iso).toLocaleString('de-DE', { weekday: 'short', hour: '2-digit', minute: '2-digit' })
 
@@ -111,7 +112,8 @@ export function GuestMoodView({ me, staff, version }: { me: StaffMember | null; 
           </ul>
         </section>
       )}
-      <p className="text-xs text-muted">Punkte gibt es für lange Wartezeiten, verärgerte Nachrichten und schlechte Bewertungen der letzten zwei Tage. Eine wütende Nachricht zählt mehr als eine verärgerte. Ab 50 gilt ein Gast als unzufrieden. Gäste erfahren davon nichts.</p>
+      <GoodwillEffect version={version} />
+      <p className="text-xs text-muted">Punkte gibt es für lange Wartezeiten, verärgerte Nachrichten, Probleme, die nach „erledigt“ noch da waren, und schlechte Bewertungen der letzten zwei Tage. Eine wütende Nachricht zählt mehr als eine verärgerte. Ab 50 gilt ein Gast als unzufrieden. Gäste erfahren davon nichts.</p>
     </div>
   )
 }

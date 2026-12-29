@@ -19,13 +19,16 @@ Learning notes
 
 import json
 import random
+import re
 import sqlite3
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 
 from app.hotel import clock
+from app.hotel.hard_guests import HARD, HARD_BY_ID, KIND
 
 SLOT_MINUTES = 10
+HARD_SHARE = .35  # Version 13
 MAX_QUEUE = 4  # more waiting messages than this: new ones are skipped (the agent cannot keep up)
 MAX_CATCH_UP = timedelta(hours=1)  # after a jump (pause, "next day"), only the last hour is generated
 LANGUAGES = ("de", "en", "fr", "es", "it")
@@ -159,7 +162,7 @@ SCENARIOS: tuple[Scenario, ...] = (
         "it": ("Di nuovo niente asciugamani puliti in bagno. Non può essere così difficile.",)}, "upset"),
 )
 HOT_TEMPERED = .2  # share of the guests
-SCENARIO_BY_ID = {s.id: s for s in SCENARIOS}
+SCENARIO_BY_ID = {s.id: s for s in SCENARIOS} | HARD_BY_ID
 
 
 # --- Switch -----------------------------------------------------------------------------------------------
@@ -208,9 +211,22 @@ def hot_tempered(booking_id: int) -> bool:
     return random.Random(f"temper:{booking_id}").random() < HOT_TEMPERED
 
 
+def _queue(conn: sqlite3.Connection, slot: datetime, guest: dict, language: str, scenario, text: str) -> int:
+    queued = conn.execute("SELECT COUNT(*) FROM guest_messages WHERE status IN ('queued', 'running')").fetchone()[0]
+    return conn.execute(
+        "INSERT INTO guest_messages (created_at, room_number, booking_id, guest_name, language, scenario, expected, message, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        (slot.isoformat(), guest["room_number"], guest["booking_id"], guest["name"], language, scenario.id, scenario.expected, text,
+         "skipped" if queued >= MAX_QUEUE else "queued")).lastrowid
+
+
+def set_hard(conn: sqlite3.Connection, enabled: bool) -> None:
+    conn.execute("UPDATE simulation SET guests_hard = ? WHERE id = 1", (int(enabled),))
+    conn.commit()
+
+
 def generate_due(conn: sqlite3.Connection) -> list[int]:
     """Create the guest messages that are due on the hotel clock. Returns their ids."""
-    row = conn.execute("SELECT guests, guests_until FROM simulation WHERE id = 1").fetchone()
+    row = conn.execute("SELECT guests, guests_hard, guests_until FROM simulation WHERE id = 1").fetchone()
     if not row or not row["guests"]:
         return []
     now = clock.now(conn)
@@ -228,18 +244,19 @@ def generate_due(conn: sqlite3.Connection) -> list[int]:
         options = [s for s in SCENARIOS if _in_hours(s, slot.hour)]
         if not options:
             continue
+        if row["guests_hard"] and (dice := random.Random(f"hard:{slot.isoformat()}")).random() < HARD_SHARE:
+            guest = dice.choice(guests)
+            language = writing_language(guest["booking_id"], guest["language"])
+            if fitting := [h for h in HARD if _in_hours(h, slot.hour) and language in h.texts]:
+                hard = dice.choices(fitting, weights=[h.weight for h in fitting])[0]
+                created.append(_queue(conn, slot, guest, language, hard, dice.choice(hard.texts[language])))
+                continue
         scenario = rng.choices(options, weights=[s.weight for s in options])[0]
         hot = [g for g in guests if hot_tempered(g["booking_id"])] if scenario.mood != "calm" else []
         guest = rng.choice(hot if hot and rng.random() < .75 else guests)
         language = writing_language(guest["booking_id"], guest["language"])
         text = rng.choice(scenario.texts[language])
-        queued = conn.execute("SELECT COUNT(*) FROM guest_messages WHERE status IN ('queued', 'running')").fetchone()[0]
-        cur = conn.execute(
-            "INSERT INTO guest_messages (created_at, room_number, booking_id, guest_name, language, scenario, expected, "
-            "message, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (slot.isoformat(), guest["room_number"], guest["booking_id"], guest["name"], language, scenario.id,
-             scenario.expected, text, "skipped" if queued >= MAX_QUEUE else "queued"))
-        created.append(cur.lastrowid)
+        created.append(_queue(conn, slot, guest, language, scenario, text))
     created += _impatient(conn, now)
     _rate(conn, now)
     conn.execute("UPDATE simulation SET guests_until = ? WHERE id = 1", (now.isoformat(timespec="seconds"),))
@@ -274,8 +291,8 @@ def _impatient(conn: sqlite3.Connection, now: datetime) -> list[int]:
                              (SELECT 1 FROM guest_messages m, json_each(m.request_ids) j WHERE m.booking_id = b.id AND j.value = s.id)""",
                           ((now - timedelta(minutes=IMPATIENT_AFTER)).isoformat(timespec="seconds"),)).fetchall():
         first, loud = f"still-waiting:{r['id']}", f"furious-waiting:{r['id']}"
-        if random.Random(first).random() < .4:
-            continue  # some guests simply wait
+        if random.Random(first).random() < (.75 if _soothed(conn, r["booking_id"], now) else .4):
+            continue  # some guests simply wait, more of them after an apology
         late = datetime.fromisoformat(r["created_at"]) <= now - timedelta(minutes=FURIOUS_AFTER)
         # the angry follow-up comes only after the first one: after a pause of the app not both at once
         scenario = loud if late and conn.execute("SELECT 1 FROM guest_messages WHERE scenario = ?", (first,)).fetchone() else first
@@ -303,7 +320,12 @@ def _rate(conn: sqlite3.Connection, now: datetime) -> None:
         took = (datetime.fromisoformat(r["completed_at"]) - datetime.fromisoformat(r["created_at"])).total_seconds() / 60
         stars = rng.choice((5, 5, 4) if took <= 25 else (5, 4, 4) if took <= 50 else (4, 3, 2) if took <= 100 else (2, 2, 1))
         conn.execute("INSERT OR IGNORE INTO guest_ratings (created_at, kind, ref, room_number, booking_id, score) VALUES (?, 'request', ?, ?, ?, ?)",
-                     (now.isoformat(timespec="seconds"), str(r["id"]), r["room_number"], r["booking_id"], stars))
+                     (now.isoformat(timespec="seconds"), str(r["id"]), r["room_number"], r["booking_id"], min(5, stars + _soothed(conn, r["booking_id"], now))))
+
+
+def _soothed(conn: sqlite3.Connection, booking_id: int, now: datetime) -> bool:
+    """Version 13: simulated guests are milder for a day after a gesture. A known effect, so that effect.py can be checked against it."""
+    return conn.execute("SELECT 1 FROM goodwill WHERE booking_id = ? AND created_at >= ?", (booking_id, (now - timedelta(hours=24)).isoformat(timespec="seconds"))).fetchone() is not None
 
 
 def take_next(conn: sqlite3.Connection) -> dict | None:
@@ -324,6 +346,8 @@ def take_next(conn: sqlite3.Connection) -> dict | None:
 def grade(expected: str, departments: list[str], status: str) -> str:
     if status == "error":
         return "error"
+    if expected == "dialog":
+        return "correct" if status == "waiting" and not departments else "missing_ticket" if not departments else "unexpected_ticket"
     if status == "waiting":
         return "confirmation"  # the agent asked the guest to confirm something – not expected in these scenarios
     if expected == "open":  # Version 12: an impatient follow-up. Passing it to the front desk is as right as a friendly status
@@ -332,7 +356,18 @@ def grade(expected: str, departments: list[str], status: str) -> str:
         return "correct" if not departments else "unexpected_ticket"
     if not departments:
         return "missing_ticket"
+    if "+" in expected:  # Version 13: several wishes in one message – each of them, and nothing else
+        wanted, got = set(expected.split("+")), set(departments)
+        return "correct" if wanted == got else "incomplete" if got < wanted else "unexpected_ticket" if got > wanted else "wrong_department"
     return "correct" if expected in departments else "wrong_department"
+
+
+def _right_content(hard, text: str) -> bool:
+    """The right department is not enough if the guest changed their mind. "Pillow instead of towels" is fine, "towels" is not."""
+    if hard.wants and not re.search(hard.wants, text, re.IGNORECASE):
+        return False
+    return not hard.never or all(re.search(r"(statt|nicht|kein\w*|instead of|not|no|au lieu|pas|en vez|invece)\W+(\w+\W+){0,3}$", text[:m.start()], re.IGNORECASE)
+                                 for m in re.finditer(hard.never, text, re.IGNORECASE))
 
 
 def finish(conn: sqlite3.Connection, message: dict, answer: str, status: str, trace_id: str | None,
@@ -340,10 +375,12 @@ def finish(conn: sqlite3.Connection, message: dict, answer: str, status: str, tr
     """Store the agent's answer and grade it. The tickets are the ones the agent created for this room
     during the run."""
     tickets = conn.execute(
-        "SELECT id, department FROM service_requests WHERE id > ? AND room_number = ? AND created_by = 'agent' ORDER BY id",
+        "SELECT id, department, category || ' ' || description AS text FROM service_requests WHERE id > ? AND room_number = ? AND created_by = 'agent' AND status != 'cancelled' ORDER BY id",
         (message["base_request_id"], message["room_number"])).fetchall()
     departments = [t["department"] for t in tickets]
     outcome = grade(message["expected"], departments, status)
+    if outcome == "correct" and (hard := HARD_BY_ID.get(message["scenario"])) is not None and not _right_content(hard, " · ".join(t["text"] for t in tickets)):
+        outcome = "wrong_content"
     conn.execute(
         "UPDATE guest_messages SET status = ?, answered_at = ?, answer = ?, departments = ?, request_ids = ?, "
         "outcome = ?, trace_id = ?, latency_ms = ?, error = ? WHERE id = ?",
@@ -361,23 +398,28 @@ async def ask_agent(runner, text: str, session_id: str, context) -> tuple[str, s
     (answer, status, trace_id, error, latency_ms) – status: ok | waiting | error."""
     import time
 
-    answer, status, trace_id, error = "", "error", None, None
+    answers, status, trace_id, error = [], "error", None, None
     t0 = time.perf_counter()
     try:
-        async for ev in runner.stream(text, session_id, context):
-            if ev["type"] == "run_started":
-                trace_id = ev["trace_id"]
-            elif ev["type"] == "final":
-                answer, status = ev["answer"], "ok"
-            elif ev["type"] == "confirmation_required":
-                status = "waiting"
-            elif ev["type"] == "error":
-                error = ev["message"]
+        for turn in text.split("\n"):  # Version 13: some guests need several messages
+            status = "error"
+            async for ev in runner.stream(turn, session_id, replace(context, guest_message=turn)):
+                if ev["type"] == "run_started":
+                    trace_id = ev["trace_id"]
+                elif ev["type"] == "final":
+                    status = "ok"
+                    answers.append(ev["answer"])
+                elif ev["type"] == "confirmation_required":
+                    status = "waiting"
+                elif ev["type"] == "error":
+                    error = ev["message"]
+            if status != "ok" or error:
+                break
     except Exception as exc:  # noqa: BLE001 – a failed run is a result, not a crash
         error = f"{type(exc).__name__}: {exc}"
     if error and status == "ok":
         status = "error"
-    return answer, status, trace_id, error, (time.perf_counter() - t0) * 1000
+    return "\n".join(answers), status, trace_id, error, (time.perf_counter() - t0) * 1000
 
 
 def recover(conn: sqlite3.Connection) -> None:
@@ -388,15 +430,18 @@ def recover(conn: sqlite3.Connection) -> None:
 
 def expected_department(conn: sqlite3.Connection, request_id: int) -> str | None:
     """Ground truth for a ticket the agent created from a simulated guest message (None for real guests)."""
-    row = conn.execute("SELECT g.expected FROM guest_messages g, json_each(g.request_ids) j WHERE j.value = ? LIMIT 1",
+    row = conn.execute("SELECT g.expected, g.departments, r.department FROM guest_messages g, json_each(g.request_ids) j JOIN service_requests r ON r.id = j.value WHERE j.value = ? LIMIT 1",
                        (request_id,)).fetchone()
-    return row["expected"] if row else None
+    if row is None or "+" not in row["expected"]:
+        return row["expected"] if row else None
+    wanted = row["expected"].split("+")  # several wishes: right if it is one of them, otherwise it belongs where something is missing
+    return row["department"] if row["department"] in wanted else next((d for d in wanted if d not in json.loads(row["departments"] or "[]")), wanted[0])
 
 
 # --- Overview for the team view ------------------------------------------------------------------------------
 
 OUTCOME_LABEL = {"correct": "richtig", "wrong_department": "falsche Abteilung", "missing_ticket": "kein Ticket",
-                 "unexpected_ticket": "unnötiges Ticket", "confirmation": "Rückfrage", "error": "Fehler"}
+                 "unexpected_ticket": "unnötiges Ticket", "incomplete": "unvollständig", "wrong_content": "falscher Inhalt", "confirmation": "Rückfrage", "error": "Fehler"}
 
 
 def overview(conn: sqlite3.Connection, limit: int = 20) -> dict:
@@ -407,13 +452,23 @@ def overview(conn: sqlite3.Connection, limit: int = 20) -> dict:
     rows = conn.execute("SELECT id, created_at, answered_at, room_number, guest_name, language, scenario, expected, "
                         "message, status, answer, departments, outcome, latency_ms FROM guest_messages "
                         "ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
+    kinds: dict[str, list[int]] = {}
+    for r in conn.execute("SELECT scenario, outcome FROM guest_messages WHERE outcome IS NOT NULL AND outcome != 'error' AND scenario LIKE 'hard-%'"):
+        n = kinds.setdefault(r["scenario"].split("-")[1], [0, 0])
+        n[0] += 1
+        n[1] += r["outcome"] == "correct"
+    hard_n, hard_ok = sum(n for n, _ in kinds.values()), sum(ok for _, ok in kinds.values())
     items = []
     for r in rows:
         d = dict(r)
+        d["kind"] = KIND.get(d["scenario"].split("-")[1]) if d["scenario"].startswith("hard-") else None
         d["departments"] = json.loads(d["departments"]) if d["departments"] else []
         d["answer"] = (d["answer"] or "")[:300]
         items.append(d)
-    return {"enabled": enabled(conn), "graded": graded, "correct": counts.get("correct", 0),
+    return {"hard_enabled": bool(conn.execute("SELECT guests_hard FROM simulation WHERE id = 1").fetchone()[0]),
+            "easy": {"graded": graded - hard_n, "correct": counts.get("correct", 0) - hard_ok}, "hard": {"graded": hard_n, "correct": hard_ok},
+            "kinds": [{"kind": k, "label": label, "graded": kinds[k][0], "correct": kinds[k][1]} for k, label in KIND.items() if k in kinds],
+            "enabled": enabled(conn), "graded": graded, "correct": counts.get("correct", 0),
             "accuracy": round(counts.get("correct", 0) / graded, 3) if graded else None, "outcomes": counts, "failed": counts.get("error", 0),
             "queued": status.get("queued", 0) + status.get("running", 0), "skipped": status.get("skipped", 0),
             "items": items}

@@ -63,7 +63,7 @@ class GapError(ValueError):
 def gap_of(run: dict) -> dict | None:
     """Was this a question without a good answer? Decided from what the run recorded, without another model call."""
     text = " ".join((run.get("user_input") or "").split())
-    if run["status"] != "ok" or run.get("resumed_from") or run.get("served_from") in ("checked", "command", "plan") or run.get("intent") in SKIP_INTENTS \
+    if run["status"] != "ok" or run.get("resumed_from") or run.get("served_from") in ("checked", "command", "take_back", "plan") or run.get("intent") in SKIP_INTENTS \
             or not 8 <= len(text) <= 300 or "[entfernt]" in text or looks_sensitive(text):
         return None
     searches = [s for s in run["steps"] if s["type"] == "tool_call" and s["name"] == "search_hotel_knowledge" and isinstance(s["output"], dict)]

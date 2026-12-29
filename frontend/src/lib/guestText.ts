@@ -29,7 +29,7 @@ export interface GuestText {
   eta: string
   noMatch: string
   loadError: string
-  errors: Record<'closed' | 'price_changed' | 'special_request' | 'other', string>
+  errors: Record<'closed' | 'price_changed' | 'special_request' | 'sold_out' | 'too_late' | 'other', string>
   categories: Record<string, string>
   steps: Record<'received' | 'working' | 'done' | 'preparing' | 'delivered', string>
   rate: string
@@ -57,6 +57,8 @@ export const GUEST_TEXT: Record<Lang, GuestText> = {
     errors: {
       closed: 'Die Küche hat gerade geschlossen.', price_changed: 'Die Preise haben sich geändert. Bitte prüfen Sie die Bestellung noch einmal.',
       special_request: 'Dieser Sonderwunsch ist nicht möglich: Preise und Lieferzimmer lassen sich hier nicht ändern.',
+      sold_out: 'Davon ist leider nicht mehr genug da. Bitte wählen Sie neu.',
+      too_late: 'Die Küche bereitet Ihre Bestellung schon zu. Sie lässt sich nicht mehr ändern.',
       other: 'Die Bestellung hat nicht geklappt. Bitte versuchen Sie es erneut.',
     },
     categories: { breakfast: 'Frühstück', starter: 'Vorspeisen', main: 'Hauptgerichte', snack: 'Kleinigkeiten', dessert: 'Desserts', drink: 'Getränke' },
@@ -78,6 +80,8 @@ export const GUEST_TEXT: Record<Lang, GuestText> = {
     errors: {
       closed: 'The kitchen is closed right now.', price_changed: 'Prices have changed. Please check your order again.',
       special_request: 'This request is not possible: prices and the delivery room cannot be changed here.',
+      sold_out: 'Unfortunately there is not enough of this left. Please choose again.',
+      too_late: 'The kitchen is already preparing your order. It can no longer be changed.',
       other: 'The order did not work. Please try again.',
     },
     categories: { breakfast: 'Breakfast', starter: 'Starters', main: 'Mains', snack: 'Snacks', dessert: 'Desserts', drink: 'Drinks' },
@@ -99,6 +103,8 @@ export const GUEST_TEXT: Record<Lang, GuestText> = {
     errors: {
       closed: 'La cuisine est fermée en ce moment.', price_changed: 'Les prix ont changé. Veuillez vérifier la commande.',
       special_request: 'Cette demande n’est pas possible : le prix et la chambre de livraison ne peuvent pas être modifiés ici.',
+      sold_out: 'Il n’en reste malheureusement plus assez. Veuillez choisir à nouveau.',
+      too_late: 'La cuisine prépare déjà votre commande. Elle ne peut plus être modifiée.',
       other: 'La commande a échoué. Veuillez réessayer.',
     },
     categories: { breakfast: 'Petit-déjeuner', starter: 'Entrées', main: 'Plats', snack: 'En-cas', dessert: 'Desserts', drink: 'Boissons' },
@@ -120,6 +126,8 @@ export const GUEST_TEXT: Record<Lang, GuestText> = {
     errors: {
       closed: 'La cocina está cerrada en este momento.', price_changed: 'Los precios han cambiado. Revise el pedido, por favor.',
       special_request: 'Esta petición no es posible: aquí no se pueden cambiar el precio ni la habitación de entrega.',
+      sold_out: 'Lamentablemente ya no queda suficiente. Elija de nuevo, por favor.',
+      too_late: 'La cocina ya está preparando su pedido. Ya no se puede cambiar.',
       other: 'El pedido no funcionó. Inténtelo de nuevo.',
     },
     categories: { breakfast: 'Desayuno', starter: 'Entrantes', main: 'Platos principales', snack: 'Tentempiés', dessert: 'Postres', drink: 'Bebidas' },
@@ -141,6 +149,8 @@ export const GUEST_TEXT: Record<Lang, GuestText> = {
     errors: {
       closed: 'La cucina è chiusa in questo momento.', price_changed: 'I prezzi sono cambiati. Controlli di nuovo l’ordine.',
       special_request: 'Questa richiesta non è possibile: qui non si possono cambiare il prezzo o la camera di consegna.',
+      sold_out: 'Purtroppo non ce n’è più abbastanza. Scelga di nuovo, per favore.',
+      too_late: 'La cucina sta già preparando il suo ordine. Non si può più modificare.',
       other: 'L’ordine non è riuscito. Riprovi, per favore.',
     },
     categories: { breakfast: 'Colazione', starter: 'Antipasti', main: 'Secondi', snack: 'Spuntini', dessert: 'Dolci', drink: 'Bevande' },

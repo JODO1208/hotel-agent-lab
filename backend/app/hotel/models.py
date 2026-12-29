@@ -215,6 +215,9 @@ class ServiceRequest(BaseModel):
     # Version 6.1: guest-safe progress info. Internal notes (resolution_note, questions) are deliberately absent.
     assigned_to: str | None = None  # first name of the staff member working on it
     completed_at: str | None = None
+    can_cancel: bool = False  # Version 13: nobody has started yet, and it is the guest's own request
+    can_reopen: bool = False  # "the problem is still there", for a day after it was finished
+    reopened: int = 0  # how often the guest said "the problem is still there"
 
 
 class ServiceRequestCreate(BaseModel):

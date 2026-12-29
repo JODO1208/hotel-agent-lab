@@ -158,7 +158,7 @@ _UNVERIFIED = {
 
 # Version 11: a dialog appearing without a word felt like an error. The sentence is fixed text, no model call.
 _CONFIRM = {
-    "de": {"big_plan": "Gern. So könnte alles zusammenpassen – mit einer Bestätigung ist alles gebucht.",
+    "de": {"cancel_order": "Soll ich diese Bestellung stornieren?", "big_plan": "Gern. So könnte alles zusammenpassen – mit einer Bestätigung ist alles gebucht.",
            "room_service_order": "Gern. Bitte prüfen Sie Ihre Bestellung, dann geht sie an die Küche.",
            "table_booking": "Der Tisch ist frei. Soll ich ihn für Sie reservieren?",
            "massage_booking": "Der Termin ist frei. Soll ich ihn für Sie reservieren?",
@@ -166,7 +166,7 @@ _CONFIRM = {
            "late_checkout": "Das ist möglich. Soll ich den späteren Check-out für Sie eintragen?",
            "stay_extension": "Das ist möglich. Soll ich Ihren Aufenthalt verlängern?",
            "memory_consent": "Darf ich mir das für Ihren Aufenthalt merken?"},
-    "en": {"big_plan": "With pleasure. This is how everything fits together – one confirmation books it all.",
+    "en": {"cancel_order": "Shall I cancel this order?", "big_plan": "With pleasure. This is how everything fits together – one confirmation books it all.",
            "room_service_order": "With pleasure. Please check your order, then it goes to the kitchen.",
            "table_booking": "The table is free. Shall I reserve it for you?",
            "massage_booking": "The appointment is free. Shall I reserve it for you?",
@@ -174,7 +174,7 @@ _CONFIRM = {
            "late_checkout": "That is possible. Shall I arrange the late check-out for you?",
            "stay_extension": "That is possible. Shall I extend your stay?",
            "memory_consent": "May I remember this for your stay?"},
-    "fr": {"big_plan": "Avec plaisir. Voici comment tout s'organise – une seule confirmation suffit pour tout réserver.",
+    "fr": {"cancel_order": "Dois-je annuler cette commande ?", "big_plan": "Avec plaisir. Voici comment tout s'organise – une seule confirmation suffit pour tout réserver.",
            "room_service_order": "Avec plaisir. Vérifiez votre commande, elle partira ensuite en cuisine.",
            "table_booking": "La table est libre. Souhaitez-vous que je la réserve ?",
            "massage_booking": "Le créneau est libre. Souhaitez-vous que je le réserve ?",
@@ -182,7 +182,7 @@ _CONFIRM = {
            "late_checkout": "C'est possible. Souhaitez-vous que j'enregistre le départ tardif ?",
            "stay_extension": "C'est possible. Souhaitez-vous que je prolonge votre séjour ?",
            "memory_consent": "Puis-je m'en souvenir pour votre séjour ?"},
-    "es": {"big_plan": "Con mucho gusto. Así encaja todo: con una sola confirmación queda todo reservado.",
+    "es": {"cancel_order": "¿Cancelo este pedido?", "big_plan": "Con mucho gusto. Así encaja todo: con una sola confirmación queda todo reservado.",
            "room_service_order": "Con mucho gusto. Revise su pedido y lo enviaré a la cocina.",
            "table_booking": "La mesa está libre. ¿Se la reservo?",
            "massage_booking": "La hora está libre. ¿Se la reservo?",
@@ -190,7 +190,7 @@ _CONFIRM = {
            "late_checkout": "Es posible. ¿Le anoto la salida tardía?",
            "stay_extension": "Es posible. ¿Prolongo su estancia?",
            "memory_consent": "¿Puedo recordarlo durante su estancia?"},
-    "it": {"big_plan": "Volentieri. Ecco come si incastra tutto: basta una conferma per prenotare ogni cosa.",
+    "it": {"cancel_order": "Annullo questo ordine?", "big_plan": "Volentieri. Ecco come si incastra tutto: basta una conferma per prenotare ogni cosa.",
            "room_service_order": "Volentieri. Controlli l'ordine, poi lo invio in cucina.",
            "table_booking": "Il tavolo è libero. Lo prenoto per lei?",
            "massage_booking": "L'orario è libero. Lo prenoto per lei?",
@@ -305,3 +305,33 @@ def foreign_script(answer: str, guest_texts=()) -> str:
 def without_foreign_script(answer: str) -> str:
     """Last resort after a retry: a missing word is better than one nobody can read."""
     return re.sub(r"\(\s*\)|[ \t]{2,}", " ", _FOREIGN.sub("", answer)).strip()
+
+
+# Version 13: something was taken back (or it was too late for that)
+_TAKE_BACK = {
+    "cancelled": {
+        "order": {"de": "Ihre Bestellung ist storniert. Sie wird nicht berechnet.", "en": "Your order is cancelled. You will not be charged for it.",
+                  "fr": "Votre commande est annulée. Elle ne vous sera pas facturée.", "es": "Su pedido está cancelado. No se le cobrará.",
+                  "it": "Il suo ordine è annullato. Non le verrà addebitato."},
+        "request": {"de": "Alles klar, das ist storniert. Es kommt niemand mehr dafür vorbei.", "en": "All right, that is cancelled. Nobody will come for it.",
+                    "fr": "C'est noté, la demande est annulée. Personne ne passera pour cela.", "es": "De acuerdo, está cancelado. Nadie pasará por ello.",
+                    "it": "Va bene, la richiesta è annullata. Non passerà nessuno."}},
+    "kept": {"order": {"de": "In Ordnung, Ihre Bestellung bleibt bestehen.", "en": "All right, your order stays as it was.", "fr": "Très bien, votre commande est maintenue.",
+                       "es": "De acuerdo, su pedido se mantiene.", "it": "Va bene, il suo ordine resta valido."}},
+    "too_late": {
+        "order": {"de": "Dafür ist es leider zu spät: Die Küche bereitet Ihre Bestellung schon zu. Die Rezeption hilft Ihnen gern weiter (Durchwahl 0).",
+                  "en": "Unfortunately it is too late: the kitchen is already preparing your order. The front desk will gladly help (dial 0).",
+                  "fr": "Il est malheureusement trop tard : la cuisine prépare déjà votre commande. La réception vous aidera volontiers (composez le 0).",
+                  "es": "Lamentablemente es demasiado tarde: la cocina ya está preparando su pedido. La recepción le ayudará con gusto (marque el 0).",
+                  "it": "Purtroppo è troppo tardi: la cucina sta già preparando il suo ordine. La reception la aiuterà volentieri (componga lo 0)."},
+        "request": {"de": "Dafür ist es leider zu spät: Es kümmert sich schon jemand darum. Sagen Sie der Person an der Tür einfach Bescheid.",
+                    "en": "Unfortunately it is too late: somebody is already on it. Please just tell the person at the door.",
+                    "fr": "Il est malheureusement trop tard : quelqu'un s'en occupe déjà. Dites-le simplement à la personne qui passera.",
+                    "es": "Lamentablemente es demasiado tarde: alguien ya se está ocupando. Dígaselo simplemente a la persona que pase.",
+                    "it": "Purtroppo è troppo tardi: qualcuno se ne sta già occupando. Lo dica semplicemente alla persona alla porta."}},
+}
+
+
+def take_back_text(language: str | None, kind: str, status: str) -> str:
+    texts = _TAKE_BACK.get(status, _TAKE_BACK["too_late"])
+    return texts.get(kind, texts["order"])[normalise(language)]

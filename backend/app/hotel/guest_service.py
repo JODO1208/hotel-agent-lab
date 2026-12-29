@@ -58,10 +58,16 @@ def place_order(conn: sqlite3.Connection, room_number: str, lines: list[OrderLin
     wish = " ".join((special_requests or "").split()) or None
     if (problem := repo.special_request_problem(wish, room_number)) is not None:
         raise ServiceError("special_request", problem[1])
-    quote = repo.quote_room_service(conn, lines)
+    try:
+        quote = repo.quote_room_service(conn, lines)
+    except repo.SoldOutError as exc:
+        raise ServiceError("sold_out", str(exc)) from None
     if abs(quote.total - expected_total) > 0.005:
         raise ServiceError("price_changed", "Prices have changed – please check the order again")
-    return repo.create_room_service_order(conn, booking, quote, wish)
+    try:
+        return repo.create_room_service_order(conn, booking, quote, wish)
+    except repo.SoldOutError as exc:
+        raise ServiceError("sold_out", str(exc)) from None
 
 
 # --- Ratings ---------------------------------------------------------------------------------------------------

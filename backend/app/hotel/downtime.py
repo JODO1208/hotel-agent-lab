@@ -18,7 +18,7 @@ Learning notes
 import sqlite3
 from datetime import datetime, timedelta
 
-from app.hotel import clock
+from app.hotel import clock, stock
 
 PAUSE_MINUTES = 30  # a gap longer than this is an operating pause, not a slow loop pass
 PAUSE_NOTE = "Betriebspause – offline erledigt"
@@ -77,6 +77,8 @@ def close(conn: sqlite3.Connection, start: datetime, end: datetime) -> dict:
                      f"AND request_id IN ({marks})", (end_iso, *requests))
     # rooms left dirty before the pause were cleaned offline as well
     conn.execute("UPDATE rooms SET cleaning_status = 'clean' WHERE cleaning_status IN ('dirty', 'in_progress')")
+    for o in conn.execute("SELECT id FROM room_service_orders WHERE status IN ('placed', 'preparing') AND created_at <= ?", (end_iso,)).fetchall():
+        stock.give_back(conn, f"order:{o['id']}")
     orders = conn.execute("UPDATE room_service_orders SET status = 'cancelled' WHERE status IN ('placed', 'preparing') "
                           "AND created_at <= ?", (end_iso,)).rowcount
 

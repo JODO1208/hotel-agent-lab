@@ -425,6 +425,9 @@ const toolLabels: Record<string, Labels> = {
     es: 'Pedido preparado',
     it: 'Ordine preparato',
   },
+  get_my_orders: { de: 'Bestellungen nachgesehen', en: 'Checked your orders', fr: 'Commandes vérifiées', es: 'Pedidos consultados', it: 'Ordini controllati' },
+  change_room_service_order: { de: 'Änderung vorbereitet', en: 'Prepared the change', fr: 'Modification préparée', es: 'Cambio preparado', it: 'Modifica preparata' },
+  cancel_order_or_request: { de: 'Stornierung geprüft', en: 'Checked the cancellation', fr: 'Annulation vérifiée', es: 'Cancelación comprobada', it: 'Annullamento verificato' },
   book_late_checkout: {
     de: 'Late Check-out vorbereitet',
     en: 'Prepared late check-out',

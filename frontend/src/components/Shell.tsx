@@ -1,7 +1,7 @@
 import {
   Activity, BarChart3, BedDouble, BookOpen, Brain, CalendarCheck, CalendarRange, ClipboardList, ConciergeBell, DoorOpen, Dumbbell, FileText,
   FlaskConical, Gauge, Gavel, GraduationCap, HeartPulse, Home, Hotel, LayoutDashboard, Luggage, Map, Smile, Sprout, BookOpenCheck, MapPinned, MessageSquareWarning,
-  Monitor, Moon, PenLine, Plug, Route, Settings2, Sun, Users, TrendingUp } from 'lucide-react'
+  Monitor, Moon, PenLine, Plug, Route, Settings2, Sun, Users, TrendingUp, Package } from 'lucide-react'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import type { DemoGuest, Health } from '../lib/api'
 import { LANGUAGES, type Lang, t } from '../lib/i18n'
@@ -54,7 +54,7 @@ const link = <P extends string>(page: P, label: string, icon: Icon): Link => ({ 
 
 export const SIDE: Record<'team' | 'lab', Group[]> = {
   team: [
-    { title: 'Heute', links: [link<TeamPage>('overview', 'Leitstand', LayoutDashboard), link<TeamPage>('tasks', 'Aufgaben', ClipboardList), link<TeamPage>('plan', 'Hotelplan', Map), link<TeamPage>('guests', 'Gästestimmung', Smile)] },
+    { title: 'Heute', links: [link<TeamPage>('overview', 'Leitstand', LayoutDashboard), link<TeamPage>('tasks', 'Aufgaben', ClipboardList), link<TeamPage>('plan', 'Hotelplan', Map), link<TeamPage>('guests', 'Gästestimmung', Smile), link<TeamPage>('stock', 'Vorräte', Package)] },
     { title: 'Planen & prüfen', links: [link<TeamPage>('forecast', 'Prognose & Preise', TrendingUp), link<TeamPage>('shifts', 'Schichtplan', CalendarRange), link<TeamPage>('handover', 'Übergabe & Wartung', HeartPulse), link<TeamPage>('report', 'Tagesbericht', FileText)] },
   ],
   lab: [

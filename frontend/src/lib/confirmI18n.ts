@@ -15,6 +15,13 @@ const FIXED: Record<string, Record<Extra, string>> = {
     es: 'Pedido de servicio de habitaciones',
     it: 'Ordine servizio in camera',
   },
+  // Version 13
+  'Cancel the order': { fr: 'Annuler la commande', es: 'Cancelar el pedido', it: 'Annullare l’ordine' },
+  'Change the order': { fr: 'Modifier la commande', es: 'Cambiar el pedido', it: 'Modificare l’ordine' },
+  'The order is cancelled and not charged.': { fr: 'La commande est annulée et ne vous est pas facturée.', es: 'El pedido se cancela y no se cobra.', it: 'L’ordine viene annullato e non addebitato.' },
+  'Replaces your previous order. Only the new amount is charged.': {
+    fr: 'Remplace votre commande précédente. Seul le nouveau montant est facturé.', es: 'Sustituye su pedido anterior. Solo se cobra el importe nuevo.', it: 'Sostituisce l’ordine precedente. Viene addebitato solo il nuovo importo.',
+  },
   'Late check-out': { fr: 'Départ tardif', es: 'Salida tardía', it: 'Check-out posticipato' },
   'Extend stay': { fr: 'Prolonger le séjour', es: 'Ampliar la estancia', it: 'Prolungare il soggiorno' },
   'May I remember this?': { fr: 'Puis-je retenir cela ?', es: '¿Puedo recordarlo?', it: 'Posso ricordarlo?' },

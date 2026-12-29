@@ -18,7 +18,20 @@ from collections import deque
 from datetime import date, datetime, time
 
 from app.hotel import (
-    appointments, clock, downtime, emergency, guest_sim, journey, proactive, room_control, shift_plan, shifts, simulation, team,
+    appointments,
+    clock,
+    downtime,
+    effect,
+    emergency,
+    guest_sim,
+    journey,
+    proactive,
+    room_control,
+    shift_plan,
+    shifts,
+    simulation,
+    stock,
+    team,
 )
 from app.hotel.repository import NotFoundError
 
@@ -281,6 +294,12 @@ def tick(conn: sqlite3.Connection) -> int:
                 _say(conn, f"{cook.first_name}: Room Service für Zimmer {o['room_number']} "
                            + ("wird zubereitet" if o["status"] == "placed" else "geliefert"))
                 actions += 1
+
+    # 7) The store (Version 13)
+    stock.restaurant(conn)
+    if (text := stock.order_what_is_tight(conn, staff)) is not None:
+        _say(conn, text)
+        actions += 1
     return actions
 
 
@@ -331,9 +350,13 @@ def advance(conn: sqlite3.Connection, escalation_minutes: float, staff: bool | N
             _say(conn, f"{a['guest']} geht mit dem digitalen Schlüssel direkt in Zimmer {a['room']}")
     for text in journey.tick(conn):
         _say(conn, text)
+    if arrived := stock.deliver_due(conn):
+        _say(conn, f"Lieferung: {', '.join(arrived)}")
     autopilot = enabled(conn) if staff is None else staff
     if autopilot:
         tick(conn)  # staff first: whoever answers in time prevents the escalation
+    for text in effect.tick(conn, autopilot):  # Version 13: does an apology work?
+        _say(conn, text)
     for rid in team.escalate_overdue(conn, escalation_minutes):
         _say(conn, f"Eskalation: Aufgabe #{rid} – niemand hat rechtzeitig angenommen")
     return autopilot

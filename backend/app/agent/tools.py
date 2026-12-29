@@ -26,9 +26,9 @@ from pydantic import BaseModel, Field
 
 from app.agent.confirmations import Confirmation, Detail, ask_guest
 from app.agent.context import GuestContext
-from app.agent.wishes import needs_cleaning
+from app.agent.wishes import lost_time, names_device, names_thing, needs_cleaning, on_but_useless, only_about_a_device, settled
 from app.db.connection import connect
-from app.hotel import appointments, big_plan, dayplan, room_control, stay
+from app.hotel import appointments, big_plan, dayplan, room_control, stay, take_back
 from app.hotel import repository as repo
 from app.hotel.guest_service import ServiceError, room_service_hours
 from app.hotel.models import OrderLine, PreferenceCategory, ServiceRequestCreate
@@ -310,19 +310,34 @@ def create_service_request(
     priority = safety_priority(priority, description, runtime.context.guest_message)
     # House rule (12.15): "not cleaned again!" is a complaint, but only housekeeping can clean. The front desk sees the anger in the guest mood view.
     cleaning = department == "front_desk" and needs_cleaning(description)
+    said, ticket_text = runtime.context.guest_message, f"{category} {description}"
+    if priority != "urgent" and settled(said):
+        raise ToolInputError("Nothing was created: the guest says that it is settled and nobody needs to come. Just say that you are glad.")
+    device = False
+    if department == "housekeeping":  # Version 13: "telly's packed in" went to housekeeping, and so did "TV and two towels" as one request
+        device = names_device(ticket_text) or (only_about_a_device(said) and len(description.split()) <= 3 and not names_thing(description))
+        if device and names_thing(description):
+            raise ToolInputError("Nothing was created: these are two issues for two teams. Call create_service_request once for the device (maintenance) and once for the rest (housekeeping).")
+        department = "maintenance" if device else department
+    if said and len(said) <= 300 and (lost_time(description, said) or (device and not names_device(description))):
+        description = f"{description} – {said}"  # the guest's own words: the time, or what is broken at all
     with _db(runtime) as conn:
         booking = repo.get_current_booking_for_room(conn, room)
         if cleaning and conn.execute("SELECT 1 FROM service_requests WHERE room_number = ? AND department = 'housekeeping' AND status = 'open' AND source_message = ?",
                                      (room, runtime.context.guest_message)).fetchone():
             cleaning = False  # housekeeping already has it from the same message; this one is the complaint for the front desk
         department = "housekeeping" if cleaning else department
+        if booking and (old := take_back.same_problem(conn, booking.id, department, category, description, runtime.context.guest_message)):
+            return _json({"created": take_back.still_there(conn, room, old, runtime.context.guest_message), "reopened": True, "simulated": True,
+                          "note": "This was marked as done before. It is now open again with a higher priority. Apologise and say so."})
         created = repo.create_service_request(conn, ServiceRequestCreate(
             room_number=room, department=department, category=category, description=description,
             priority=priority, booking_id=booking.id if booking else None,
             people_needed=min(max(int(people_needed), 1), 3),
             source_message=runtime.context.guest_message,
         ))
-        rule = {"passed_to": "housekeeping", "why": "House rule: housekeeping cleans rooms. Tell the guest that housekeeping will come."} if cleaning else {}
+        rule = {"passed_to": "housekeeping", "why": "House rule: housekeeping cleans rooms. Tell the guest that housekeeping will come."} if cleaning else (
+            {"passed_to": "maintenance", "why": "House rule: a technician repairs devices. Tell the guest that a technician will come."} if device else {})
         quiet = department == "housekeeping" and room in room_control.do_not_disturb(conn)
     return _json({"created": created, "simulated": True, **rule,
                   **({"note": "The do-not-disturb sign of this room is ON. Tell the guest that nobody will knock until they switch it off."} if quiet else {})})
@@ -502,6 +517,79 @@ def order_room_service(items: list[OrderLine], runtime: Runtime, special_request
         order = repo.create_room_service_order(conn, _current_booking(conn, runtime), quote, special_requests)
     return _json({"status": "placed", "order_id": order.id, "total": order.total, "eta_minutes": "25-35",
                   "simulated": True})
+
+
+@tool(parse_docstring=True)
+def get_my_orders(runtime: Runtime) -> str:
+    """The guest's own room service orders with order_id, dishes (menu_item_id, quantity) and status: placed (can still be changed or
+    cancelled), preparing, delivered or cancelled."""
+    with _db(runtime) as conn:
+        orders = repo.list_room_service_orders(conn, _current_booking(conn, runtime).id)[:5]
+        return _json([{"order_id": o.id, "status": o.status, "total": o.total, "special_requests": o.special_requests,
+                       "dishes": [{"menu_item_id": x.menu_item_id, "name": x.name_en, "quantity": x.quantity} for x in o.lines]} for o in orders])
+
+
+@tool(parse_docstring=True)
+def change_room_service_order(order_id: int, items: list[OrderLine], runtime: Runtime) -> str:
+    """Change dishes or quantities of an order that has status "placed". Call get_my_orders first. The guest confirms the new order in a dialog.
+
+    Args:
+        order_id: The order_id from get_my_orders.
+        items: The COMPLETE new order (also the dishes that stay), each with menu_item_id and quantity.
+    """
+    room = _require_room(runtime)
+    with _db(runtime) as conn:
+        old = next((o for o in repo.list_room_service_orders(conn, _current_booking(conn, runtime).id) if o.id == order_id), None)
+        if old is None:
+            raise ToolInputError("There is no such order. Call get_my_orders for the valid order_id.")
+        try:
+            quote = take_back.quote_change(conn, room, order_id, items)
+        except ServiceError as exc:
+            return _json({"status": exc.code, "note": f"NOTHING WAS CHANGED: {exc}. Tell the guest."})
+    if not ask_guest(Confirmation(
+        kind="room_service_order", title_de="Bestellung ändern", title_en="Change the order",
+        details=[Detail(label_de=f"{l.quantity}× {l.name_de}", label_en=f"{l.quantity}× {l.name_en}", value=f"{l.line_total:.2f} EUR") for l in quote.lines]
+        + ([Detail(label_de="Sonderwunsch", label_en="Special request", value=old.special_requests)] if old.special_requests else []),
+        amount=quote.total, note_de="Ersetzt Ihre bisherige Bestellung. Bezahlt wird nur der neue Betrag.",
+        note_en="Replaces your previous order. Only the new amount is charged.")):
+        return _json({"status": "not_changed", "note": "The guest declined. The previous order stays as it was."})
+    with _db(runtime) as conn:
+        try:
+            order = take_back.change_order(conn, room, order_id, items, old.special_requests, quote.total)
+        except ServiceError as exc:
+            return _json({"status": exc.code, "note": f"NOTHING WAS CHANGED: {exc}. Tell the guest."})
+    return _json({"status": "changed", "order_id": order.id, "total": order.total, "simulated": True})
+
+
+@tool(parse_docstring=True)
+def cancel_order_or_request(kind: Literal["order", "request"], number: int, runtime: Runtime) -> str:
+    """Cancel something the guest no longer wants: a room service order or a service request (towels, repair, taxi …). Only works while nobody
+    has started. NOT for tables, massages, room bookings or fees.
+
+    Args:
+        kind: "order" for room service, "request" for everything else.
+        number: The order_id from get_my_orders or the id from get_my_service_requests.
+    """
+    room = _require_room(runtime)
+    with _db(runtime) as conn:
+        booking = _current_booking(conn, runtime)
+        if kind == "order":
+            order = next((o for o in repo.list_room_service_orders(conn, booking.id) if o.id == number), None)
+            if order is None:
+                raise ToolInputError("There is no such order. Call get_my_orders for the valid order_id.")
+            if order.status != "placed":
+                return _json({"status": "too_late" if order.status != "cancelled" else "cancelled", "kind": kind, "number": number})
+    if kind == "order" and not ask_guest(Confirmation(
+        kind="cancel_order", title_de="Bestellung stornieren", title_en="Cancel the order",
+        details=[Detail(label_de=f"{l.quantity}× {l.name_de}", label_en=f"{l.quantity}× {l.name_en}", value=f"{l.quantity * l.unit_price:.2f} EUR") for l in order.lines],
+        amount=None, note_de="Die Bestellung wird gestrichen und nicht berechnet.", note_en="The order is cancelled and not charged.")):
+        return _json({"status": "kept", "kind": kind, "number": number, "note": "The guest declined. The order stays as it was."})
+    with _db(runtime) as conn:
+        try:
+            (take_back.cancel_order if kind == "order" else take_back.cancel_request)(conn, room, number)
+        except ServiceError as exc:
+            return _json({"status": exc.code, "kind": kind, "number": number, "note": "NOTHING WAS CANCELLED. Tell the guest."})
+    return _json({"status": "cancelled", "kind": kind, "number": number})
 
 
 @tool(parse_docstring=True)
@@ -720,6 +808,8 @@ def control_room(
     changes = {ROOM_ARGUMENTS[k]: v for k, v in asked.items() if v is not None}
     if not changes:
         raise ToolInputError("Pass at least one thing to change.")
+    if temperature_celsius is not None and on_but_useless(runtime.context.guest_message):
+        raise ToolInputError("Nothing was changed: the guest says that it is running and does not help. That is a fault. Create a maintenance request with create_service_request.")
     with _db(runtime) as conn:
         _current_booking(conn, runtime)
         result = room_control.change(conn, _require_room(runtime), **changes)
@@ -926,6 +1016,9 @@ HOTEL_TOOLS = [
     recommend_local_places,
     list_concierge_offers,
     order_room_service,
+    get_my_orders,
+    change_room_service_order,
+    cancel_order_or_request,
     book_late_checkout,
     extend_stay,
     arrange_plan,
