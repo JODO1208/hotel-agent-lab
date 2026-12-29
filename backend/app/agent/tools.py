@@ -26,6 +26,7 @@ from pydantic import BaseModel, Field
 
 from app.agent.confirmations import Confirmation, Detail, ask_guest
 from app.agent.context import GuestContext
+from app.agent.wishes import needs_cleaning
 from app.db.connection import connect
 from app.hotel import appointments, big_plan, dayplan, room_control, stay
 from app.hotel import repository as repo
@@ -307,16 +308,23 @@ def create_service_request(
     """
     room = _require_room(runtime)
     priority = safety_priority(priority, description, runtime.context.guest_message)
+    # House rule (12.15): "not cleaned again!" is a complaint, but only housekeeping can clean. The front desk sees the anger in the guest mood view.
+    cleaning = department == "front_desk" and needs_cleaning(description)
     with _db(runtime) as conn:
         booking = repo.get_current_booking_for_room(conn, room)
+        if cleaning and conn.execute("SELECT 1 FROM service_requests WHERE room_number = ? AND department = 'housekeeping' AND status = 'open' AND source_message = ?",
+                                     (room, runtime.context.guest_message)).fetchone():
+            cleaning = False  # housekeeping already has it from the same message; this one is the complaint for the front desk
+        department = "housekeeping" if cleaning else department
         created = repo.create_service_request(conn, ServiceRequestCreate(
             room_number=room, department=department, category=category, description=description,
             priority=priority, booking_id=booking.id if booking else None,
             people_needed=min(max(int(people_needed), 1), 3),
             source_message=runtime.context.guest_message,
         ))
+        rule = {"passed_to": "housekeeping", "why": "House rule: housekeeping cleans rooms. Tell the guest that housekeeping will come."} if cleaning else {}
         quiet = department == "housekeeping" and room in room_control.do_not_disturb(conn)
-    return _json({"created": created, "simulated": True,
+    return _json({"created": created, "simulated": True, **rule,
                   **({"note": "The do-not-disturb sign of this room is ON. Tell the guest that nobody will knock until they switch it off."} if quiet else {})})
 
 

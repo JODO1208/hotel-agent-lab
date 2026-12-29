@@ -13,6 +13,7 @@ export function GuestMoodView({ me, staff, version }: { me: StaffMember | null; 
   const [data, setData] = useState<GuestMoodOverview | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [dismissed, setDismissed] = useState<{ signal: number; name: string } | null>(null)
   const [deskId, setDeskId] = useState<number | null>(null)
   useEffect(() => {
     let old = false
@@ -28,7 +29,7 @@ export function GuestMoodView({ me, staff, version }: { me: StaffMember | null; 
   if (!data) return <p className="py-8 text-sm text-muted">{error ?? 'Lädt …'}</p>
   // Only the front desk decides. Whoever is chosen under "Aufgaben" may belong to another team – so the page has its own choice (0.34.2).
   const desk = staff.filter((s) => s.department === 'front_desk' || s.covers.includes('front_desk'))
-  const decider = desk.find((s) => s.id === deskId) ?? desk.find((s) => s.id === me?.id) ?? desk.find((s) => s.presence === 'on_duty') ?? desk[0] ?? null
+  const decider = desk.find((s) => s.id === deskId) ?? desk.find((s) => s.id === me?.id && s.presence === 'on_duty') ?? desk.find((s) => s.presence === 'on_duty') ?? desk[0] ?? null
 
   const act = async (g: UnhappyGuest, gesture: Gesture) => {
     if (!decider) return
@@ -36,6 +37,20 @@ export function GuestMoodView({ me, staff, version }: { me: StaffMember | null; 
     setError(null)
     try {
       setData(await manageApi.makeUp(g.booking_id, decider.id, gesture))
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Das hat nicht geklappt.')
+    }
+    setBusy(false)
+  }
+
+  /** "Not meant that way": the message stops counting. The same call takes it back. */
+  const dismiss = async (signal: number, name: string, on: boolean) => {
+    if (!decider) return
+    setBusy(true)
+    setError(null)
+    try {
+      setData(await manageApi.dismissSignal(signal, decider.id, on))
+      setDismissed(on ? { signal, name } : null)
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Das hat nicht geklappt.')
     }
@@ -56,7 +71,13 @@ export function GuestMoodView({ me, staff, version }: { me: StaffMember | null; 
       </section>
 
       {error && <p role="alert" className="text-sm text-alert">{error}</p>}
-{decider && data.guests.length > 0 && (
+      {dismissed && (
+        <p role="status" className="flex flex-wrap items-center gap-3 rounded-xl bg-ok-soft px-4 py-2.5 text-sm">
+          <span>Die Nachricht von {dismissed.name} zählt nicht mehr.</span>
+          <button type="button" disabled={busy} onClick={() => void dismiss(dismissed.signal, dismissed.name, false)} className="font-medium underline underline-offset-4">Rückgängig</button>
+        </p>
+      )}
+      {decider && data.guests.length > 0 && (
         <label className="flex flex-wrap items-center gap-2 text-sm text-muted">
           Über eine Wiedergutmachung entscheidet die Rezeption. Du handelst als
           <select value={decider.id} onChange={(e) => setDeskId(Number(e.target.value))} className="field !w-auto !py-1.5 text-ink">
@@ -66,7 +87,7 @@ export function GuestMoodView({ me, staff, version }: { me: StaffMember | null; 
       )}
 
       <ul className="grid gap-4 xl:grid-cols-2">
-        {data.guests.map((g) => <GuestCard key={g.booking_id} g={g} disabled={busy || !decider} onAct={(x) => void act(g, x)} />)}
+        {data.guests.map((g) => <GuestCard key={g.booking_id} g={g} disabled={busy || !decider} onAct={(x) => void act(g, x)} onDismiss={(id) => void dismiss(id, g.name, true)} />)}
       </ul>
 
       {data.done.length > 0 && (
@@ -104,7 +125,7 @@ function Count({ icon: Icon, n, label, tone }: { icon: LucideIcon; n: number; la
   )
 }
 
-function GuestCard({ g, disabled, onAct }: { g: UnhappyGuest; disabled: boolean; onAct: (x: Gesture) => void }) {
+function GuestCard({ g, disabled, onAct, onDismiss }: { g: UnhappyGuest; disabled: boolean; onAct: (x: Gesture) => void; onDismiss: (signal: number) => void }) {
   const best = g.options.find((o) => o.gesture === g.suggestion.gesture)
   const BestIcon = ICON[g.suggestion.gesture]
   const unhappy = g.level === 'unhappy'
@@ -127,7 +148,11 @@ function GuestCard({ g, disabled, onAct }: { g: UnhappyGuest; disabled: boolean;
           return (
             <li key={`${r.kind}-${r.at}-${r.text}`} className="flex gap-2.5">
               <Icon className="mt-0.5 size-4 shrink-0 text-muted" aria-hidden />
-              <span className="min-w-0 flex-1">{r.text}{r.quote && <q className="block text-ink/75 italic">{r.quote}</q>}</span>
+              <span className="min-w-0 flex-1">{r.text}{r.quote && <q className="block text-ink/75 italic">{r.quote}</q>}
+                {r.signal !== null && (
+                  <button type="button" disabled={disabled} onClick={() => onDismiss(r.signal as number)} title="Die Nachricht zählt dann nicht mehr als verärgert" className="mt-1 block py-1 text-xs text-muted underline underline-offset-4 hover:text-ink disabled:opacity-50">War nicht so gemeint</button>
+                )}
+              </span>
               <span className="text-xs text-muted tabular-nums">+{r.points}</span>
             </li>
           )

@@ -77,6 +77,7 @@ from app.agent import big_order, room_commands
 from app.agent.router import looks_multi_part
 from app.agent.stated import missing_detail, wrong_day
 from app.agent.tools import HOTEL_TOOLS, ROOM_ARGUMENTS, ToolInputError, tool_error_message
+from app.agent.wishes import needs_cleaning
 from app.config import Settings
 from app.llm.small import facts_of, suitable
 from app.db.connection import connect
@@ -555,6 +556,8 @@ def _create_fallback_ticket(ctx: GuestContext, intent: str, state: "HotelState")
 
 def create_ticket(ctx: GuestContext, department: str, guest_text: str, complaint: bool = False):
     """A ticket created by the workflow itself (when the model promised an action but did not perform it)."""
+    if department == "front_desk" and needs_cleaning(guest_text):
+        department = "housekeeping"
     conn = connect(ctx.db_path)
     try:
         booking = repo.get_current_booking_for_room(conn, ctx.room_number)

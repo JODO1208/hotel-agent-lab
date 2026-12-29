@@ -853,7 +853,7 @@ export interface UnhappyGuest {
   until: string
   points: number
   level: 'unhappy' | 'watch'
-  reasons: { kind: 'waiting' | 'late' | 'tone' | 'rating'; points: number; text: string; at: string; quote: string | null }[]
+  reasons: { kind: 'waiting' | 'late' | 'tone' | 'rating'; points: number; text: string; at: string; quote: string | null; signal: number | null }[]
   suggestion: { gesture: Gesture; why: string }
   options: { gesture: Gesture; label: string; text: string; cost: number }[]
 }
@@ -935,6 +935,7 @@ export const manageApi = {
   resetShift: (staffId: number, day: string) => remove(`/team/shifts/${staffId}/${day}`),
   guestMood: () => getJson<GuestMoodOverview>('/team/guests/mood'),
   makeUp: (bookingId: number, staff_id: number, gesture: Gesture) => postJson<GuestMoodOverview>(`/team/guests/${bookingId}/make-up`, { staff_id, gesture }),
+  dismissSignal: (id: number, staff_id: number, dismissed: boolean) => postJson<GuestMoodOverview>(`/team/guests/signals/${id}/dismiss`, { staff_id, dismissed }),
   roster: (start: string) => getJson<Roster>(`/team/roster?start=${start}`),
   adoptRoster: (start: string, cells: Roster['cells']) => postJson<void>('/team/roster', { start, cells }, 'PUT'),
   usualRoster: (start: string) => remove(`/team/roster/${start}`),
@@ -1759,6 +1760,7 @@ export const api = {
   hotel: () => getJson<HotelInfo>('/hotel'),
   facilities: () => getJson<Facility[]>('/facilities'),
   demoGuests: () => getJson<DemoGuest[]>('/demo/guests'),
+  guestLanguage: (room: string, language: string) => postJson<void>(`/demo/rooms/${encodeURIComponent(room)}/language`, { language }, 'PUT'),
   stay: (room: string) => getJson<StayOverview>(`/demo/rooms/${encodeURIComponent(room)}/overview`),
   traces: (sessionId?: string) =>
     getJson<Trace[]>(`/traces${sessionId ? `?session_id=${encodeURIComponent(sessionId)}` : ''}`),

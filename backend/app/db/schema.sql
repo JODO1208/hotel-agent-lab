@@ -76,6 +76,7 @@ CREATE TABLE IF NOT EXISTS bookings (
     arrival_time        TEXT,            -- 'HH:MM' the guest expects to arrive
     wishes              TEXT,            -- JSON list, fixed values (journey.WISHES)
     early_fee           REAL,            -- early check-in, accepted by the guest
+    guest_language      TEXT,            -- Version 12.15: the language the guest reads the app or writes in
     CHECK (check_out > check_in)
 );
 CREATE INDEX IF NOT EXISTS idx_bookings_room_dates ON bookings(room_number, check_in, check_out);
@@ -389,7 +390,8 @@ CREATE TABLE IF NOT EXISTS guest_signals (
     strength            REAL NOT NULL,
     quote               TEXT,
     ref                 TEXT NOT NULL UNIQUE,   -- the run it comes from
-    level               TEXT NOT NULL DEFAULT 'upset'  -- upset | furious
+    level               TEXT NOT NULL DEFAULT 'upset',  -- upset | furious
+    dismissed_by        INTEGER REFERENCES staff(id)  -- the front desk said: not meant that way
 );
 
 -- What the front desk did to make up for something (Version 12). A credit reduces the bill.

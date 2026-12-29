@@ -7,13 +7,13 @@ endpoints are lab-only (development) like traces and booking lists.
 
 import sqlite3
 from datetime import date
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Path
 from pydantic import BaseModel
 
 from app.api.deps import get_db
-from app.hotel import appointments, guest_service
+from app.hotel import appointments, guest_service, proactive
 from app.hotel import repository as repo
 from app.hotel.models import BookingChange, GuestPreference, RoomServiceOrder, ServiceRequest
 
@@ -82,6 +82,16 @@ def stay_overview(conn: Db, room_number: Room):
         room_type_code=booking.room_type_code,
         ratings=guest_service.ratings_for_booking(conn, booking.id),
     )
+
+
+class LanguageBody(BaseModel):
+    language: Literal["de", "en", "fr", "es", "it"]
+
+
+@lab_router.put("/rooms/{room_number}/language", status_code=204)
+def guest_language(conn: Db, room_number: Room, body: LanguageBody):
+    """Version 12.15: the guest reads the app in this language, so the hotel writes in it, too."""
+    proactive.note_language(conn, room_number, body.language)
 
 
 def _guest_id(conn, room_number: str) -> int:

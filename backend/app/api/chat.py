@@ -13,6 +13,7 @@ the same events again from the beginning; POST /api/chat/stop ends a run.
 """
 
 import json
+import logging
 import uuid
 from datetime import date
 from typing import Annotated, Literal
@@ -29,6 +30,7 @@ from app.agent.runner import AgentRunner
 from app.agent.trace import Trace, TraceStore
 from app.config import Settings, get_settings
 
+log = logging.getLogger("hotel_agent_lab.chat")
 router = APIRouter(tags=["agent"])
 # Lab-only: traces contain full tool inputs/outputs. Not mounted in production.
 lab_router = APIRouter(tags=["lab"])
@@ -162,6 +164,7 @@ async def chat(
     _refuse_if_busy(request, session_id)
     if await runner.pending_confirmation(session_id) is not None:
         raise HTTPException(status_code=409, detail="Please confirm or cancel the pending action first.")
+    _note_language(settings, body.room_number, body.message)
     context = _context(request, settings, body.room_number, body.channel, body.message)
     voice = body.voice.model_dump() if body.channel == "voice" and body.voice else None
     stream = runner.stream(body.message, session_id, context, voice=voice)
@@ -184,6 +187,24 @@ def _emergency_answer(settings: Settings, room_number: str | None) -> str | None
             conn.close()
     except Exception:  # noqa: BLE001 – without the table (older database) the chat works as before
         return None
+
+
+def _note_language(settings: Settings, room_number: str | None, message: str) -> None:
+    """Later messages of the hotel use the language the guest writes in. "Duschseife" or "OK" says too little: then nothing changes."""
+    from app.agent.languages import detect_language
+    from app.db.connection import connect
+    from app.hotel.proactive import note_language
+
+    if room_number is None or not (language := detect_language(message, default="")):
+        return
+    try:
+        conn = connect(settings.database_path)
+        try:
+            note_language(conn, room_number, language)
+        finally:
+            conn.close()
+    except Exception:  # noqa: BLE001 – a convenience, never a reason to fail the chat
+        log.warning("The guest's language could not be stored", exc_info=True)
 
 
 async def _fixed(answer: str, session_id: str):

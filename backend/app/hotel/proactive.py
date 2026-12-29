@@ -150,9 +150,19 @@ def _quiet(now: datetime) -> bool:
     return now.time() >= start or now.time() < end
 
 
-def _language(booking_id: int, profile: str) -> str:
+def note_language(conn: sqlite3.Connection, room: str, language: str) -> None:
+    """The language the guest reads the app in or writes in (12.15). Only real visitors come here, simulated guests have their own."""
+    if language in LANGS:
+        conn.execute("UPDATE bookings SET guest_language = ? WHERE room_number = ? AND status = 'checked_in' AND guest_language IS NOT ?", (language, room, language))
+        conn.commit()
+
+
+def _language(conn: sqlite3.Connection, booking_id: int, profile: str) -> str:
     from app.hotel.guest_sim import writing_language
 
+    row = conn.execute("SELECT guest_language FROM bookings WHERE id = ?", (booking_id,)).fetchone()
+    if row and row[0] in LANGS:
+        return row[0]
     lang = writing_language(booking_id, profile)
     return lang if lang in LANGS else "en"
 
@@ -202,7 +212,7 @@ def _candidates(conn: sqlite3.Connection, now: datetime) -> list[dict]:
             done = staff_sim.work_minutes(cleaning["id"], cleaning["category"], cleaning["department"])
             left = done - (emergency.net_minutes(cleaning["updated_at"], stamp, spans) or 0)
             eta = max(5, int(round(left / 5) * 5))
-        lang = _language(b["id"], b["language"])
+        lang = _language(conn, b["id"], b["language"])
         out.append({"trigger": "lobby_wait", "key": f"lobby:{b['id']}", "booking_id": b["id"],
                     "room": b["room_number"], "lang": lang, "lobby": True,
                     "facts": {"first_name": b["first_name"], "waited_minutes": int(waited), "eta_minutes": eta,
@@ -215,7 +225,7 @@ def _candidates(conn: sqlite3.Connection, now: datetime) -> list[dict]:
                              WHERE s.status IN ('open', 'in_progress') AND s.created_by = 'agent'
                              AND s.department IN ('housekeeping', 'maintenance')"""):
         age = emergency.net_minutes(r["created_at"], stamp, spans) or 0
-        lang = _language(r["booking_id"], r["language"])
+        lang = _language(conn, r["booking_id"], r["language"])
         base = {"booking_id": r["booking_id"], "room": r["room_number"], "lang": lang, "lobby": False,
                 "request_id": r["id"]}
         if age >= REQUEST_DELAY_MINUTES:

@@ -106,6 +106,10 @@ export default function App() {
   }, [room])
 
   useEffect(refreshStay, [refreshStay])
+  // The hotel writes to the guest in the language they read the app in (0.34.3).
+  useEffect(() => {
+    if (room && area === 'guest') api.guestLanguage(room, lang).catch(() => undefined)
+  }, [room, lang, area])
   // Guests arrive and leave in the simulation (Version 6.4) – keep the guest list current.
   useEffect(() => {
     const id = window.setInterval(() => {

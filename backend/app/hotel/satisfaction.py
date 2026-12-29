@@ -79,9 +79,9 @@ def reasons(conn: sqlite3.Connection) -> dict[int, list[dict]]:
     settled = dict(conn.execute("SELECT booking_id, MAX(created_at) FROM goodwill GROUP BY booking_id").fetchall())
     out: dict[int, list[dict]] = {}
 
-    def add(booking: int, kind: str, points: int, text: str, at: str, quote: str | None = None) -> None:
+    def add(booking: int, kind: str, points: int, text: str, at: str, quote: str | None = None, signal: int | None = None) -> None:
         if points > 0 and (kind == "waiting" or at > settled.get(booking, "")):
-            out.setdefault(booking, []).append({"kind": kind, "points": points, "text": text, "at": at, "quote": quote})
+            out.setdefault(booking, []).append({"kind": kind, "points": points, "text": text, "at": at, "quote": quote, "signal": signal})
 
     for r in conn.execute("""SELECT s.booking_id, s.category, s.status, s.priority, s.created_at, s.completed_at FROM service_requests s
                              JOIN bookings b ON b.id = s.booking_id AND b.status = 'checked_in'
@@ -95,10 +95,10 @@ def reasons(conn: sqlite3.Connection) -> dict[int, list[dict]]:
             waited = emergency.net_minutes(r["created_at"], stamp, spans) or 0
             add(r["booking_id"], "waiting", _waiting(waited, r["status"], r["priority"]), f"Wartet seit {_hours(waited)}: {what}", r["created_at"])
     tones: dict[int, int] = {}
-    for r in conn.execute("SELECT * FROM guest_signals WHERE created_at >= ? ORDER BY created_at DESC", (since,)):
+    for r in conn.execute("SELECT * FROM guest_signals WHERE created_at >= ? AND dismissed_by IS NULL ORDER BY created_at DESC", (since,)):
         n = tones[r["booking_id"]] = tones.get(r["booking_id"], 0) + 1
         text, latest, before = TONE[r["level"]]
-        add(r["booking_id"], "tone", latest if n == 1 else before if n == 2 else 0, text, r["created_at"], r["quote"])
+        add(r["booking_id"], "tone", latest if n == 1 else before if n == 2 else 0, text, r["created_at"], r["quote"], r["id"])
     for r in conn.execute("SELECT booking_id, kind, score, comment, created_at FROM guest_ratings WHERE booking_id IS NOT NULL AND created_at >= ?", (since,)):
         if r["kind"] == "answer":
             add(r["booking_id"], "rating", 0 if r["score"] else 10, "Antwort der KI war nicht hilfreich", r["created_at"], r["comment"])
@@ -177,6 +177,20 @@ def overview(conn: sqlite3.Connection) -> dict:
 
 # --- The front desk decides ----------------------------------------------------------------------------------------
 
+def dismiss(conn: sqlite3.Connection, signal_id: int, staff_id: int, dismissed: bool = True) -> dict:
+    """"That was not meant that way": the detector was wrong or it was a joke. The message stops counting; the same call takes it back."""
+    from app.hotel import team
+
+    if not team.get_staff(conn, staff_id).handles("front_desk"):
+        raise ServiceError("front_desk_only", "Das entscheidet die Rezeption.")
+    found = conn.execute("UPDATE guest_signals SET dismissed_by = ? WHERE id = ?", (staff_id if dismissed else None, signal_id)).rowcount
+    if not found:
+        raise ServiceError("gone", "Diese Nachricht gibt es nicht mehr.")
+    conn.commit()
+    changes.bump()
+    return overview(conn)
+
+
 def make_up(conn: sqlite3.Connection, booking_id: int, gesture: str, staff_id: int) -> dict:
     """Carry out one gesture: it really happens (task, bill, check-out time), and the guest gets a message."""
     from app.hotel import proactive, team
@@ -199,7 +213,7 @@ def make_up(conn: sqlite3.Connection, booking_id: int, gesture: str, staff_id: i
     cost, now = possible[gesture], clock.iso(conn)
     message_id = None
     if gesture != "call":
-        lang = proactive._language(booking_id, row["language"])
+        lang = proactive._language(conn, booking_id, row["language"])
         facts = {"first_name": row["first_name"], "offer": OFFER[gesture][lang].format(n=int(cost)), "gesture": gesture}
         if gesture == "credit":
             facts["amount"] = int(cost)

@@ -5,6 +5,21 @@ Neueste Einträge oben.
 
 ---
 
+## 2026-12-29 – Version 12.15 (0.34.3): Vier bekannte Schwächen
+
+**1. Notbetrieb ohne Sprachmodell.** Er fragte bisher nur: Steht ein Fragezeichen da? Damit war „Könnten Sie mir Handtücher bringen?“ eine Frage, und niemand brachte Handtücher. Neu ist `app/agent/wishes.py`: Ein Wunsch nennt etwas, das das Hotel **tun** soll, eine Frage will eine **Tatsache** wissen.
+- Sätze der Gäste-Simulation: vorher 70 von 104 richtig, jetzt alle. Diese Zahl ist geschönt, denn an diesen Sätzen habe ich die Regeln gebaut.
+- Ehrlicher sind neue Sätze, jeweils beim ersten Versuch: 35 von 42, 25 von 35 und 21 von 30. Die meisten Fehler sind harmlos: Die Nachricht landet bei der Rezeption, wo ein Mensch sie liest.
+- **Erkenntnis:** Regeln für Sprache werden nie fertig. Wichtiger als die Trefferquote ist, wohin die Fehler fallen.
+
+**2. Sprache des Gastes.** Nachrichten des Hotels kamen in einer Sprache, die für die Simulation ausgelost war. Jetzt zählt, in welcher Sprache ein echter Gast die App liest oder schreibt (`bookings.guest_language`). Simulierte Gäste behalten ihre eigene.
+
+**3. „Zimmer nicht geputzt“** geht ans Housekeeping, auch wenn das Modell die Rezeption wählt. Das entscheidet Code, wie bei Glasscherben. Will der Gast zusätzlich die Hotelleitung sprechen oder beschwert er sich über Lärm, bleibt es bei der Rezeption.
+
+**4. „War nicht so gemeint“.** Die Rezeption kann eine falsch erkannte Nachricht aus der Gästestimmung nehmen und das auch zurücknehmen. Ein Messgerät, dem niemand widersprechen kann, verliert schnell das Vertrauen.
+
+---
+
 ## 2026-12-29 – Version 12.14 (0.34.2): Zwei Texte, die in die Irre führten
 
 - **„Simulation – nichts wird berechnet“** stand vor jeder Bestellung aufs Zimmer, der Betrag kam aber auf die Zimmerrechnung. Jetzt steht das in allen fünf Sprachen so da.

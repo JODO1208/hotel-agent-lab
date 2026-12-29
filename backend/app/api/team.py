@@ -419,6 +419,17 @@ def make_up(conn: Db, booking_id: int, body: MakeUpBody):
     return _run(satisfaction.make_up, conn, booking_id, body.gesture, body.staff_id)
 
 
+class DismissBody(BaseModel):
+    staff_id: int
+    dismissed: bool = True
+
+
+@router.post("/guests/signals/{signal_id}/dismiss")
+def dismiss_signal(conn: Db, signal_id: int, body: DismissBody):
+    """Version 12.15: "not meant that way" – the message no longer counts (or counts again)."""
+    return _run(satisfaction.dismiss, conn, signal_id, body.staff_id, body.dismissed)
+
+
 class RosterBody(BaseModel):
     start: date
     cells: list[ShiftBody] = Field(max_length=200)

@@ -16,6 +16,7 @@ from app.agent.answers import CheckedAnswers
 from app.agent.context import GuestContext
 from app.agent.intents import classify_by_rules, detect_emergency
 from app.agent.languages import detect_language, emergency_text, normalise
+from app.agent.wishes import not_for_repair, team_for
 from app.agent.workflow import ACTION_DEPARTMENTS, create_emergency_ticket, create_ticket
 from app.db.connection import connect
 from app.hotel import repository as repo
@@ -89,6 +90,15 @@ def _already_done(messages: list, language: str) -> str | None:
     return None
 
 
+def _first_part(answers: CheckedAnswers, text: str):
+    """"What is the wifi called and do I need a password?" – two questions, often one answer. "Until when is breakfast today?" – the general times.
+    The text says how to ask for the rest."""
+    if (whole := answers.find_by_words(re.sub(r"\b(?:heute|today|aujourd'hui|hoy|oggi)\b ?", "", text, flags=re.IGNORECASE))) is not None:
+        return whole
+    parts = [p.strip(" ,?.!") for p in re.split(r"\b(?:und|and|et|y|e)\b", text) if p.strip(" ,?.!")]
+    return next((e for p in parts[:3] if len(parts) > 1 and (e := answers.find_by_words(p + "?")) is not None), None)
+
+
 def _own_stay(ctx: GuestContext, language: str) -> str | None:
     conn = connect(ctx.db_path)
     try:
@@ -114,11 +124,16 @@ async def answer_without_model(ctx: GuestContext, messages: list, answers: Check
             return emergency_text(language, create_emergency_ticket(ctx, text) is not None), "emergency"
         question = "?" in text
         rules = classify_by_rules(text)
-        if ctx.room_number and rules.intent in ACTION_DEPARTMENTS and not question:
+        if ctx.room_number and (team := team_for(text)):  # 12.15: "Could you bring me towels?" is a wish, not a question
+            ticket = create_ticket(ctx, team, text)
+            return _say("forwarded", language, id=ticket.id), f"request #{ticket.id}"
+        if ctx.room_number and rules.intent in ACTION_DEPARTMENTS and not question and not (rules.intent == "maintenance" and not_for_repair(text)):
             ticket = create_ticket(ctx, ACTION_DEPARTMENTS[rules.intent], text, complaint=rules.intent == "complaint")
             return _say("forwarded", language, id=ticket.id), f"request #{ticket.id}"
         if answers is not None and (entry := answers.find_by_words(text)) is not None:
             return entry.answer, f"checked answer ({entry.topic})"
+        if answers is not None and question and (entry := _first_part(answers, text)) is not None:
+            return _say("passage", language, text=entry.answer), f"checked answer to a part ({entry.topic})"
         if ctx.room_number and _OWN_STAY.search(text) and (stay := _own_stay(ctx, language)):
             return stay, "own booking"
         if question and ctx.knowledge is not None and ctx.knowledge.ready:
