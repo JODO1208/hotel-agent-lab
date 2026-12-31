@@ -5,6 +5,50 @@ Neueste Einträge oben.
 
 ---
 
+## 2026-12-31 – Version 14 (0.36.0): Zwei Handtücher brauchen kein Sprachmodell
+
+### Anlass
+Ein einfacher Wunsch dauerte 6 bis 13 Sekunden. In die Datenbank zu schreiben dauert davon 5 Millisekunden. Den Rest verbraucht das Sprachmodell mit zwei bis drei Aufrufen: verstehen, Auftrag ausfüllen, Antwort schreiben.
+
+### Was gebaut wurde
+- **Einfache Wünsche sofort** (`app/agent/instant.py`): Der Code handelt nur, wenn er **jedes** Wort versteht. „Zwei Handtücher bitte“ erledigt er selbst. „Zwei besonders weiche Handtücher“ geht wie bisher ans Modell. Die Regel darf also passen, aber nicht raten. Abschalten: `INSTANT_WISHES=false`.
+- **Preisgrenze:** „Ein Burger, aber nur unter 25 Euro“ vergleicht der Code mit der Karte. Passt der Preis, kommt direkt die Bestellbestätigung. Sonst nennt die Antwort den Preis, und nichts wird bestellt.
+- **Heizung bleibt kalt:** ruft in allen fünf Sprachen die Technik, statt am Regler zu drehen.
+- **Tippfehler:** „hantücher“ wird vor dem Einordnen verbessert. Das gilt nur für Wörter, die einem Gegenstand aus der Liste sehr ähnlich sind.
+- **Frage oder Auftrag?** „Kosten Bademäntel extra?“ und „Das Bett ist herrlich, danke!“ erzeugen keinen Auftrag mehr.
+- **Leere Antwort des Modells:** gilt jetzt als vorübergehender Fehler und wird noch einmal versucht.
+
+### Messung mit dem echten Modell
+Neu ist eine versiegelte Sammlung mit 40 Sätzen (`python -m app.evals.cli frozen`). Angezeigt wird nur, wie viele je Art stimmen, nie welche. Das lernende Einordnen darf sie nicht benutzen.
+
+| Art | vorher | nachher | Zeit vorher | Zeit nachher |
+|---|---|---|---|---|
+| Einfache Wünsche | 12/12 | 12/12 | 7,5 s | 0,0 s |
+| Kein Auftrag gewollt | 4/8 | 7/8 | 6,4 s | 9,2 s |
+| Tippfehler | 6/7 | 6/7 | 10,2 s | 12,4 s |
+| Mehreres auf einmal | 4/4 | 4/4 | 14,8 s | 17,3 s |
+| Heizt nicht | 5/5 | 5/5 | 12,1 s | 16,3 s |
+| Mit Preisgrenze | 2/4 | 4/4 | 16,6 s | 0,0 s |
+| **Zusammen** | **33/40** | **38/40** | | |
+
+- **Ganz unabhängig ist die Zahl nicht:** Ich habe die Sätze selbst geschrieben. Und die Regel „Frage oder Auftrag?“ entstand erst, nachdem ich 4 von 8 gesehen hatte. Welche Sätze falsch waren, habe ich nicht nachgesehen. Gebaut habe ich die Regel an elf anderen Sätzen.
+- Ein Zwischenstand kam nur auf 33 von 40, mit mehreren Antworten über 60 Sekunden. Einzelne Durchläufe schwanken also um mehrere Sätze.
+- Was noch durchs Modell geht, ist **nicht** schneller geworden.
+- Schwierige Nachrichten aus Version 13: **80 von 83** (vorher 75). Die drei Fehler sind behoben und bestanden bei der Wiederholung. Diese Zahl ist geschönt, denn an diesen Sätzen wurde schon in Version 13 gebaut.
+- Standardprüfung: **59 von 60**. Der eine Fehler war ein Abbruch und bestand bei der Wiederholung.
+
+### Was die Messung gefunden hat
+- „Great. Oh, and the heating stays cold.“ hielt die neue Lob-Regel für erledigt. Niemand hätte sich um die Heizung gekümmert. Jetzt muss **jeder** Satzteil loben oder danken.
+- „Halb acht“ wurde als Taxi um 8:30 bestellt, eine Stunde zu spät. Das Modell bekommt jetzt einen Hinweis, was „halb“ auf Deutsch heißt.
+- „Hamburger“ stand nicht auf der Karte, dort heißt er „Burger“.
+
+### Erkenntnisse
+- **Der Speicher ist der Engpass.** Ollama hebt frühere Anfragen im Arbeitsspeicher auf, hier bis zu 8 GB. Dann lagert der Mac Speicher auf die Festplatte aus. Das erklärt vermutlich, warum einzelne Antworten 60 Sekunden hängen. Mein Versuch mit einer zweiten Ollama-Instanz und kleinerem Speicher scheiterte: Zwei Modelle passen nicht nebeneinander, die Grafikeinheit brach ab. Dieser Durchlauf zählt nicht.
+- **Alte Tests finden neue Fehler:** Die Regel „nur eine Frage“ überschrieb ein Thema, das im AI Lab von Hand gewählt war. Außerdem verschluckte sie bei „Zwei Handtücher, und was gibt es heute?“ den Wunsch.
+- **Bekannte Schwäche:** Zu Bademänteln steht nichts in der Hausinformation. Auf „Darf ich ihn mitnehmen?“ antwortete das Modell trotzdem „ja“. Erfundene Regeln erkennt noch niemand.
+
+---
+
 ## 2026-12-29 – Version 13 (0.35.0): Ein Gast darf es sich anders überlegen
 
 ### Anlass

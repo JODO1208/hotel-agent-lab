@@ -288,7 +288,7 @@ class AgentRunner:
             state = await self.workflow.aget_state(config)
             trace.intent = trace.intent or state.values.get("intent")  # a resumed run skips classification
             pending = state.interrupts[0].value if state.interrupts else None
-            if state.values.get("served_from") in ("plan", "take_back"):  # also in the resumed run, which skips the lookup
+            if state.values.get("served_from") in ("plan", "take_back", "wish"):  # also in the resumed run, which skips the lookup
                 trace.served_from = state.values["served_from"]
             if pending is not None:
                 # The graph is paused inside a tool and waits for the guest (human-in-the-loop).
@@ -301,7 +301,7 @@ class AgentRunner:
             final = await self._final_answer(config)
             # Version 8.3: last check in code – never show the system prompt or internal tool names. Texts the app wrote itself
             # (emergency, checked answers) are no leak and must reach the guest whatever the check thinks of them (Version 12).
-            own_text = trace.served_from in ("checked", "command", "plan", "take_back") or trace.route[-1:] == ["escalate"]
+            own_text = trace.served_from in ("checked", "command", "plan", "take_back", "wish") or trace.route[-1:] == ["escalate"]
             if not own_text and (leak := await gate.verdict(final)) is not None:
                 trace.validation = f"output guard: {leak} → answer replaced"
                 final = refusal(trace.language)

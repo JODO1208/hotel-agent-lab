@@ -78,6 +78,7 @@ class Settings(BaseSettings):
     # "workflow" = LangGraph workflow with intent routing (V2); "multi" = supervisor + specialists (V5);
     # "hybrid" = workflow, but multi-part messages go to the supervisor + specialists (V5.5);
     # "simple" = MVP create_agent loop (for comparison)
+    instant_wishes: bool = True  # Version 14: plain wishes ("two towels, please") without the model (app/agent/instant.py)
     agent_mode: Literal["workflow", "multi", "hybrid", "simple"] = "workflow"
     # Experiments (evaluation): system prompt variant and whether the knowledge base is used at all
     prompt_variant: Literal["default", "minimal"] = "default"

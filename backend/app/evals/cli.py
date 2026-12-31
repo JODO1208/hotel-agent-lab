@@ -88,6 +88,8 @@ def main() -> None:
     le.add_argument("--status", action="store_true", help="only show the queue and the history")
     an = sub.add_parser("answers", help="measure the checked answers; --confirm after reading them against a changed section (Version 12)")
     an.add_argument("--confirm", nargs="*", metavar="TOPIC", default=None)
+    fr = sub.add_parser("frozen", help="the sealed messages: only counts per kind, nobody may tune on them (Version 14)")
+    fr.add_argument("--show", action="store_true", help="breaks the seal: list the failures. Afterwards write NEW messages")
     r = sub.add_parser("retrieval")
     r.add_argument("--label", default="")
     r.add_argument("--chunk-size", type=int, default=700)
@@ -134,6 +136,9 @@ def main() -> None:
         asyncio.run(_simulate_days(args, settings))
         return
 
+    if args.kind == "frozen":
+        _frozen(args, settings)
+        return
     if args.kind == "judge":
         _judge(args, settings, store)
         return
@@ -191,6 +196,27 @@ def main() -> None:
                       f"Ø top score {m['avg_top_score']:.2f}")
         else:
             print("failed:", run.error)
+
+
+def _frozen(args, settings) -> None:
+    from app.evals import frozen
+
+    done: list[dict] = []
+
+    def progress(r: dict) -> None:
+        done.append(r)
+        print(f"[{len(done):>2}] {r['kind']:<8} {r['seconds']:>5.1f} s", flush=True)  # deliberately without the outcome
+
+    results = asyncio.run(frozen.run(settings, progress))
+    s = frozen.summary(results)
+    print(f"\nsealed set: {s['correct']}/{s['n']} correct · median {s['median_seconds']:.1f} s")
+    for kind, k in s["kinds"].items():
+        print(f"  {frozen.KIND.get(kind, kind):<22} {k['correct']}/{k['n']}   {k['seconds']:>5.1f} s" + (f"   ({k['errors'] + k['without_model']} without the model: too slow or an error)" if k["errors"] + k["without_model"] else ""))
+    if args.show:
+        print("\nTHE SEAL IS BROKEN – write new messages before the next measurement.")
+        for r in results:
+            if r["outcome"] != "correct":
+                print(f"  {r['outcome']}: {r['text']}  → {r['tickets'] or 'no ticket'}")
 
 
 async def _simulate_days(args, settings) -> None:

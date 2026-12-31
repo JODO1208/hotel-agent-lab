@@ -74,11 +74,11 @@ from app.agent.lookup import SURE_SCORE, facts_found, plan_lookup, stands_alone
 from app.agent.places import invented_places
 from app.agent.prices import known_amounts, unknown_amounts
 from app.agent.prompts import render_system_prompt
-from app.agent import big_order, room_commands
+from app.agent import big_order, instant, room_commands
 from app.agent.router import looks_multi_part
 from app.agent.stated import missing_detail, wrong_day
 from app.agent.tools import HOTEL_TOOLS, ROOM_ARGUMENTS, ToolInputError, tool_error_message
-from app.agent.wishes import forgotten_team, needs_cleaning, reading_hint, settled
+from app.agent.wishes import forgotten_team, heating_fault, needs_cleaning, only_asks, reading_hint, settled
 from app.config import Settings
 from app.llm.small import facts_of, suitable
 from app.db.connection import connect
@@ -115,8 +115,9 @@ class HotelState(MessagesState):
     second_intent: str | None  # Version 9.1: the other request of a two-part message (its tools are added)
     # Version 12 – look it up first (app/agent/lookup.py, app/agent/answers.py)
     departments: list | None  # intents with probabilities from the router
+    wish: list | None  # Version 14: requests the app understood completely (app/agent/instant.py), or ["order", id]
     take_back: list | None  # Version 13: ["order", 12] – what the guest no longer wants
-    served_from: str | None  # "checked" (reviewed answer) | "command" (plain room command) | "take_back" (cancelled by code) | "plan" (big order) | "lookup" (searched before the model) | None (the model decided)
+    served_from: str | None  # "checked" (reviewed answer) | "command" (plain room command) | "take_back" (cancelled by code) | "wish" (plain wish) | "plan" (big order) | "lookup" (searched before the model) | None (the model decided)
     plan_wishes: list | None  # Version 12: the wishes of a big order (app/agent/big_order.py) – kept for "massage at 4 instead"
     plan_before: list | None  # … of the message before
     checked: dict | None  # topic and sources of a checked answer
@@ -483,6 +484,33 @@ def take_back_target(ctx: GuestContext, text: str) -> tuple[str, int] | None:
         conn.close()
 
 
+def plain_wish(ctx: GuestContext, text: str, language: str) -> dict | None:
+    """Version 14: what the app can do without asking the model – or None."""
+    base = {"language": language, "intent_source": "rules", "multi_part": False}
+    conn = connect(ctx.db_path)
+    try:
+        if (order := instant.limited_order(conn, text)) is not None:
+            what = ["order", order.menu_item_id] if order.fits else ["said", instant.too_expensive_text(language, order)]
+            return {**base, "intent": "dining", "intent_summary": f"price limit {order.limit:g}, price {order.price:g}", "wish": what}
+        wishes = instant.parse(instant.correct(text), language)
+        if not wishes or (wishes[0].department == "housekeeping" and ctx.room_number in room_control.do_not_disturb(conn)):
+            return None  # the door sign needs an explanation
+    finally:
+        conn.close()
+    return {**base, "intent": wishes[0].department, "intent_summary": "plain wish: " + ", ".join(w.category for w in wishes),
+            "wish": [{"department": w.department, "category": w.category, "description": w.description, "priority": w.priority} for w in wishes]}
+
+
+def wish_done(state) -> str | None:
+    """The answer to a plain wish – if every request was created just as planned. Otherwise the model explains what happened."""
+    done, wish = _parsed(_tool_messages_this_turn(state["messages"])), state.get("wish") or []
+    if not done or len(done) != len(wish) or not all(isinstance(w, dict) for w in wish):
+        return None
+    if not all(isinstance(d, dict) and d.get("created") and not d.get("reopened") and not d.get("note") for d in done):
+        return None
+    return instant.done_text(normalise(state.get("language")), wish)
+
+
 def extra_tools(messages, room: str | None) -> tuple[str, ...]:
     """The change-of-mind tools, if this or the previous message of the guest sounds like one ("cancel it" – "which one?" – "the burger")."""
     said = [str(m.content) for m in messages if isinstance(m, HumanMessage)][-2:]
@@ -686,7 +714,7 @@ def build_workflow(
         """Deterministic: obvious emergencies skip the LLM entirely."""
         text = state["messages"][-1].content if state["messages"] else ""
         reset = {"model_calls": 0, "retried": False, "looked_up": False, "validation_feedback": None, "validation": None,
-                 "second_intent": None, "last_intent": state.get("intent"), "departments": None, "served_from": None, "small": None, "checked": None, "take_back": None,
+                 "second_intent": None, "last_intent": state.get("intent"), "departments": None, "served_from": None, "small": None, "checked": None, "take_back": None, "wish": None,
                  "closed": False, "clock": f"{datetime.now():%H:%M}", "plan_wishes": None, "plan_before": state.get("plan_wishes")}
         if detect_emergency(str(text)):
             language = detect_language(str(text), default=normalise(state.get("language")))  # "SOS!" → the language spoken so far
@@ -727,6 +755,13 @@ def build_workflow(
                 "intent_source": source, "multi_part": False, "plan_wishes": wishes}
 
     async def classify_intent(state: HotelState, runtime: Runtime[GuestContext]) -> dict:
+        found = await classify(state, runtime)
+        if found["intent"] in ("housekeeping", "maintenance") and not found.get("wish") and not found.get("multi_part") and not found.get("second_intent") and only_asks(str(state["messages"][-1].content)):
+            # Version 14: "Does a pillow cost extra?" was sent to housekeeping, and the safety net insisted on a request
+            return {**found, "intent": "hotel_info", "multi_part": False, "intent_summary": f"{found['intent_summary']} → only a question"}
+        return found
+
+    async def classify(state: HotelState, runtime: Runtime[GuestContext]) -> dict:
         recent = [m for m in state["messages"] if isinstance(m, (HumanMessage, AIMessage)) and m.content][-5:]
         text = str(state["messages"][-1].content)
         before = next((str(m.content) for m in reversed(state["messages"][:-1]) if isinstance(m, AIMessage) and m.content), "")
@@ -741,11 +776,18 @@ def build_workflow(
                     "intent_source": "rules", "multi_part": False, "take_back": list(target)}
         if runtime.context.room_number and (command := room_commands.parse(text, state.get("language"))):
             return {"intent": "room_control", "language": command.language, "intent_summary": "plain room command", "intent_source": "rules", "multi_part": False}
+        if settings.instant_wishes and runtime.context.room_number and (plain := plain_wish(runtime.context, text, normalise(detect_language(instant.correct(text), default=normalise(state.get("language")))))) is not None:
+            return plain
+        if runtime.context.room_number and heating_fault(text) and "?" not in text and not looks_multi_part(text):  # Version 14: "the heating stays cold" is no wish for the dial
+            return {"intent": "maintenance", "language": detect_language(text, default=normalise(state.get("language"))), "intent_summary": "it runs and does not help: a fault",
+                    "intent_source": "rules", "multi_part": False}
         if runtime.context.room_number and (order := await plan_order(state, text, runtime.context)) is not None:
             return order
         if _CAPABILITIES.match(text):
             return {"intent": "smalltalk", "language": detect_language(text), "intent_summary": "asks what the front desk can do",
                     "intent_source": "rules", "multi_part": False}
+        if (fixed := instant.correct(text)) != text:  # Version 14: "bringt ihr mir hantücher" – the classifiers read the corrected words
+            recent, text = [*recent[:-1], HumanMessage(content=fixed)], fixed
         if router is not None and looks_multi_part(text):
             router_note = "several requests → LLM"
         elif router is not None:
@@ -803,6 +845,12 @@ def build_workflow(
         if target := state.get("take_back"):  # Version 13: "I don't need the towels any more"
             return {"messages": [AIMessage(content="", tool_calls=[{"name": "cancel_order_or_request", "args": {"kind": target[0], "number": target[1]},
                                                                     "id": f"takeback-{uuid4().hex[:8]}"}])], "served_from": "take_back"}
+        if wish := state.get("wish"):
+            if wish[0] == "said":
+                return {"messages": [AIMessage(content=wish[1])], "served_from": "wish", "validation": "price limit checked by the app"}
+            calls = [("order_room_service", {"items": [{"menu_item_id": wish[1], "quantity": 1}]})] if wish[0] == "order" else [("create_service_request", w) for w in wish]
+            return {"messages": [AIMessage(content="", tool_calls=[{"name": n, "args": a, "id": f"wish-{uuid4().hex[:8]}-{i}"} for i, (n, a) in enumerate(calls)])],
+                    "served_from": "wish"}
         if intent == "room_control" and state.get("intent_source") == "rules":
             return {"messages": [room_command_call(text, state.get("language"), runtime.context)], "served_from": "command"}
         if state.get("plan_wishes") and (drafted := plan_call(state["plan_wishes"], state.get("language"), runtime.context)) is not None:
@@ -829,6 +877,8 @@ def build_workflow(
             return {"messages": [AIMessage(content=room_commands.describe(done[-1], normalise(state.get("language")), voice=ctx.channel == "voice"))]}
         if state.get("served_from") == "take_back" and (done := _parsed(_tool_messages_this_turn(state["messages"]))) and done[-1]:
             return {"messages": [AIMessage(content=take_back_text(state.get("language"), done[-1]["kind"], done[-1]["status"]))]}
+        if state.get("served_from") == "wish" and not state.get("model_calls") and (text := wish_done(state)) is not None:
+            return {"messages": [AIMessage(content=text)]}
         if state.get("served_from") == "plan" and (done := _parsed(_tool_messages_this_turn(state["messages"]))) and done[-1]:
             return {"messages": [AIMessage(content=big_order.describe(done[-1], state.get("language"), ctx.today))],
                     **({"plan_wishes": None} if done[-1].get("status") == "booked" else {})}
@@ -893,6 +943,8 @@ def build_workflow(
             return {"validation": "ok (room command, no model)", "validation_feedback": None}
         if state.get("served_from") == "take_back" and not state.get("model_calls"):
             return {"validation": "ok (taken back, text written by the app)", "validation_feedback": None}
+        if state.get("served_from") == "wish" and not state.get("model_calls"):
+            return {"validation": "ok (plain wish, text written by the app)", "validation_feedback": None}
         if state.get("served_from") == "plan" and not state.get("model_calls"):
             return {"validation": "ok (plan, text written by the app)", "validation_feedback": None}
         if not answer:
@@ -975,11 +1027,12 @@ def build_workflow(
         messages = (request.state or {}).get("messages", [])
         served, call_id = (request.state or {}).get("served_from"), str(request.tool_call["id"])
         ours = (name == "arrange_plan" and served == "plan" and call_id.startswith("plan-")) \
-            or (name == "cancel_order_or_request" and served == "take_back" and call_id.startswith("takeback-"))
+            or (name == "cancel_order_or_request" and served == "take_back" and call_id.startswith("takeback-")) \
+            or (name in ("create_service_request", "order_room_service") and served == "wish" and call_id.startswith("wish-"))
         if not ours and name not in (*tools_for(intent, (request.state or {}).get("second_intent")), *extra_tools(messages, request.runtime.context.room_number)):
             return ToolMessage(content=f"Error: tool '{name}' is not available for this request.",
                                tool_call_id=request.tool_call["id"], name=name, status="error")
-        if name == "order_room_service" and not room_service_requested(messages):
+        if name == "order_room_service" and not ours and not room_service_requested(messages):
             return ToolMessage(content=ROOM_SERVICE_BLOCKED, tool_call_id=request.tool_call["id"], name=name,
                                status="error")
         if not stay_action_requested(name, messages):
@@ -1020,7 +1073,7 @@ def build_workflow(
         return "escalate" if state.get("intent") == "emergency" else "lookup"
 
     def after_lookup(state: HotelState) -> str:
-        if state.get("served_from") == "plan":  # nothing of it is possible: the text is already there
+        if state.get("served_from") in ("plan", "wish"):  # nothing of it is possible: the text is already there
             return "tools" if getattr(state["messages"][-1], "tool_calls", None) else END
         return {"checked": END, "lookup": "tools", "command": "tools", "take_back": "tools"}.get(state.get("served_from") or "", "agent")
 

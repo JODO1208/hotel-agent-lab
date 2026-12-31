@@ -1370,7 +1370,7 @@ export type AgentEvent =
   | { type: 'stopped' }
 
 /** Who gave the answer (Version 12): the model decided · facts looked up first · reviewed text · without a model */
-export type ServedFrom = 'model' | 'take_back' | 'lookup' | 'checked' | 'command' | 'plan' | 'small' | 'fallback'
+export type ServedFrom = 'model' | 'take_back' | 'wish' | 'lookup' | 'checked' | 'command' | 'plan' | 'small' | 'fallback'
 
 export type AgentMode = 'workflow' | 'multi' | 'hybrid' | 'simple'
 

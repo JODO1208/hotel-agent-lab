@@ -35,7 +35,7 @@ def settings(db_path):
     return Settings(database_path=db_path, hotel_today=REF.isoformat(), vector_store_dir=db_path.parent / "vs",
                     eval_dir=db_path.parent / "evals", knowledge_extra_dir=db_path.parent / "knowledge",
                     embedding_query_instruction="", rag_min_score=0.1,
-                    real_time_clock=False, simulation_always_on=False, tts_enabled=False, small_model="off", intent_router="llm", output_guard_meaning=False,
+                    real_time_clock=False, instant_wishes=False, simulation_always_on=False, tts_enabled=False, small_model="off", intent_router="llm", output_guard_meaning=False,
                     trace_db_path=db_path.parent / "traces.db", conversation_db_path=db_path.parent / "conversations.db",
                     checked_answers=False, answers_cache_path=db_path.parent / "answers.npz",
                     router_model_path=db_path.parent / "router" / "intent_router.npz",

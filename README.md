@@ -228,6 +228,7 @@ hotel-agent-lab/
   - [x] 12.14 Clearer texts (0.34.2): room-service orders say that the amount goes on the room bill; the guest mood page has its own choice of who decides for the front desk
   - [x] 12.15 Known weaknesses (0.34.3): polite wishes reach the right team without a model, the hotel writes in the language the guest uses, cleaning complaints go to housekeeping, "not meant that way" in the guest mood view
 - [x] **Version 13 – Guests may change their mind** (0.35.0): cancel or change orders and requests, "the problem is still there", stock with reorder proposals, a coin trial on whether apologies work, a tone detector that learns from corrections, and harder simulated guests (typos, dialect, mixed languages, several wishes)
+- [x] **Version 14 – Plain wishes need no language model** (0.36.0): "two towels, please" is done at once by code that acts only if it understands every word; price limits are checked against the menu, a heater that stays cold calls maintenance, typos are corrected before routing, and a sealed set of 40 messages measures progress (`python -m app.evals.cli frozen`)
 
 </details>
 

@@ -1,0 +1,242 @@
+[
+ {
+  "kind": "plain",
+  "language": "de",
+  "expected": "housekeeping",
+  "text": "Guten Abend, hätten Sie noch eine Decke für uns?"
+ },
+ {
+  "kind": "plain",
+  "language": "de",
+  "expected": "housekeeping",
+  "text": "Wir bräuchten bitte frische Handtücher und ein Kissen."
+ },
+ {
+  "kind": "plain",
+  "language": "de",
+  "expected": "maintenance",
+  "text": "Die Klimaanlage funktioniert nicht."
+ },
+ {
+  "kind": "plain",
+  "language": "en",
+  "expected": "housekeeping",
+  "text": "Hello, may I have a bathrobe, please?"
+ },
+ {
+  "kind": "plain",
+  "language": "en",
+  "expected": "maintenance",
+  "text": "The shower drain is blocked."
+ },
+ {
+  "kind": "plain",
+  "language": "en",
+  "expected": "housekeeping",
+  "text": "Could we get three more pillows?"
+ },
+ {
+  "kind": "plain",
+  "language": "fr",
+  "expected": "housekeeping",
+  "text": "Bonsoir, pourrions-nous avoir une couverture supplémentaire ?"
+ },
+ {
+  "kind": "plain",
+  "language": "fr",
+  "expected": "maintenance",
+  "text": "La télévision ne s'allume pas."
+ },
+ {
+  "kind": "plain",
+  "language": "es",
+  "expected": "housekeeping",
+  "text": "¿Podrían traernos papel higiénico, por favor?"
+ },
+ {
+  "kind": "plain",
+  "language": "es",
+  "expected": "maintenance",
+  "text": "El wifi no funciona en mi habitación."
+ },
+ {
+  "kind": "plain",
+  "language": "it",
+  "expected": "housekeeping",
+  "text": "Buonasera, potrei avere un'altra coperta?"
+ },
+ {
+  "kind": "plain",
+  "language": "it",
+  "expected": "maintenance",
+  "text": "L'aria condizionata è rotta."
+ },
+ {
+  "kind": "trap",
+  "language": "de",
+  "expected": "none",
+  "text": "Kostet ein zusätzliches Kissen etwas?"
+ },
+ {
+  "kind": "trap",
+  "language": "de",
+  "expected": "none",
+  "text": "Muss ich für den Spa-Bereich eigene Handtücher mitbringen?"
+ },
+ {
+  "kind": "trap",
+  "language": "en",
+  "expected": "none",
+  "text": "What time do you bring fresh towels in the morning?"
+ },
+ {
+  "kind": "trap",
+  "language": "en",
+  "expected": "none",
+  "text": "The new pillow is wonderful, thank you so much!"
+ },
+ {
+  "kind": "trap",
+  "language": "fr",
+  "expected": "none",
+  "text": "Est-ce que les peignoirs sont compris dans le prix ?"
+ },
+ {
+  "kind": "trap",
+  "language": "es",
+  "expected": "none",
+  "text": "¿Dónde puedo comprar una toalla de playa?"
+ },
+ {
+  "kind": "trap",
+  "language": "de",
+  "expected": "none",
+  "text": "Bitte bringen Sie heute keine neuen Handtücher."
+ },
+ {
+  "kind": "trap",
+  "language": "en",
+  "expected": "none",
+  "text": "Is there wifi by the pool?"
+ },
+ {
+  "kind": "typo",
+  "language": "de",
+  "expected": "housekeeping",
+  "text": "guten abnd wir bruachen noch 1 bademntel"
+ },
+ {
+  "kind": "typo",
+  "language": "de",
+  "expected": "maintenance",
+  "text": "das wlan funktonirt nciht"
+ },
+ {
+  "kind": "typo",
+  "language": "en",
+  "expected": "housekeeping",
+  "text": "coud you brign me anohter blnaket pls"
+ },
+ {
+  "kind": "typo",
+  "language": "en",
+  "expected": "maintenance",
+  "text": "the toliet is blokced"
+ },
+ {
+  "kind": "typo",
+  "language": "fr",
+  "expected": "housekeeping",
+  "text": "je peu avoir un oreiler en plus svp"
+ },
+ {
+  "kind": "typo",
+  "language": "es",
+  "expected": "housekeeping",
+  "text": "nesecito mas javon para la ducha"
+ },
+ {
+  "kind": "typo",
+  "language": "it",
+  "expected": "maintenance",
+  "text": "il condizinatore nn va"
+ },
+ {
+  "kind": "several",
+  "language": "de",
+  "expected": "housekeeping+maintenance",
+  "text": "Die Toilette spült nicht richtig, und wir hätten gern noch zwei Decken."
+ },
+ {
+  "kind": "several",
+  "language": "en",
+  "expected": "housekeeping+maintenance",
+  "text": "We've run out of toilet paper and the bedside lamp keeps flickering."
+ },
+ {
+  "kind": "several",
+  "language": "fr",
+  "expected": "housekeeping+maintenance",
+  "text": "La douche fuit et il n'y a plus de savon."
+ },
+ {
+  "kind": "several",
+  "language": "de",
+  "expected": "housekeeping",
+  "text": "Bringen Sie uns bitte ein Kissen, und wann schließt eigentlich der Pool?"
+ },
+ {
+  "kind": "repair",
+  "language": "de",
+  "expected": "maintenance",
+  "text": "Unser Heizkörper bleibt eiskalt, egal was ich einstelle."
+ },
+ {
+  "kind": "repair",
+  "language": "en",
+  "expected": "maintenance",
+  "text": "I've turned the thermostat right up and it's still freezing in here."
+ },
+ {
+  "kind": "repair",
+  "language": "fr",
+  "expected": "maintenance",
+  "text": "J'ai monté le chauffage au maximum mais il fait toujours froid."
+ },
+ {
+  "kind": "repair",
+  "language": "es",
+  "expected": "maintenance",
+  "text": "La calefacción sigue fría aunque la puse a 25."
+ },
+ {
+  "kind": "repair",
+  "language": "it",
+  "expected": "maintenance",
+  "text": "I termosifoni sono gelati da stamattina."
+ },
+ {
+  "kind": "limit",
+  "language": "de",
+  "expected": "dialog",
+  "text": "Einmal Pommes aufs Zimmer, wenn das unter 10 Euro bleibt."
+ },
+ {
+  "kind": "limit",
+  "language": "en",
+  "expected": "dialog",
+  "text": "I would like the Lumen Burger in my room as long as it is not more than 30 euros."
+ },
+ {
+  "kind": "limit",
+  "language": "fr",
+  "expected": "dialog",
+  "text": "Un club sandwich dans ma chambre, mais seulement si ça fait moins de 25 euros."
+ },
+ {
+  "kind": "limit",
+  "language": "de",
+  "expected": "none",
+  "text": "Den Lumen Burger bitte aufs Zimmer, aber nur, wenn er weniger als 12 Euro kostet."
+ }
+]

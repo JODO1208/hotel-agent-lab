@@ -40,4 +40,4 @@ export const SPECIALIST_LABELS: Record<string, string> = {
 }
 
 /** Who gave the answer (Version 12) */
-export const SERVED_LABELS = { checked: 'Geprüfte Antwort', command: 'Direkt ausgeführt', take_back: 'Direkt storniert', plan: 'Gesamtplan', small: 'Eigenes kleines Modell', lookup: 'Vorab nachgeschlagen', model: 'Modell entscheidet', fallback: 'Ohne Modell' } as const
+export const SERVED_LABELS = { checked: 'Geprüfte Antwort', command: 'Direkt ausgeführt', take_back: 'Direkt storniert', wish: 'Wunsch sofort erledigt', plan: 'Gesamtplan', small: 'Eigenes kleines Modell', lookup: 'Vorab nachgeschlagen', model: 'Modell entscheidet', fallback: 'Ohne Modell' } as const

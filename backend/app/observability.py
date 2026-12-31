@@ -36,7 +36,7 @@ CREATE TABLE IF NOT EXISTS runs (
 CREATE INDEX IF NOT EXISTS idx_runs_started ON runs(started_at);
 """
 ADDED = {"served_from": "TEXT", "topic": "TEXT", "first_token_ms": "REAL", "restarts": "INTEGER", "waited": "INTEGER"}  # Version 12
-SERVED = ("checked", "command", "take_back", "plan", "small", "lookup", "model", "fallback")
+SERVED = ("checked", "command", "take_back", "wish", "plan", "small", "lookup", "model", "fallback")
 MIN_RUNS = 20  # per window – below that every number is chance
 Z = 2.58  # 99 %
 

@@ -105,12 +105,17 @@ _BESIDE_DEVICE = _any(r"batter|akku|\bstaub|abwisch|wischen|\bdust|\bwipe|\bpile
 _WHEN = re.compile(r"\b(nach|ab|vor|erst um|after|before|from|not before|après|avant|à partir de|después de|antes de|a partir de|dopo|prima)\b(\s+\w+){0,2}?\s+(\d{1,2})\b", _I)
 _ALTHOUGH = _any(r"\bobwohl\b|\btrotz\b|\balthough\b|\beven though\b|\bdespite\b|\balors que\b|\bbien que\b|\bmalgré\b|\baunque\b|\ba pesar\b|\banche se\b|\bnonostante\b|\bsebbene\b")
 _CORRECTED = _any(r"\b(ach|äh|halt),? (nein|nee|ne)\b|\bnein,? (warte|doch|lieber)|\bno,? wait\b|\bwait,? no\b|\bah non\b|\bno,? (espere|espera|mejor)\b|\banzi,? no\b|\bno,? aspett")
-_LIMIT = _any(r"\bnur\b.{0,25}\b(unter|weniger als|höchstens|maximal|bis)\b.{0,12}\d", r"\bonly\b.{0,30}\b(less than|under|below|up to|at most)\b.{0,12}\d", r"\b(seulement|uniquement)\b.{0,30}\b(moins de|sous)\b.{0,12}\d",
-              r"\bs[oó]lo\b.{0,30}\b(menos de|meno di|sotto)\b.{0,12}\d")
+_LIMIT = _any(  # "only if it is under 25 euros": a condition word, a comparison, a number
+    r"\b(nur|wenn|falls|sofern|solange|höchstens|maximal)\b.{0,45}\b(unter|weniger als|höchstens|maximal|nicht mehr als|nicht über|bis)\b.{0,14}\d", r"\b(höchstens|maximal) \d",
+    r"\b(only|if|as long as|provided|unless|no more than|at most)\b.{0,45}\b(less than|under|below|up to|at most|no more than|not more than|over|more than)\b.{0,14}\d",
+    r"\b(seulement|uniquement|si|sauf|à condition)\b.{0,45}\b(moins de|sous|en dessous de|pas plus de|plus de|maximum)\b.{0,14}\d",
+    r"\b(s[oó]lo|si|siempre que|se|purché|soltanto|a condizione)\b.{0,45}\b(menos de|no más de|no supera|meno di|sotto|non più di|più di|massimo|máximo)\b.{0,14}\d")
 
 
 def settled(text: str | None) -> bool:
     """"The TV is dead … ah, it works again, never mind": nobody has to come. Not when another wish follows."""
+    if praises(text):
+        return True
     if not text or not (found := list(_SETTLED.finditer(text))):
         return False
     rest, before = text[found[-1].end():], text[:found[-1].start()]
@@ -118,6 +123,38 @@ def settled(text: str | None) -> bool:
     if _DEFECT.search(before[:cut + 1]) and (_DEVICE.search(before[cut + 1:]) or _THINGS.search(before[cut + 1:])):
         return False  # "The shower is blocked. The TV has settled itself." – the shower has not
     return "?" not in rest and len(re.findall(r"\w+", rest)) <= 6 and not _THINGS.search(rest) and not _DEFECT.search(rest)
+
+
+_FACT = _any(  # asks what is so, not that something be done
+    r"\bkostet|\bkosten\b|gebühr|inklusive|inbegriffen|\bim preis\b|\b(muss|müssen|darf|dürfen|soll|sollte|sollen) (ich|wir|man)\b|\bgibt es\b|\bwarum\b|\bwieso\b", r"\bcosts?\b|\bcharge[ds]?\b|\bfee\b|\bincluded\b|\bfree\b|\b(do|must|should) (i|we)\b|\bam i allowed\b|\bis there\b|\bwhy\b",
+    r"\bcoûte|\bpayant|\bgratuit|\b(inclus|compris)e?s?\b|\b(dois|doit|faut)\b|\by a-t-il\b|\bpourquoi\b", r"\bcuesta|\bgratis\b|\bincluid[oa]s?\b|\b(tengo|tenemos|hay) que\b|\bpor qué\b", r"\bcosta(no)?\b|\bgratuit[oiae]\b|\b(inclus|compres)[oiae]\b|\b(devo|dobbiamo|bisogna)\b|\bperché\b")
+_PRAISE = _any(r"\b(toll|super|wunderbar|perfekt|perfectly|perfettamente|perfectamente|parfaitement|comodissim\w+|herrlich|großartig|klasse|schön warm|gemütlich|lovely|wonderful|great|perfect|amazing|excellent|fantastic|comfortable|merveilleu\w+|parfaite?s?|super|excellente?s?|génial\w*|"
+               r"maravillos\w+|perfect[oa]s?|estupend\w+|genial\w*|meraviglios\w+|perfett[oiae]|ottim[oiae]|fantastic[oiae]|bellissim\w+)\b")
+
+
+_WAITING = _any(  # "Where are my towels?" is about something that was asked for
+    r"\b(komm(t|en|st)|bleib(t|en)|dauert|endlich|immer noch|jemand|bestellt\w*|mein\w*|unser\w*)\b", r"\b(coming|come|comes|arrive\w*|take so long|still|someone|somebody|anyone|asked|ordered|my|our)\b", r"\b(arriv\w+|vien\w+|toujours|encore|quelqu'un|demandé\w*|commandé\w*|mes|mon|ma|nos|notre)\b",
+    r"\b(lleg\w+|vien\w+|todavía|aún|alguien|pedid\w+|pedí|mis?|nuestr\w+)\b", r"\b(arriv\w+|vien\w+|vengono|ancora|qualcuno|chiest\w+|ordinat\w+|mi[eoa]i?|nostr\w+)\b")
+
+
+_THANKS = _any(r"\b(danke\w*|vielen dank|thanks|thank you|merci|gracias|grazie|complimenti|compliments|kompliment)\b")
+_HALB = re.compile(r"\bhalb (eins|zwei|drei|vier|fünf|sechs|sieben|acht|neun|zehn|elf|zwölf|1[0-2]|[1-9])\b", _I)
+_HOURS = "eins zwei drei vier fünf sechs sieben acht neun zehn elf zwölf".split()
+
+
+def only_asks(text: str | None) -> bool:
+    """"Does an extra pillow cost anything?" is a question for the house rules. Housekeeping has nothing to do."""
+    return bool(text and "?" in text and (_FACT.search(text) or kind_of_question(text)) and team_for(text) is None and not _DEFECT.search(text) and not _WAITING.search(text) and not re.search(r"\b(fehl|missing|manqu|falta|manca)", text, _I))
+
+
+def praises(text: str | None) -> bool:
+    """"The new pillow is wonderful, thank you!" – and nothing else."""
+    parts = [p for p in re.split(r"[.!,;:\n–—]+|\b(?:and|und|et|y|e)\b", text or "", flags=_I) if re.search(r"\w", p)]
+    # Every part has to praise or thank: "Great. Oh, and the heating stays cold" was once taken for "settled"
+    if not parts or heating_fault(text) or not all(_PRAISE.search(p) or _THANKS.search(p) for p in parts):
+        return False
+    return bool("?" not in text and _PRAISE.search(text) and not needs_cleaning(text) and not _HAVE.search(text) and not _DEFECT.search(text) and not _DO.search(text)
+                and not re.search(r"\b(aber|nur|leider|bitte|but|only|please|unfortunately|mais|seulement|malheureusement|pero|solo|por favor|ma|purtroppo|per favore|not|nicht|kein\w*|pas|no|non)\b", text, _I))
 
 
 def names_device(text: str | None) -> bool:
@@ -139,9 +176,24 @@ def lost_time(description: str, message: str | None) -> bool:
     return bool(message and (found := _WHEN.search(message)) and not re.search(rf"(?<!\d){found.group(3)}(?!\d)", description))
 
 
+_HEATER = _any(r"heizung|heizkörper|thermostat|heating|\bheater|radiator|\bchauffage|radiateur|calefacción|\bradiador|riscaldamento|termosifon|termostat")
+_STAYS_COLD = _any(r"\b(eis)?kalt\b|nicht warm|wird nicht wärmer|\b(ice.?)?cold\b|freezing|chilly|not (getting )?(any )?warm|\bfroide?s?\b|glacé|\bfrí[oa]s?\b|helad[oa]|\bfredd[oiae]\b|gelat[oiae]|gelid[oiae]")
+_COOLER = _any(r"klimaanlage|air[ -]?con|\bac\b|\bclim\b|climatis|aire acondicionado|aria condizionata|condizionatore")
+_STAYS_HOT = _any(r"\b(sauna|backofen|brutheiß)\b|\bheiß\b|\bmelting\b|\b(boiling|sweltering)\b|\b(like an oven)\b|\bfournaise\b|\bun horno\b|\bun forno\b")
+_PLEASE_TURN = _any(r"\b(stell\w*|dreh\w*|mach\w*|schalt\w*|set|turn|make|switch|mettez|réglez|montez|baissez|pon(ga|er)?|suba|baje|imposti|metta|alzi|abbassi)\b.{0,40}(\bauf\b|\bto\b|\bà\b|\ba\b)\s*\d{2}\b")
+
+
+def heating_fault(text: str | None) -> bool:
+    """"The heating stays cold", "like a sauna although the AC is on": turning the dial does not help, somebody has to look at it.
+    "It is cold, please turn the heating up to 23" is a wish for the dial."""
+    if not text or _PLEASE_TURN.search(text):
+        return False
+    return bool((_HEATER.search(text) and _STAYS_COLD.search(text)) or (_COOLER.search(text) and _STAYS_HOT.search(text)))
+
+
 def on_but_useless(text: str | None) -> bool:
     """"Like a sauna, although the air conditioning is running": turning the dial does not help, somebody has to look at it."""
-    return bool(text and _ALTHOUGH.search(text) and _DEVICE.search(text))
+    return bool(text and _ALTHOUGH.search(text) and _DEVICE.search(text)) or heating_fault(text)
 
 
 def reading_hint(text: str) -> str:
@@ -149,6 +201,15 @@ def reading_hint(text: str) -> str:
     hints = []
     if _CORRECTED.search(text):
         hints.append("The guest corrected themselves in the middle of the message. Only the LAST version counts – do not act on what they took back.")
+    from app.agent.instant import typos  # (that module builds on this one)
+
+    if wrong := typos(text):
+        hints.append("The message has typing errors: " + ", ".join(f'"{a}" probably means "{b}"' for a, b in wrong.items()) + ". Do not ask, just act.")
+    for m in _HALB.finditer(text):  # Version 14: a taxi for "halb acht" was ordered for 8:30
+        word = m.group(1).lower()
+        hour = int(word) if word.isdigit() else _HOURS.index(word) + 1
+        before = hour - 1 or 12
+        hints.append(f'In German "{m.group(0)}" means half an hour BEFORE {hour}: {before}:30 in the morning or {before + 12 if before < 12 else 0}:30 later in the day, never {hour}:30.')
     if _LIMIT.search(text):
         hints.append("The guest set a price limit. Look up the price. If the dish they named costs less, order exactly that one now with order_room_service "
                      "(the guest is asked to confirm anyway). If it costs more, order nothing and say so.")

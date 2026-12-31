@@ -63,6 +63,8 @@ def is_transient(exc: BaseException) -> bool:
     """Would the same request probably work a moment later? Connection lost, model being loaded, server restarting."""
     if isinstance(exc, (httpx.TransportError, ConnectionError)):
         return True
+    if isinstance(exc, ValueError) and "No generations found in stream" in str(exc):
+        return True  # Version 14: Ollama ended the stream without a word (seen when the graphics memory was full)
     status = getattr(exc, "status_code", None)  # ollama.ResponseError
     if isinstance(status, int) and status in (429, 500, 502, 503, 504):
         return True
