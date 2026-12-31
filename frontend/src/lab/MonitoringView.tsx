@@ -116,11 +116,12 @@ function Warnings({ d }: { d: Observability }) {
   )
 }
 
-const SERVED_COLOR = { checked: 'bg-ok', command: 'bg-blue', take_back: 'bg-blue/50', wish: 'bg-ok/50', plan: 'bg-brass', small: 'bg-brass/50', lookup: 'bg-river', model: 'bg-muted', fallback: 'bg-alert' } as const
+const SERVED_COLOR = { checked: 'bg-ok', command: 'bg-blue', take_back: 'bg-blue/50', wish: 'bg-ok/50', not_known: 'bg-alert/50', plan: 'bg-brass', small: 'bg-brass/50', lookup: 'bg-river', model: 'bg-muted', fallback: 'bg-alert' } as const
 const SERVED_HINT = {
   checked: 'häufige Frage, von Menschen geschrieben',
   command: 'einfacher Zimmerbefehl, ohne Modell',
   wish: 'Einfacher Wunsch vollständig verstanden und sofort weitergegeben, ohne Modell',
+  not_known: 'ehrlich gesagt und an die Rezeption gegeben',
   take_back: 'Bestellung oder Wunsch storniert, ohne Modell',
   small: 'einfache Frage, Fakten schon nachgeschlagen',
   plan: 'mehrere Wünsche, der Code rechnet den Plan',

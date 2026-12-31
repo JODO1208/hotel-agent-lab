@@ -20,6 +20,7 @@ from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, ToolMe
 from langgraph.types import Command
 
 from app.agent.context import GuestContext
+from app.agent.evidence import TAG as EVIDENCE_TAG
 from app.agent.guard import MeaningGuard, StreamGate, refusal
 from app.agent.fallback import answer_without_model
 from app.agent.languages import confirmation_text, partial_text
@@ -288,7 +289,7 @@ class AgentRunner:
             state = await self.workflow.aget_state(config)
             trace.intent = trace.intent or state.values.get("intent")  # a resumed run skips classification
             pending = state.interrupts[0].value if state.interrupts else None
-            if state.values.get("served_from") in ("plan", "take_back", "wish"):  # also in the resumed run, which skips the lookup
+            if state.values.get("served_from") in ("plan", "take_back", "wish", "not_known"):  # also in the resumed run, which skips the lookup
                 trace.served_from = state.values["served_from"]
             if pending is not None:
                 # The graph is paused inside a tool and waits for the guest (human-in-the-loop).
@@ -301,7 +302,7 @@ class AgentRunner:
             final = await self._final_answer(config)
             # Version 8.3: last check in code – never show the system prompt or internal tool names. Texts the app wrote itself
             # (emergency, checked answers) are no leak and must reach the guest whatever the check thinks of them (Version 12).
-            own_text = trace.served_from in ("checked", "command", "plan", "take_back", "wish") or trace.route[-1:] == ["escalate"]
+            own_text = trace.served_from in ("checked", "command", "plan", "take_back", "wish", "not_known") or trace.route[-1:] == ["escalate"]
             if not own_text and (leak := await gate.verdict(final)) is not None:
                 trace.validation = f"output guard: {leak} → answer replaced"
                 final = refusal(trace.language)
@@ -401,7 +402,7 @@ class AgentRunner:
             return [{"type": "model_start", "step_id": run_id, "node": node, "iteration": rec.trace.iterations}]
 
         if kind == "on_chat_model_stream":
-            if node not in ANSWER_NODES:  # classifier output is internal
+            if node not in ANSWER_NODES or EVIDENCE_TAG in (ev.get("tags") or []):  # classifier output and the evidence check are internal
                 return []
             text = _text(getattr(data.get("chunk"), "content", ""))
             return [{"type": "token", "step_id": run_id, "text": text}] if text else []

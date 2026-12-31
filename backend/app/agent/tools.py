@@ -24,6 +24,7 @@ from typing import Annotated, Literal
 from langchain.tools import ToolRuntime, tool
 from pydantic import BaseModel, Field
 
+from app.agent.allergies import for_guest
 from app.agent.confirmations import Confirmation, Detail, ask_guest
 from app.agent.context import GuestContext
 from app.agent.wishes import lost_time, names_device, names_thing, needs_cleaning, on_but_useless, only_about_a_device, settled
@@ -235,18 +236,18 @@ def search_menu(
         if not items and query:
             # Nothing matches the wish – show what IS available instead of an empty list (honest alternatives)
             alternatives = repo.search_menu(conn, None, category, room_service_only, exclude_allergens, tags or None)
-            return _json({"results": [], "note": f"No dish matches '{query}'. Do not invent it – offer these "
+            return for_guest(_json({"results": [], "note": f"No dish matches '{query}'. Do not invent it – offer these "
                           "available dishes as alternatives.", "available": [
                               {"id": i.id, "name_de": i.name_de, "name_en": i.name_en, "price": i.price,
-                               "allergens": i.allergens} for i in alternatives[:12]]})
+                               "allergens": i.allergens} for i in alternatives[:12]]}), runtime)
     if vegetarian and not vegan:
         items = [i for i in items if {"vegetarian", "vegan"} & set(i.tags)]
-    return _json([
+    return for_guest(_json([
         {"id": i.id, "category": i.category, "name_de": i.name_de, "name_en": i.name_en,
          "description_en": i.description_en, "price": i.price, "allergens": i.allergens,
          "tags": i.tags, "room_service": i.room_service}
         for i in items
-    ])
+    ]), runtime)
 
 
 @tool(parse_docstring=True)
@@ -258,7 +259,7 @@ def get_restaurant_specials(runtime: Runtime, day: str | None = None) -> str:
     """
     target = _parse_date(day, "day") if day else runtime.context.today
     with _db(runtime) as conn:
-        return _json({"date": target.isoformat(), "specials": repo.get_daily_specials(conn, target)})
+        return for_guest(_json({"date": target.isoformat(), "specials": repo.get_daily_specials(conn, target)}), runtime)
 
 
 # House rule (Version 7.6, from a case in the team view): broken glass is a risk of injury. The model chose

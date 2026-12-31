@@ -1120,7 +1120,7 @@ export interface GapGroup {
   question: string
   count: number
   last: string
-  items: { trace_id: string; at: string; question: string; query: string; answer: string; best: number | null; why: 'nothing_found' | 'unsure' | 'thumbs_down'; language: string }[]
+  items: { trace_id: string; at: string; question: string; query: string; answer: string; best: number | null; why: 'nothing_found' | 'not_answered' | 'unsure' | 'thumbs_down'; language: string }[]
 }
 export interface GapEntry { id: string; title: string; text: string; created_at: string; question: string; before: string; after: string | null; used?: boolean }
 export interface GapsOverview { groups: GapGroup[]; entries: GapEntry[]; days: number; runs: number; dismissed: number }
@@ -1370,7 +1370,7 @@ export type AgentEvent =
   | { type: 'stopped' }
 
 /** Who gave the answer (Version 12): the model decided · facts looked up first · reviewed text · without a model */
-export type ServedFrom = 'model' | 'take_back' | 'wish' | 'lookup' | 'checked' | 'command' | 'plan' | 'small' | 'fallback'
+export type ServedFrom = 'model' | 'take_back' | 'wish' | 'lookup' | 'checked' | 'command' | 'plan' | 'small' | 'not_known' | 'fallback'
 
 export type AgentMode = 'workflow' | 'multi' | 'hybrid' | 'simple'
 

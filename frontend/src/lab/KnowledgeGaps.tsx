@@ -5,7 +5,7 @@ import { AnswerText } from './AnswerText'
 
 const day = (iso: string) => new Date(iso).toLocaleDateString('de-DE', { day: 'numeric', month: 'short' })
 const WHY: Record<GapGroup['items'][number]['why'], string> = {
-  nothing_found: 'Kein passender Abschnitt gefunden', unsure: 'Antwort klang unsicher', thumbs_down: 'Gast fand die Antwort nicht hilfreich',
+  nothing_found: 'Kein passender Abschnitt gefunden', unsure: 'Antwort klang unsicher', not_answered: 'Thema vorhanden, Antwort fehlt', thumbs_down: 'Gast fand die Antwort nicht hilfreich',
 }
 
 /** What guests ask and the front desk cannot answer. A person writes down the fact, the model only phrases it, code checks it. */

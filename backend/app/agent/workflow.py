@@ -65,6 +65,7 @@ from app.agent.languages import (
     no_discount_text,
     no_price_text,
     no_tip_text,
+    not_known_text,
     normalise,
     nothing_done_text,
     without_foreign_script,
@@ -74,11 +75,11 @@ from app.agent.lookup import SURE_SCORE, facts_found, plan_lookup, stands_alone
 from app.agent.places import invented_places
 from app.agent.prices import known_amounts, unknown_amounts
 from app.agent.prompts import render_system_prompt
-from app.agent import big_order, instant, room_commands
+from app.agent import big_order, evidence, instant, room_commands
 from app.agent.router import looks_multi_part
 from app.agent.stated import missing_detail, wrong_day
 from app.agent.tools import HOTEL_TOOLS, ROOM_ARGUMENTS, ToolInputError, tool_error_message
-from app.agent.wishes import forgotten_team, heating_fault, needs_cleaning, only_asks, reading_hint, settled
+from app.agent.wishes import FREE, about_the_house, forgotten_team, heating_fault, needs_cleaning, only_asks, reading_hint, settled
 from app.config import Settings
 from app.llm.small import facts_of, suitable
 from app.db.connection import connect
@@ -115,6 +116,7 @@ class HotelState(MessagesState):
     second_intent: str | None  # Version 9.1: the other request of a two-part message (its tools are added)
     # Version 12 – look it up first (app/agent/lookup.py, app/agent/answers.py)
     departments: list | None  # intents with probabilities from the router
+    evidence: str | None  # Version 15: "open" = no passage found so far answers the question
     wish: list | None  # Version 14: requests the app understood completely (app/agent/instant.py), or ["order", id]
     take_back: list | None  # Version 13: ["order", 12] – what the guest no longer wants
     served_from: str | None  # "checked" (reviewed answer) | "command" (plain room command) | "take_back" (cancelled by code) | "wish" (plain wish) | "plan" (big order) | "lookup" (searched before the model) | None (the model decided)
@@ -511,6 +513,25 @@ def wish_done(state) -> str | None:
     return instant.done_text(normalise(state.get("language")), wish)
 
 
+def house_question(state) -> list[dict] | None:
+    """The passages found so far, if the message is ONE question that only the house information can answer. None: nothing to check."""
+    text, tools = _last_guest_text(state["messages"]), _tool_messages_this_turn(state["messages"])
+    if "?" not in text or len(text) > 300 or state.get("multi_part") or state.get("second_intent") or state.get("intent") in (*ACTION_DEPARTMENTS, "emergency", "concierge") \
+            or not tools or any(m.name != "search_hotel_knowledge" or m.status == "error" for m in tools) or not stands_alone(text, _last_human_index(state["messages"][:_last_human_index(state["messages"])]) >= 0):
+        return None
+    found = _parsed(tools)
+    if not all(isinstance(r, dict) for r in found) or any("searched" in r for r in found):
+        return None  # several questions: a passage may answer one of them
+    return [hit for r in found for hit in r.get("results", [])]
+
+
+def not_known(state, ctx: GuestContext) -> dict:
+    """Say so, and let a person answer. The question also turns up under "Wissenslücken" in the AI Lab."""
+    text = _last_guest_text(state["messages"])
+    ticket = create_ticket(ctx, "front_desk", text) if ctx.room_number else None
+    return {"messages": [AIMessage(content=not_known_text(state.get("language"), ticket.id if ticket else None))], "served_from": "not_known", "evidence": None}
+
+
 def extra_tools(messages, room: str | None) -> tuple[str, ...]:
     """The change-of-mind tools, if this or the previous message of the guest sounds like one ("cancel it" – "which one?" – "the burger")."""
     said = [str(m.content) for m in messages if isinstance(m, HumanMessage)][-2:]
@@ -706,6 +727,8 @@ def build_workflow(
     classifier = (classifier_model or model).with_structured_output(IntentResult, method="json_schema") \
         if hasattr(classifier_model or model, "with_structured_output") else None
 
+    checker = model.with_structured_output(evidence.Evidence, method="json_schema").with_config(tags=[evidence.TAG]) \
+        if settings.evidence_check and hasattr(model, "with_structured_output") else None
     splitter = model.with_structured_output(big_order.Order, method="json_schema") if hasattr(model, "with_structured_output") else None
 
     # --- nodes ------------------------------------------------------------------------
@@ -714,7 +737,7 @@ def build_workflow(
         """Deterministic: obvious emergencies skip the LLM entirely."""
         text = state["messages"][-1].content if state["messages"] else ""
         reset = {"model_calls": 0, "retried": False, "looked_up": False, "validation_feedback": None, "validation": None,
-                 "second_intent": None, "last_intent": state.get("intent"), "departments": None, "served_from": None, "small": None, "checked": None, "take_back": None, "wish": None,
+                 "second_intent": None, "last_intent": state.get("intent"), "departments": None, "served_from": None, "small": None, "checked": None, "take_back": None, "wish": None, "evidence": None,
                  "closed": False, "clock": f"{datetime.now():%H:%M}", "plan_wishes": None, "plan_before": state.get("plan_wishes")}
         if detect_emergency(str(text)):
             language = detect_language(str(text), default=normalise(state.get("language")))  # "SOS!" → the language spoken so far
@@ -755,8 +778,9 @@ def build_workflow(
                 "intent_source": source, "multi_part": False, "plan_wishes": wishes}
 
     async def classify_intent(state: HotelState, runtime: Runtime[GuestContext]) -> dict:
-        found = await classify(state, runtime)
-        if found["intent"] in ("housekeeping", "maintenance") and not found.get("wish") and not found.get("multi_part") and not found.get("second_intent") and only_asks(str(state["messages"][-1].content)):
+        found, text = await classify(state, runtime), str(state["messages"][-1].content)
+        if not found.get("wish") and not found.get("multi_part") and not found.get("second_intent") and (
+                (found["intent"] in ("housekeeping", "maintenance") and only_asks(text)) or (settings.evidence_check and found["intent"] in ("housekeeping", "maintenance", "my_stay", *(("concierge",) if FREE.search(text) else ())) and about_the_house(text))):
             # Version 14: "Does a pillow cost extra?" was sent to housekeeping, and the safety net insisted on a request
             return {**found, "intent": "hotel_info", "multi_part": False, "intent_summary": f"{found['intent_summary']} → only a question"}
         return found
@@ -885,6 +909,17 @@ def build_workflow(
         if state.get("model_calls", 0) >= settings.agent_max_model_calls:
             return {"messages": [AIMessage(content=_handover_text(state.get("language")))]}
 
+        is_open = state.get("evidence")
+        if checker is not None and not state.get("retried") and (passages := house_question(state)) is not None:
+            try:
+                is_open = None if await evidence.find(checker, _last_guest_text(state["messages"]), passages) else "open"
+            except Exception as exc:  # noqa: BLE001 – without the check the answer is as good as before
+                log.warning("Evidence check failed: %s", exc)
+                is_open = None
+            # weak passages: the model may search again in German words before we give up
+            if is_open and (state.get("model_calls") or facts_found(_parsed(_tool_messages_this_turn(state["messages"])))):
+                return not_known(state, ctx)
+
         remark = None
         if (own := small()) is not None and own.ready and state.get("closed") and not state.get("retried") and not state.get("model_calls") and ctx.channel == "text" \
                 and intent == "hotel_info" and not state.get("second_intent"):
@@ -917,7 +952,7 @@ def build_workflow(
             system += "\nThe matching facts have already been looked up (see the tool result). Answer directly from them."
         bound = model.bind_tools(tools) if tools else model
         response = await bound.ainvoke([SystemMessage(system), *state["messages"]])
-        return {"messages": [response], "model_calls": state.get("model_calls", 0) + 1, **({"small": remark} if remark else {})}
+        return {"messages": [response], "model_calls": state.get("model_calls", 0) + 1, "evidence": is_open, **({"small": remark} if remark else {})}
 
     def validate(state: HotelState, runtime: Runtime[GuestContext]) -> dict:
         """Deterministic quality gate before the answer reaches the guest.
@@ -945,6 +980,11 @@ def build_workflow(
             return {"validation": "ok (taken back, text written by the app)", "validation_feedback": None}
         if state.get("served_from") == "wish" and not state.get("model_calls"):
             return {"validation": "ok (plain wish, text written by the app)", "validation_feedback": None}
+        if state.get("served_from") == "not_known":
+            return {"validation": "not in the house information: front desk asked", "validation_feedback": None}
+        if state.get("evidence") == "open" and house_question(state) is not None:  # the model answered from passages that leave the question open
+            reply = not_known(state, runtime.context)
+            return {**reply, "messages": [RemoveMessage(id=last.id), *reply["messages"]], "validation": "not in the house information: front desk asked", "validation_feedback": None}
         if state.get("served_from") == "plan" and not state.get("model_calls"):
             return {"validation": "ok (plan, text written by the app)", "validation_feedback": None}
         if not answer:

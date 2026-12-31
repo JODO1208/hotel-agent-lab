@@ -79,6 +79,7 @@ class Settings(BaseSettings):
     # "hybrid" = workflow, but multi-part messages go to the supervisor + specialists (V5.5);
     # "simple" = MVP create_agent loop (for comparison)
     instant_wishes: bool = True  # Version 14: plain wishes ("two towels, please") without the model (app/agent/instant.py)
+    evidence_check: bool = True  # Version 15: a question the house information does not answer goes to the front desk (app/agent/evidence.py)
     agent_mode: Literal["workflow", "multi", "hybrid", "simple"] = "workflow"
     # Experiments (evaluation): system prompt variant and whether the knowledge base is used at all
     prompt_variant: Literal["default", "minimal"] = "default"

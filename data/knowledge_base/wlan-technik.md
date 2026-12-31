@@ -4,7 +4,11 @@ Fiktives Demo-Dokument der Maison Lumen, Altenbrück.
 
 ## WLAN
 
-Das WLAN ist im gesamten Haus **kostenlos**. Netzwerk: **„Lumen-Guest“**, kein Passwort nötig – nach dem Verbinden bestätigen Sie einmalig die Nutzungsbedingungen. Die Bandbreite reicht für Videokonferenzen und Streaming. Für Geschäftsreisende gibt es im Business-Corner der Lobby einen Drucker.
+Das WLAN ist im gesamten Haus **kostenlos**. Netzwerk: **„Lumen-Guest“**, kein Passwort nötig – nach dem Verbinden bestätigen Sie einmalig die Nutzungsbedingungen. Die Bandbreite reicht für Videokonferenzen und Streaming.
+
+## Drucken
+
+Im Business-Corner der Lobby steht ein Drucker für unsere Gäste. Dort können Sie Dokumente ausdrucken.
 
 ## Probleme mit dem WLAN
 

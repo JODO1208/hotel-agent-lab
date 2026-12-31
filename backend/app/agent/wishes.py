@@ -147,6 +147,24 @@ def only_asks(text: str | None) -> bool:
     return bool(text and "?" in text and (_FACT.search(text) or kind_of_question(text)) and team_for(text) is None and not _DEFECT.search(text) and not _WAITING.search(text) and not re.search(r"\b(fehl|missing|manqu|falta|manca)", text, _I))
 
 
+_ALLOWED = _any(r"\b(darf|dürfen) (ich|wir|man|mein\w*|unser\w*)\b|\bkann (ich|man)\b|\bkönnen wir\b", r"\b(can|may|could) (i|we|my|our|one)\b|\b(am i|are we|is it) allowed\b", r"\b(puis-je|peut-on|pouvons-nous)\b", r"\b(puedo|podemos|se puede)\b", r"\b(posso|possiamo|si può)\b")
+_AMOUNT_OR_HABIT = _any(  # "How many towels are there?", "Are the towels changed every day?", "Is there a kettle?"
+    r"\bwie viele\b|\bwerden\b.{0,60}\b(jeden tag|täglich|jede woche)\b", r"\bhow many\b|\b(is|are|do)\b.{0,60}\b(every day|daily)\b", r"\bcombien de\b|\bsont\b.{0,60}\btous les jours\b", r"\bcuánt[oa]s\b|\bcada día\b|^\W*¿?hay una?\b", r"\bquant[ie]\b|\bogni giorno\b|^\W*c'è un")
+_ACTS = _any(  # the guest wants to get, book or change something: not a question about the house
+    r"\b(haben|bekommen|kriegen|bestell\w*|buch\w*|reserv\w*|verläng\w*|bleiben|auschecken|einchecken|check-?(out|in)|rechnung|upgrade|zimmer wechseln|wechseln|tauschen|ausleihen|leihen|sehen|sprechen|ändern|bitten|hilfe|brauch\w*|reparier\w*|habe ich|haben wir|gebucht|(?<!kostenlos )absagen|(?<!kostenlos )stornieren|noch)\b",
+    r"\b(have|get|order|book\w*|reserve|extend|stay|check ?-?(out|in)|bill|upgrade|change|switch|borrow|see|speak|talk|cancel(?! .{0,30}free)|another|more|extra|some|ask|help|need|repair\w*|booked)\b", r"\b(avoir|recevoir|commander|réserver|prolonger|rester|facture|note|changer|emprunter|voir|parler|annuler|départ|encore|autre|demander|aide|besoin|ai-je|avons-nous)\b",
+    r"\b(tener|recibir|pedir|reservar|prolongar|quedar(me|nos)|cuenta|factura|cambiar|ver|hablar|cancelar|salida|otr[oa]s?|más|ayuda|necesit\w*|tengo|tenemos)\b", r"\b(avere|ricevere|ordinare|prenotare|prolungare|restare|rimanere|conto|cambiare|vedere|parlare|cancellare|disdire|altr[oaie]|ancora|chiedere|aiuto|bisogno|ho|abbiamo)\b")
+
+
+FREE = _any(r"\bkostenlos\b|\bkostenfrei\b|\bfree of charge\b|\bfor free\b|\bgratis\b|\bgratuit\w*\b|\bsans frais\b")  # "Can I cancel the massage free of charge?" is about the terms
+
+
+def about_the_house(text: str | None) -> bool:
+    """Version 15: "May I dry my laundry in the room?" names a thing housekeeping looks after, but asks for a rule."""
+    return bool(text and "?" in text and team_for(text) is None and not _DEFECT.search(text) and not _FOR_THE_DESK.search(text) and not _ACTS.search(text)
+                and (_ALLOWED.search(text) or (_AMOUNT_OR_HABIT.search(text) and not _WAITING.search(text))))
+
+
 def praises(text: str | None) -> bool:
     """"The new pillow is wonderful, thank you!" – and nothing else."""
     parts = [p for p in re.split(r"[.!,;:\n–—]+|\b(?:and|und|et|y|e)\b", text or "", flags=_I) if re.search(r"\w", p)]

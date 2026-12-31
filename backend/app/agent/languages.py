@@ -270,6 +270,21 @@ def no_price_text(language: str | None) -> str:
     return _NO_PRICE[normalise(language)]
 
 
+# Version 15: the house information does not answer the question
+_NOT_KNOWN = {
+    "de": ("Dazu steht nichts in unserer Hausinformation, und ich möchte Ihnen nichts Falsches sagen.", "Ich habe Ihre Frage an die Rezeption gegeben (Anfrage #{id}). Sie meldet sich bei Ihnen.", "Die Rezeption hilft Ihnen gern weiter (Durchwahl 0)."),
+    "en": ("Our house information does not say, and I don't want to tell you anything wrong.", "I have passed your question on to the front desk (request #{id}). They will get back to you.", "The front desk will gladly help you (dial 0)."),
+    "fr": ("Nos informations ne le précisent pas, et je ne voudrais pas vous dire quelque chose de faux.", "J'ai transmis votre question à la réception (demande n° {id}), qui reviendra vers vous.", "La réception vous aidera volontiers (composez le 0)."),
+    "es": ("Nuestra información no lo indica y no quiero decirle nada incorrecto.", "He pasado su pregunta a la recepción (solicitud n.º {id}), que se pondrá en contacto con usted.", "La recepción le ayudará con gusto (marque el 0)."),
+    "it": ("Le nostre informazioni non lo indicano e non vorrei dirle qualcosa di sbagliato.", "Ho passato la sua domanda alla reception (richiesta n. {id}), che la contatterà.", "La reception la aiuterà volentieri (componga lo 0)."),
+}
+
+
+def not_known_text(language: str | None, ticket_id: int | None) -> str:
+    honest, passed_on, dial = _NOT_KNOWN[normalise(language)]
+    return f"{honest} {passed_on.format(id=ticket_id) if ticket_id else dial}"
+
+
 def no_tip_text(language: str | None) -> str:
     return _NO_TIP[normalise(language)]
 

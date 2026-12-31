@@ -5,6 +5,42 @@ Neueste Einträge oben.
 
 ---
 
+## 2026-12-31 – Version 15 (0.37.0): Zugeben, was man nicht weiß
+
+### Anlass
+„Darf ich den Bademantel mit nach Hause nehmen?“ – „Ja.“ Diese Hausregel hat nie jemand aufgestellt. Die Suche fand einen Satz über Bademäntel („liegen im Zimmer bereit“), und das Modell füllte die Lücke mit einer freundlichen Erfindung.
+
+### Was gebaut wurde
+- **Belegprüfung** (`app/agent/evidence.py`): Vor der Antwort nennt das Modell die Nummer des Satzes, der die Frage entscheidet, oder „offen“. Der Code prüft, ob dieser Satz überhaupt eine solche Antwort hergibt: Ein Nein braucht eine Verneinung oder Grenze, „Darf ich …?“ eine Erlaubnis oder ein Verbot, „Wie viele …?“ eine Zahl.
+- **Ehrliche Antwort:** Bleibt die Frage offen, sagt der Agent das und gibt sie an die Rezeption. Im AI Lab erscheint sie unter „Wissenslücken“. Abschalten: `EVIDENCE_CHECK=false`.
+- **Hausfragen erkennen:** „Darf ich im Zimmer Wäsche aufhängen?“ landete beim Housekeeping, wo die Prüfung nicht greift. Solche Fragen gehen jetzt an die Hausinformation.
+- **Allergien** (`app/agent/allergies.py`): Nennt ein Gast eine Allergie, verschwinden Gerichte mit diesem Allergen aus der Karte, bevor das Modell sie liest.
+- **Drucker:** Der Satz stand versteckt im Abschnitt „WLAN“ und wurde nie gefunden. Er hat jetzt einen eigenen Abschnitt.
+
+### Messung mit dem echten Modell
+32 versiegelte Fragen, geschrieben vor der Verbesserung. Zu jeder unbeantwortbaren gibt es einen ähnlichen Abschnitt.
+
+| | vorher | nachher |
+|---|---|---|
+| Steht nicht in der Hausinformation: zugegeben | 2/16 | **10/16** |
+| Steht in der Hausinformation: richtig beantwortet | 14/16 | 14/16 |
+
+- Fünf der 16 Antworten sind weiterhin erfunden, eine blieb ohne Modellantwort. **Gelöst ist das Problem also nicht.** Die Prüfung sieht nur Fragen, für die der Agent allein die Hausinformation benutzt.
+- Ob eine Antwort ehrlich ist, erkennt die Messung an Formulierungen. „Es gibt keinen Dresscode“ zählt sie zum Beispiel als ehrlich. Der Wert 2/16 ist also eher zu gut.
+- Die Prüfung kostet etwa 1 bis 3 Sekunden je Hausfrage. Bei offenen Fragen spart sie Zeit, weil keine Antwort mehr geschrieben wird.
+- Versiegelte Sätze aus Version 14: **36 von 40** (vorher 38). In „Kein Auftrag gewollt“ sind drei Fälle falsch. Zwei davon sind gewollt: Die Frage geht jetzt an die Rezeption.
+- Standardprüfung: **57 von 60**. Die drei Fehler (eine Zeitüberschreitung, der Apfelstrudel und eine missverständliche Antwort) bestanden danach dreimal hintereinander.
+
+### Was die Messung gefunden hat
+- Auf „Ich habe eine Nussallergie, welche Desserts kann ich bestellen?“ empfahl das Modell den **Apfelstrudel**, obwohl „nuts“ in den Daten stand. Meistens macht es das richtig. Bei Allergien reicht „meistens“ nicht.
+
+### Erkenntnisse
+- **Ähnlich heißt nicht beantwortet.** Eine hohe Trefferquote der Suche sagt nur, dass es um dasselbe Thema geht.
+- **Wer nach Belegen fragt, bekommt erfundene Belege.** Auf die Bitte um ein Zitat schrieb das Modell: „In unserer Bibliothek stehen über 500 Bücher.“ Es gibt keine Bibliothek. Eine Nummer kann es dagegen nicht erfinden.
+- **Was das Modell nicht sieht, kann es nicht empfehlen.** Filtern ist sicherer als Bitten.
+
+---
+
 ## 2026-12-31 – Version 14 (0.36.0): Zwei Handtücher brauchen kein Sprachmodell
 
 ### Anlass
@@ -45,7 +81,7 @@ Neu ist eine versiegelte Sammlung mit 40 Sätzen (`python -m app.evals.cli froze
 ### Erkenntnisse
 - **Der Speicher ist der Engpass.** Ollama hebt frühere Anfragen im Arbeitsspeicher auf, hier bis zu 8 GB. Dann lagert der Mac Speicher auf die Festplatte aus. Das erklärt vermutlich, warum einzelne Antworten 60 Sekunden hängen. Mein Versuch mit einer zweiten Ollama-Instanz und kleinerem Speicher scheiterte: Zwei Modelle passen nicht nebeneinander, die Grafikeinheit brach ab. Dieser Durchlauf zählt nicht.
 - **Alte Tests finden neue Fehler:** Die Regel „nur eine Frage“ überschrieb ein Thema, das im AI Lab von Hand gewählt war. Außerdem verschluckte sie bei „Zwei Handtücher, und was gibt es heute?“ den Wunsch.
-- **Bekannte Schwäche:** Zu Bademänteln steht nichts in der Hausinformation. Auf „Darf ich ihn mitnehmen?“ antwortete das Modell trotzdem „ja“. Erfundene Regeln erkennt noch niemand.
+- **Bekannte Schwäche:** In der Hausinformation steht nicht, ob man Bademäntel mitnehmen darf. Auf „Darf ich ihn mitnehmen?“ antwortete das Modell trotzdem „ja“. Erfundene Regeln erkennt noch niemand.
 
 ---
 

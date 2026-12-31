@@ -80,7 +80,7 @@ class Trace(BaseModel):
     # External services (Version 5.4): [{tool, source, simulated}]
     external_sources: list[dict] = Field(default_factory=list)
     # Fast and fail-safe (Version 12)
-    served_from: Literal["model", "lookup", "checked", "command", "take_back", "wish", "plan", "small", "fallback"] | None = None  # who gave the answer
+    served_from: Literal["model", "lookup", "checked", "command", "take_back", "wish", "plan", "small", "not_known", "fallback"] | None = None  # who gave the answer
     topic: str | None = None  # of a checked answer
     first_token_ms: float | None = None  # when the guest saw the first word
     retries: int = 0  # the model failed and the run went on from the last saved step

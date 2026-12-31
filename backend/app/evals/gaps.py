@@ -72,11 +72,12 @@ def gap_of(run: dict) -> dict | None:
     best = max((r["score"] for s in searches for r in s["output"].get("results", [])), default=0.0)
     if not (searches or unknown) or not asks:
         return None
-    if searches and not (best < WEAK or (best < UNSURE and unknown)):
+    refused = run.get("served_from") == "not_known"  # Version 15: a passage about the same thing, but no answer in it
+    if searches and not refused and not (best < WEAK or (best < UNSURE and unknown)):
         return None
     query = next((s["input"].get("query") for s in searches if isinstance(s["input"], dict)), None)
     return {"trace_id": run["id"], "at": run["started_at"], "question": text, "query": query or text, "answer": run.get("final_answer") or "", "best": round(best, 2),
-            "why": "nothing_found" if best < WEAK else "unsure", "language": run.get("language") or "de"}
+            "why": "nothing_found" if best < WEAK else "not_answered" if refused else "unsure", "language": run.get("language") or "de"}
 
 
 def group(items: list[dict], vectors: np.ndarray) -> list[dict]:
