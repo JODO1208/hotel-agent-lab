@@ -1,10 +1,12 @@
 import { ArrowLeft, Check, Minus, Plus, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { api, ApiError, type GuestMenu, type MenuItem, type OrderSummary } from '../lib/api'
+import { type AllergyWarning, api, ApiError, type GuestMenu, type MenuItem, type OrderSummary } from '../lib/api'
+import { loadChat } from '../lib/chatStore'
 import { type Cart, change, count, type DietFilter, lines, matches, total } from '../lib/cart'
 import { allergenLabel, GUEST_TEXT } from '../lib/guestText'
 import { type Lang, localeOf } from '../lib/i18n'
 import { takeBackText } from '../lib/takeBackText'
+import { AllergyNotice } from './AllergyNotice'
 
 const ORDER = ['starter', 'main', 'snack', 'dessert', 'drink', 'breakfast']
 const FILTERS: DietFilter[] = ['all', 'vegetarian', 'vegan', 'gluten_free']
@@ -25,6 +27,8 @@ export function RoomMenu({ room, lang, order: existing, onClose, onOrdered }: { 
   const [step, setStep] = useState<'choose' | 'review' | 'done'>(existing ? 'review' : 'choose')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [allergy, setAllergy] = useState<AllergyWarning | null>(null) // Version 16: the server found a dish the guest must not eat
+  const [allergyOk, setAllergyOk] = useState(false)
 
   useEffect(() => {
     const dialog = ref.current
@@ -42,18 +46,26 @@ export function RoomMenu({ room, lang, order: existing, onClose, onOrdered }: { 
   const visible = items.filter((i) => matches(i, filter))
   const sum = total(cart, items)
 
+  const put = (id: number, by: 1 | -1) => {
+    setCart((c) => change(c, id, by))
+    setAllergy(null) // another order, another check
+    setAllergyOk(false)
+  }
+
   const order = async () => {
     setBusy(true)
     setError(null)
     try {
       const chosen = lines(cart, items).map((l) => ({ menu_item_id: l.item.id, quantity: l.quantity }))
-      if (existing) await api.changeOrder(existing.id, room, chosen, wish.trim() || null, sum)
-      else await api.placeOrder(room, chosen, wish.trim() || null, sum)
+      const more = { session_id: loadChat(room)?.sessionId, allergy_ok: allergyOk }
+      if (existing) await api.changeOrder(existing.id, room, chosen, wish.trim() || null, sum, more)
+      else await api.placeOrder(room, chosen, wish.trim() || null, sum, more)
       setStep('done')
       onOrdered()
     } catch (err) {
       const code = err instanceof ApiError ? err.code : undefined
-      setError(g.errors[code as keyof typeof g.errors] ?? g.errors.other)
+      if (err instanceof ApiError && err.allergy) setAllergy(err.allergy)
+      else setError(g.errors[code as keyof typeof g.errors] ?? g.errors.other)
       if (code === 'price_changed' || code === 'closed' || code === 'sold_out') api.guestMenu().then(setMenu).catch(() => undefined)
     } finally {
       setBusy(false)
@@ -67,13 +79,13 @@ export function RoomMenu({ room, lang, order: existing, onClose, onOrdered }: { 
       <span className="flex shrink-0 items-center gap-1">
         {n > 0 && (
           <>
-            <button type="button" className={btn} onClick={() => setCart((c) => change(c, i.id, -1))} aria-label={`${g.remove}: ${name(i)}`}>
+            <button type="button" className={btn} onClick={() => put(i.id, -1)} aria-label={`${g.remove}: ${name(i)}`}>
               <Minus className="size-4" aria-hidden />
             </button>
             <span className="w-6 text-center text-sm font-semibold tabular-nums" aria-live="polite">{n}</span>
           </>
         )}
-        <button type="button" className={btn} onClick={() => setCart((c) => change(c, i.id, 1))} aria-label={`${g.add}: ${name(i)}`}>
+        <button type="button" className={btn} onClick={() => put(i.id, 1)} aria-label={`${g.add}: ${name(i)}`}>
           <Plus className="size-4" aria-hidden />
         </button>
       </span>
@@ -132,6 +144,7 @@ export function RoomMenu({ room, lang, order: existing, onClose, onOrdered }: { 
               ))}
               {count(cart) === 0 && <li className="py-6 text-center text-sm text-muted">{g.emptyCart}</li>}
             </ul>
+            {allergy && <div className="mt-3"><AllergyNotice warning={allergy} lang={lang} checked={allergyOk} onChange={setAllergyOk} /></div>}
             <label className="mt-4 block text-sm">
               <span className="font-medium">{g.wish}</span>
               <input value={wish} onChange={(e) => setWish(e.target.value)} maxLength={300} placeholder={g.wishHint}
@@ -189,7 +202,7 @@ export function RoomMenu({ room, lang, order: existing, onClose, onOrdered }: { 
               <span className="block text-xs text-muted">{g.total}</span>
               <span className="text-lg font-semibold tabular-nums">{money(sum)}</span>
             </p>
-            <button type="button" disabled={count(cart) === 0 || busy || !(menu?.open || (existing && menu))} onClick={() => (step === 'choose' ? setStep('review') : void order())}
+            <button type="button" disabled={count(cart) === 0 || busy || !(menu?.open || (existing && menu)) || (step === 'review' && !!allergy && !allergyOk)} onClick={() => (step === 'choose' ? setStep('review') : void order())}
               className="btn btn-primary !px-5 !py-2.5 !text-sm">
               {step === 'choose' ? `${g.review}${count(cart) ? ` (${count(cart)})` : ''}` : existing ? x.saveChange : g.order}
             </button>

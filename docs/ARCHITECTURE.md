@@ -104,6 +104,8 @@ Gated tools: `order_room_service`, `book_late_checkout`, `extend_stay`, `remembe
 may run per step (enforced in the tool guard). While a decision is pending, `/api/chat` answers 409; a session
 is bound to one room.
 
+**A second yes (Version 16).** If a dish does not go with an allergy the guest named, the dialog carries `allergy` (dishes and allergens) and the resume must carry `allergy_ok` as well. Without it `POST /api/chat/confirm` answers 409 and the dialog stays open; the tool checks it once more. The menu in the app (`/api/guest/orders`) follows the same rule. What counts as an allergy is read from the guest's messages by code (`app/hotel/allergies.py`), not by the model; nothing is stored for it.
+
 ## Memory
 
 | | Short-term | Long-term |

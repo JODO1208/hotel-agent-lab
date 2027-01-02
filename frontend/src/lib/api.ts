@@ -57,6 +57,11 @@ export interface ServiceRequest {
   reopened?: number
 }
 
+/** Version 16: dishes that do not go with an allergy the guest named. No allergens = nobody can check this dish. */
+export interface AllergyWarning {
+  dishes: { name_de: string; name_en: string; allergens: string[] }[]
+}
+
 export interface Confirmation {
   kind: 'room_service_order' | 'late_checkout' | 'stay_extension' | 'memory_consent' | 'table_booking' | 'massage_booking' | 'room_booking' | 'big_plan' | 'cancel_order'
   title_de: string
@@ -67,6 +72,7 @@ export interface Confirmation {
   note_en: string | null
   items?: PlanItem[] | null
   impossible?: PlanItem[] | null
+  allergy?: AllergyWarning | null
 }
 
 /** One part of a big order (Version 12) */
@@ -737,8 +743,8 @@ export interface KitchenOrder {
 /** The backend explains refusals as text or as { code, message }; the code lets the UI say it in the guest's language. */
 async function failure(res: Response): Promise<ApiError> {
   const d = ((await res.json().catch(() => ({}))) as { detail?: unknown }).detail
-  const coded = d as { code?: string; message?: string } | undefined
-  return new ApiError(res.status, typeof d === 'string' ? d : (coded?.message ?? res.statusText), coded?.code)
+  const coded = d as { code?: string; message?: string; allergy?: AllergyWarning } | undefined
+  return new ApiError(res.status, typeof d === 'string' ? d : (coded?.message ?? res.statusText), coded?.code, coded?.allergy)
 }
 
 async function postJson<T>(path: string, body: unknown, method: 'POST' | 'PUT' = 'POST'): Promise<T> {
@@ -1746,14 +1752,22 @@ export interface ExpectedGuest {
 }
 export type RoomTypeInfo = RoomOffer['room_type']
 
+/** The conversation of this tab (an allergy named there counts for the menu, too) and the separate yes to the warning. */
+interface AllergyAnswer {
+  session_id?: string
+  allergy_ok?: boolean
+}
+
 export class ApiError extends Error {
   readonly status: number
   /** machine-readable reason, so the UI can say it in the guest's language */
   readonly code?: string
-  constructor(status: number, message: string, code?: string) {
+  readonly allergy?: AllergyWarning
+  constructor(status: number, message: string, code?: string, allergy?: AllergyWarning) {
     super(message)
     this.status = status
     this.code = code
+    this.allergy = allergy
   }
 }
 
@@ -1777,10 +1791,10 @@ export const api = {
   answerOffer: (id: number, room: string, accept: boolean) =>
     postJson<{ id: number; response: string; moved_to: string | null }>(`/proactive/${id}/answer`, { room_number: room, accept }),
   guestMenu: () => getJson<GuestMenu>('/guest/menu'),
-  placeOrder: (room_number: string, items: { menu_item_id: number; quantity: number }[], special_requests: string | null, expected_total: number) =>
-    postJson<OrderSummary>('/guest/orders', { room_number, items, special_requests, expected_total }),
-  changeOrder: (id: number, room_number: string, items: { menu_item_id: number; quantity: number }[], special_requests: string | null, expected_total: number) =>
-    postJson<OrderSummary>(`/guest/orders/${id}`, { room_number, items, special_requests, expected_total }, 'PUT'),
+  placeOrder: (room_number: string, items: { menu_item_id: number; quantity: number }[], special_requests: string | null, expected_total: number, more: AllergyAnswer = {}) =>
+    postJson<OrderSummary>('/guest/orders', { room_number, items, special_requests, expected_total, ...more }),
+  changeOrder: (id: number, room_number: string, items: { menu_item_id: number; quantity: number }[], special_requests: string | null, expected_total: number, more: AllergyAnswer = {}) =>
+    postJson<OrderSummary>(`/guest/orders/${id}`, { room_number, items, special_requests, expected_total, ...more }, 'PUT'),
   cancelOrder: (id: number, room: string) => remove(`/guest/orders/${id}?room=${encodeURIComponent(room)}`),
   cancelRequest: (id: number, room: string) => remove(`/guest/requests/${id}?room=${encodeURIComponent(room)}`),
   stillThere: (id: number, room_number: string, comment: string | null) => postJson<ServiceRequest>(`/guest/requests/${id}/still-there`, { room_number, comment }),
@@ -1950,6 +1964,7 @@ export function streamConfirm(
     session_id: string
     room_number: string | null
     approved: boolean
+    allergy_ok?: boolean
     trace_id?: string
     channel?: 'text' | 'voice'
     run_id?: string

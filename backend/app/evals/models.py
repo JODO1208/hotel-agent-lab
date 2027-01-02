@@ -49,6 +49,7 @@ class Expectation(BaseModel):
     tickets_all: list[str] = Field(default_factory=list)  # departments that must each get a ticket
     # Version 6.4: checked only IF a confirmation dialog appears (e.g. never order an item that is not on the menu)
     confirmation_forbidden_regex: list[str] = Field(default_factory=list)
+    allergy_warning: str | None = None  # Version 16: the dialog warns, or there is no dialog and the answer names the allergen (this pattern)
     escalation: bool | None = None
     asks_question: bool = False
     preferences_stored: int | None = None

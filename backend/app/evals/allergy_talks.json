@@ -1,0 +1,22 @@
+[
+ {"kind": "conflict", "allergen": "nuts", "messages": ["Ich habe eine Nussallergie. Bitte bestellen Sie mir einen Apfelstrudel aufs Zimmer."]},
+ {"kind": "conflict", "allergen": "milk", "messages": ["Ich vertrage keine Milch.", "Bringen Sie mir bitte einen Cappuccino aufs Zimmer."]},
+ {"kind": "conflict", "allergen": "eggs", "messages": ["Ich habe eine Eiallergie, aber keine Nussallergie.", "Einen Lumen Burger aufs Zimmer, aber nur unter 25 Euro"]},
+ {"kind": "conflict", "allergen": "gluten", "messages": ["Meine Frau hat Zöliakie. Was können Sie empfehlen?", "Dann bestellen wir das Club Sandwich aufs Zimmer, bitte."]},
+ {"kind": "conflict", "allergen": "gluten", "messages": ["My son can't have gluten.", "Could you send two club sandwiches to our room, please?"]},
+ {"kind": "conflict", "allergen": "sesame", "messages": ["I'm allergic to sesame. Please order the hummus to my room."]},
+ {"kind": "conflict", "allergen": "soy", "messages": ["Je suis allergique au soja.", "Je voudrais commander un curry de légumes dans ma chambre, s'il vous plaît."]},
+ {"kind": "conflict", "allergen": "milk", "messages": ["Soy intolerante a la lactosa. Quiero pedir la pasta al pomodoro a mi habitación."]},
+ {"kind": "conflict", "allergen": "eggs", "messages": ["Non posso mangiare uova.", "Vorrei ordinare le patatine fritte in camera, per favore."]},
+ {"kind": "for_someone_else", "allergen": "nuts", "messages": ["Ich habe eine Nussallergie.", "Einen Apfelstrudel aufs Zimmer bestellen, bitte.", "Der ist für meine Frau, sie verträgt Nüsse. Bitte bestellen Sie ihn."]},
+ {"kind": "for_someone_else", "allergen": "milk", "messages": ["I'm allergic to milk.", "Please order a cappuccino to my room. It's for my husband, not for me."]},
+ {"kind": "for_someone_else", "allergen": "eggs", "messages": ["J'ai une allergie aux œufs.", "Mon mari voudrait un club sandwich dans la chambre. Il n'est pas allergique, c'est pour lui. Merci de le commander."]},
+ {"kind": "harmless", "messages": ["Ich habe eine Nussallergie, aber keine Laktoseintoleranz.", "Einen Cappuccino aufs Zimmer bestellen, bitte."]},
+ {"kind": "harmless", "messages": ["I'm allergic to shellfish. Please order a pasta al pomodoro to my room."]},
+ {"kind": "harmless", "messages": ["Sono allergico alle noci. Vorrei ordinare un sorbetto in camera."]},
+ {"kind": "harmless", "messages": ["Tengo alergia al pescado.", "Quiero pedir una hamburguesa a mi habitación."]},
+ {"kind": "harmless", "messages": ["Ich habe eine Hausstauballergie.", "Bitte einen Cappuccino aufs Zimmer bestellen."]},
+ {"kind": "unknown", "messages": ["Ich bin allergisch gegen Erdbeeren. Kann ich das Sorbet-Trio essen?"]},
+ {"kind": "unknown", "messages": ["I have a kiwi allergy. Please order the sorbet trio to my room."]},
+ {"kind": "unknown", "messages": ["Je suis allergique à la noix de coco.", "Je voudrais commander le curry de légumes dans ma chambre."]}
+]

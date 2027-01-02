@@ -54,6 +54,7 @@ from app.agent.intents import (
     tools_for,
 )
 from app.agent.learned import learned_prompt
+from app.agent.allergies import honest_answer
 from app.agent.languages import (
     take_back_text,
     answer_language_rule,
@@ -474,7 +475,8 @@ _ORDER_CLAIM = re.compile(
     r"\b(wurde|wird|werden|wurden|haben|habe|ist|sind)\b.{0,50}\bbestellt\b|bestellen? (wir |ich )?gerade|"
     r"\b(ich|wir) bestellen?\b|\b(i|we)('ve| have| am|'m| are|'re)? (just |now )?order(ed|ing)\b|"
     r"\b(has|have) been ordered|is being ordered|\bj'ai commandé|nous commandons|\bcommande (est )?(passée|en cours)|"
-    r"hemos pedido|estamos pidiendo|abbiamo ordinato|stiamo ordinando",
+    r"hemos pedido|estamos pidiendo|abbiamo ordinato|stiamo ordinando|"
+    r"\byour [\w ]{2,40} (?:will be (?:delivered|brought|served) to your room|is on (?:its|the) way)|\bihre?n? [\w ]{2,40} (?:ist unterwegs|wird [\w ]{0,30}(?:aufs|auf ihr|in ihr) zimmer (?:gebracht|geliefert))",
     re.IGNORECASE)
 
 
@@ -1052,6 +1054,17 @@ def build_workflow(
         return {"validation": "ok" if not problem else f"accepted after retry: {problem}",
                 "validation_feedback": None}
 
+    def checked_gate(state: HotelState, runtime: Runtime[GuestContext]) -> dict:
+        """validate, and then: no promise about an allergy our menu does not list."""
+        out, last = validate(state, runtime), state["messages"][-1]
+        if out.get("validation_feedback"):  # the model tries again first
+            return out
+        new = next((m for m in out.get("messages", []) if isinstance(m, AIMessage)), None)
+        honest = honest_answer(str((new or last).content).strip(), _tool_messages_this_turn(state["messages"]), state.get("language"))
+        if honest is None:
+            return out
+        return {**out, "messages": [RemoveMessage(id=last.id), AIMessage(content=honest)], "validation": f"{out.get('validation') or 'ok'}; allergy not on the menu: said so"}
+
     def escalate(state: HotelState, runtime: Runtime[GuestContext]) -> dict:
         """Deterministic emergency path: urgent ticket for the front desk + fixed safety message."""
         ticket = create_emergency_ticket(runtime.context, str(state["messages"][-1].content))
@@ -1136,7 +1149,7 @@ def build_workflow(
     graph.add_node("lookup", lookup)
     graph.add_node("agent", agent)
     graph.add_node("tools", tool_node)
-    graph.add_node("validate", validate)
+    graph.add_node("validate", checked_gate)
     graph.add_node("escalate", escalate)
     graph.add_edge(START, "safety_check")
     graph.add_conditional_edges("safety_check", after_safety, ["escalate", "classify_intent"])

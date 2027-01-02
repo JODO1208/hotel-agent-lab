@@ -22,14 +22,15 @@ from datetime import date
 from typing import Annotated, Literal
 
 from langchain.tools import ToolRuntime, tool
+from langchain_core.messages import HumanMessage
 from pydantic import BaseModel, Field
 
-from app.agent.allergies import for_guest
+from app.agent.allergies import for_guest, known_to
 from app.agent.confirmations import Confirmation, Detail, ask_guest
 from app.agent.context import GuestContext
 from app.agent.wishes import lost_time, names_device, names_thing, needs_cleaning, on_but_useless, only_about_a_device, settled
 from app.db.connection import connect
-from app.hotel import appointments, big_plan, dayplan, room_control, stay, take_back
+from app.hotel import allergies, appointments, big_plan, dayplan, room_control, stay, take_back
 from app.hotel import repository as repo
 from app.hotel.guest_service import ServiceError, room_service_hours
 from app.hotel.models import OrderLine, PreferenceCategory, ServiceRequestCreate
@@ -212,7 +213,7 @@ def _speaks_of_diet(runtime: Runtime) -> bool:
 def search_menu(
     runtime: Runtime,
     query: str | None = None,
-    category: Literal["breakfast", "starter", "main", "dessert", "snack", "drink"] | None = None,
+    category: str | None = None,
     room_service_only: bool = False,
     exclude_allergens: list[str] | None = None,
     vegetarian: bool = False,
@@ -222,7 +223,7 @@ def search_menu(
 
     Args:
         query: Free text to search in dish names and descriptions, e.g. "burger" or "Suppe".
-        category: Menu category.
+        category: Only one of breakfast, starter, main, dessert, snack, drink. The name of a dish belongs in query.
         room_service_only: Only dishes that can be ordered to the room.
         exclude_allergens: Allergens to avoid, e.g. ["gluten", "milk", "nuts", "eggs", "fish", "soy"].
         vegetarian: Only vegetarian dishes.
@@ -230,24 +231,33 @@ def search_menu(
     """
     if exclude_allergens and not _speaks_of_diet(runtime):
         exclude_allergens = None  # Version 12: the model filled in all allergens it knows, and no main course was left
-    tags = (["vegan"] if vegan else [])
+    if category and (category := category.strip().lower()) not in _CATEGORIES:  # Version 16: "Curry" as a category was an error, and the model gave up
+        query, category = query or category, None
+    tags, leave_out = (["vegan"] if vegan else []), {n for a in exclude_allergens or [] for n in allergies.in_text(a) or {a.lower()}}  # "pescado" is fish
     with _db(runtime) as conn:
-        items = repo.search_menu(conn, query, category, room_service_only, exclude_allergens, tags or None)
+        items = repo.search_menu(conn, query, category, room_service_only, None, tags or None)
+        if not items and query and category:  # Version 16: a burger searched under "snack" is still on the menu
+            items = repo.search_menu(conn, query, None, room_service_only, None, tags or None)
         if not items and query:
             # Nothing matches the wish – show what IS available instead of an empty list (honest alternatives)
-            alternatives = repo.search_menu(conn, None, category, room_service_only, exclude_allergens, tags or None)
+            alternatives = repo.search_menu(conn, None, category, room_service_only, list(leave_out), tags or None)
             return for_guest(_json({"results": [], "note": f"No dish matches '{query}'. Do not invent it – offer these "
                           "available dishes as alternatives.", "available": [
                               {"id": i.id, "name_de": i.name_de, "name_en": i.name_en, "price": i.price,
-                               "allergens": i.allergens} for i in alternatives[:12]]}), runtime)
+                               "allergens": i.allergens} for i in alternatives[:12]]}), runtime, leave_out, query)
+        avoid, instead = known_to(runtime).avoid | leave_out, []
+        if items and all(avoid & set(i.allergens) for i in items):  # Version 16: the dish does not go with the allergy – the guest hears why and what fits
+            instead = [{"id": i.id, "name_de": i.name_de, "name_en": i.name_en, "price": i.price, "allergens": i.allergens}
+                       for i in repo.search_menu(conn, None, items[0].category, room_service_only, list(avoid), tags or None)[:6]]
     if vegetarian and not vegan:
         items = [i for i in items if {"vegetarian", "vegan"} & set(i.tags)]
+    wanted = " ".join([query, *(i.name_en for i in items if len(items) <= 2)]) if query else None  # searched for one dish, not for "desserts"
     return for_guest(_json([
         {"id": i.id, "category": i.category, "name_de": i.name_de, "name_en": i.name_en,
          "description_en": i.description_en, "price": i.price, "allergens": i.allergens,
          "tags": i.tags, "room_service": i.room_service}
         for i in items
-    ]), runtime)
+    ]), runtime, leave_out, wanted, instead)
 
 
 @tool(parse_docstring=True)
@@ -467,6 +477,41 @@ _EMPTY_WORDS = {"", "none", "null", "n/a", "na", "no", "nothing", "keine", "kein
                 "rien", "ninguna", "ninguno", "nada", "nessuna", "nessuno", "niente"}
 
 
+_CATEGORIES = {"breakfast", "starter", "main", "dessert", "snack", "drink"}
+_INSTEAD = re.compile(r"\b(?:statt|stattdessen|instead|rather|kein\w*|nicht|not|no|don't|pas|plutôt|sans|lugar|vez|non|invece|sin|senza|ohne|without)\b", re.IGNORECASE)
+
+
+def _named(dish, text: str) -> bool:
+    """ "A club sandwich", but not "no club sandwich" or "instead of the club sandwich"."""
+    for name in {dish.name_de.casefold(), dish.name_en.casefold()}:
+        for m in re.finditer(re.escape(name), text):
+            if not _INSTEAD.search(" ".join(text[:m.start()].split()[-3:])):
+                return True
+    return False
+
+
+def _look_up_first(conn, runtime: Runtime, lines) -> None:
+    """Version 16: for "a cappuccino, please" the model ordered a club sandwich and said "a cappuccino is on its way". It had guessed the
+    number. So at least one word of every dish must have been said or looked up in this conversation. ("wish-": the app chose the dish itself.)"""
+    if (runtime.tool_call_id or "").startswith("wish-"):
+        return
+    said = " ".join(str(m.content) for part in ("messages", "scratch") for m in runtime.state.get(part) or []).casefold()
+    spoken = set(re.findall(r"\w{4,}", said))
+    asked = next((str(m.content) for m in reversed(runtime.state.get("messages") or []) if isinstance(m, HumanMessage)), "")
+    wanted = [d for d in repo.search_menu(conn) if _named(d, asked.casefold())]
+    if wanted and not {d.id for d in wanted} & {line.menu_item_id for line in lines}:  # "a club sandwich", and the model took the number of the hummus
+        raise ToolInputError("NOTHING WAS ORDERED. That is the wrong dish. The guest asked for " + ", ".join(f"'{d.name_en}' (menu_item_id {d.id})" for d in wanted) + ". Order exactly that.")
+    for line in lines:
+        names = [line.name_de.casefold(), line.name_en.casefold()]
+        words = re.findall(r"(?!with\b)\w{4,}", " ".join(names))
+        if not (any(name in said for name in names) or any(w.startswith(s) or w.endswith(s) or s.startswith(w) for w in words for s in spoken)):  # "Wasser" is "Mineralwasser"
+            raise ToolInputError(f"NOTHING WAS ORDERED. menu_item_id {line.menu_item_id} is '{line.name_en}', and the guest did not ask for that. "
+                                 "Never guess the id: call search_menu with the dish the guest named and use the id from its result.")
+
+
+ALLERGY_DECLINED = " The order contained a dish that does not go with the guest's allergy. Offer a dish without it – search_menu lists only those."
+
+
 @tool(parse_docstring=True)
 def order_room_service(items: list[OrderLine], runtime: Runtime, special_requests: str | None = None) -> str:
     """Order food or drinks to the guest's room. Use search_menu (room_service_only=true) first to get the
@@ -500,6 +545,8 @@ def order_room_service(items: list[OrderLine], runtime: Runtime, special_request
                           "room_service_hours": hours, "note": "Tell the guest the hours. Nothing was ordered."})
         booking = _current_booking(conn, runtime)
         quote = repo.quote_room_service(conn, items)
+        _look_up_first(conn, runtime, quote.lines)
+        warning = allergies.check(conn, quote.lines, known_to(runtime))
     allergens = sorted({a for line in quote.lines for a in line.allergens})
     approved = ask_guest(Confirmation(
         kind="room_service_order", title_de="Room-Service-Bestellung", title_en="Room service order",
@@ -508,12 +555,12 @@ def order_room_service(items: list[OrderLine], runtime: Runtime, special_request
         + ([Detail(label_de="Sonderwunsch", label_en="Special request", value=special_requests)]
            if special_requests else [])
         + ([Detail(label_de="Allergene", label_en="Allergens", value=", ".join(allergens))] if allergens else []),
-        amount=quote.total,
+        amount=quote.total, allergy=warning,
         note_de=f"Lieferung in Zimmer {booking.room_number}, ca. 25–35 Minuten. Der Betrag kommt auf Ihre Zimmerrechnung (Simulation, keine echte Zahlung).",
         note_en=f"Delivery to room {booking.room_number}, approx. 25–35 minutes. The amount goes on your room bill (simulation, no real payment).",
     ))
     if not approved:
-        return _json({"status": "cancelled_by_guest", "note": "Nothing was ordered."})
+        return _json({"status": "cancelled_by_guest", "note": "Nothing was ordered." + (ALLERGY_DECLINED if warning else "")})
     with _db(runtime) as conn:
         order = repo.create_room_service_order(conn, _current_booking(conn, runtime), quote, special_requests)
     return _json({"status": "placed", "order_id": order.id, "total": order.total, "eta_minutes": "25-35",
@@ -547,16 +594,19 @@ def change_room_service_order(order_id: int, items: list[OrderLine], runtime: Ru
             quote = take_back.quote_change(conn, room, order_id, items)
         except ServiceError as exc:
             return _json({"status": exc.code, "note": f"NOTHING WAS CHANGED: {exc}. Tell the guest."})
+        _look_up_first(conn, runtime, quote.lines)
+        guest = known_to(runtime)
+        warning = allergies.check(conn, quote.lines, guest)
     if not ask_guest(Confirmation(
         kind="room_service_order", title_de="Bestellung ändern", title_en="Change the order",
         details=[Detail(label_de=f"{l.quantity}× {l.name_de}", label_en=f"{l.quantity}× {l.name_en}", value=f"{l.line_total:.2f} EUR") for l in quote.lines]
         + ([Detail(label_de="Sonderwunsch", label_en="Special request", value=old.special_requests)] if old.special_requests else []),
-        amount=quote.total, note_de="Ersetzt Ihre bisherige Bestellung. Bezahlt wird nur der neue Betrag.",
+        amount=quote.total, allergy=warning, note_de="Ersetzt Ihre bisherige Bestellung. Bezahlt wird nur der neue Betrag.",
         note_en="Replaces your previous order. Only the new amount is charged.")):
-        return _json({"status": "not_changed", "note": "The guest declined. The previous order stays as it was."})
+        return _json({"status": "not_changed", "note": "The guest declined. The previous order stays as it was." + (ALLERGY_DECLINED if warning else "")})
     with _db(runtime) as conn:
         try:
-            order = take_back.change_order(conn, room, order_id, items, old.special_requests, quote.total)
+            order = take_back.change_order(conn, room, order_id, items, old.special_requests, quote.total, guest, allergy_ok=True)
         except ServiceError as exc:
             return _json({"status": exc.code, "note": f"NOTHING WAS CHANGED: {exc}. Tell the guest."})
     return _json({"status": "changed", "order_id": order.id, "total": order.total, "simulated": True})

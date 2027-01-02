@@ -245,7 +245,7 @@ export function GuestView({
                 onExplain={onExplain}
                 room={room}
                 onHelpful={(helpful) => setHelpful(m.id, helpful)}
-                onDecide={(approved) => void decide(approved, approved ? s.decisionYes : s.decisionNo)}
+                onDecide={(approved, allergyOk) => void decide(approved, approved ? s.decisionYes : s.decisionNo, allergyOk)}
               />
             ))
           )}

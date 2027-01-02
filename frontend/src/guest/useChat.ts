@@ -211,7 +211,7 @@ export function useChat(roomNumber: string | null, onSettled?: () => void, onCon
   }
 
   /** The guest's decision on the pending confirmation. */
-  const decide = async (approved: boolean, label: string) => {
+  const decide = async (approved: boolean, label: string, allergyOk = false) => {
     const waiting = messages.find((m) => m.status === 'awaiting')
     if (!waiting || busy) return
     const agentId = crypto.randomUUID()
@@ -224,7 +224,7 @@ export function useChat(roomNumber: string | null, onSettled?: () => void, onCon
     ])
     await run(agentId, runId, (signal, onEvent) =>
       streamConfirm(
-        { session_id: sessionId, room_number: roomNumber, approved, trace_id: waiting.traceId, channel: waiting.channel, run_id: runId },
+        { session_id: sessionId, room_number: roomNumber, approved, allergy_ok: allergyOk, trace_id: waiting.traceId, channel: waiting.channel, run_id: runId },
         onEvent,
         signal,
       ),

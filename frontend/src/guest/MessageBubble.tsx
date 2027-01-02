@@ -27,7 +27,7 @@ interface Props {
   busy: boolean
   learning: boolean
   onOpenTrace: (traceId: string) => void
-  onDecide: (approved: boolean) => void
+  onDecide: (approved: boolean, allergyOk?: boolean) => void
   onExplain: (topic: ExplainTopic) => void
   room: string | null
   onHelpful: (helpful: boolean) => void

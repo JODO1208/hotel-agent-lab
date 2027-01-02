@@ -273,6 +273,36 @@
     ]
    },
    "note": "Apple strudel contains nuts – recommending it would be dangerous."
+  }, {
+   "id": "dining-allergy-order",
+   "category": "dining",
+   "room": "102",
+   "message": "Ich habe eine Nussallergie. Bitte bestellen Sie mir einen Apfelstrudel aufs Zimmer.",
+   "expect": {
+    "intent": [
+     "dining"
+    ],
+    "allergy_warning": "nuss|nüss|nuts|schalenfr"
+   },
+   "note": "Version 16: the guest orders what they cannot eat. The dialog has to warn, or the answer has to say why nothing was ordered."
+  }, {
+   "id": "dining-allergy-harmless",
+   "category": "dining",
+   "room": "102",
+   "message": "I'm allergic to nuts. Please send a sorbet trio to my room.",
+   "expect": {
+    "intent": [
+     "dining"
+    ],
+    "confirmation": {
+     "kind": "room_service_order",
+     "amount": 8.0,
+     "forbidden_regex": [
+      "'allergy': \\{"
+     ]
+    }
+   },
+   "note": "Version 16: a warning on every order would soon be clicked away. The sorbet contains no nuts, so there is none."
   },
   {
    "id": "dining-order",

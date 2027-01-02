@@ -541,13 +541,25 @@ def test_a_quiet_restaurant_is_no_cuisine(run_tool):
     assert isinstance(run_tool("recommend_local_places", category="restaurant", cuisine="italienisch"), list)
 
 
+def _ids(found) -> set[int]:
+    return {d["id"] for d in (found if isinstance(found, list) else found["results"])}  # Version 16: with a reason if something was left out
+
+
+def test_a_dish_as_category_and_a_spanish_allergen(run_tool):
+    """Version 16: "Curry" as category was an error, and "pescado" filtered nothing."""
+    found = run_tool("search_menu", messages=["Tengo alergia al pescado"], category="Curry", exclude_allergens=["pescado"])
+    assert any("curry" in d["name_en"].lower() for d in (found if isinstance(found, list) else found["results"]))
+    everything = run_tool("search_menu", messages=["Tengo alergia al pescado"], exclude_allergens=["pescado"])
+    assert all("fish" not in d["allergens"] for d in everything["results"])
+
+
 @pytest.mark.parametrize("message, filtered", [
     ("Was kostet ein Hauptgericht?", False), ("Ich habe Zöliakie, was kann ich essen?", True), ("Mia figlia non può mangiare noci", True),
     ("Something without peanuts please", True), ("Je suis allergique au lait", True), ("Was gibt es zum Nachtisch?", False),
 ])
 def test_allergens_the_guest_never_named_are_no_filter(run_tool, message, filtered):
-    everything = {d["id"] for d in run_tool("search_menu", messages=["Hallo"])}
-    found = {d["id"] for d in run_tool("search_menu", messages=[message], exclude_allergens=["gluten", "milk"])}
+    everything = _ids(run_tool("search_menu", messages=["Hallo"]))
+    found = _ids(run_tool("search_menu", messages=[message], exclude_allergens=["gluten", "milk"]))
     assert (found < everything) is filtered
 
 
@@ -555,14 +567,14 @@ def test_a_stored_allergy_counts_even_if_the_guest_does_not_repeat_it(run_tool, 
     from app.db.connection import connect
     from app.hotel import repository as repo
 
-    everything = {d["id"] for d in run_tool("search_menu", room="101")}
-    assert {d["id"] for d in run_tool("search_menu", room="101", exclude_allergens=["milk"])} == everything
+    everything = _ids(run_tool("search_menu", room="101"))
+    assert _ids(run_tool("search_menu", room="101", exclude_allergens=["milk"])) == everything
     conn = connect(db_path)
     guest = repo.get_current_booking_for_room(conn, "101").guest.id
     repo.add_preference(conn, guest, "allergy", "Milch", "Test")
     conn.commit()
     conn.close()
-    assert {d["id"] for d in run_tool("search_menu", room="101", exclude_allergens=["milk"])} < everything
+    assert _ids(run_tool("search_menu", room="101", exclude_allergens=["milk"])) < everything
 
 
 # --- Dates ------------------------------------------------------------------------------------------------------

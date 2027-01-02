@@ -201,6 +201,62 @@ _CONFIRM = {
 }
 
 
+# Version 16: an order that does not go with an allergy. Written by the app, not by the model: this sentence must be right every time.
+ALLERGEN_NAMES = {
+    "gluten": ("Gluten", "gluten", "du gluten", "gluten", "glutine"), "milk": ("Milch", "milk", "du lait", "leche", "latte"), "eggs": ("Ei", "eggs", "des œufs", "huevo", "uova"),
+    "nuts": ("Nüsse", "nuts", "des fruits à coque", "frutos secos", "frutta a guscio"), "celery": ("Sellerie", "celery", "du céleri", "apio", "sedano"), "mustard": ("Senf", "mustard", "de la moutarde", "mostaza", "senape"),
+    "sesame": ("Sesam", "sesame", "du sésame", "sésamo", "sesamo"), "fish": ("Fisch", "fish", "du poisson", "pescado", "pesce"), "crustaceans": ("Krebstiere", "crustaceans", "des crustacés", "crustáceos", "crostacei"),
+    "molluscs": ("Weichtiere", "molluscs", "des mollusques", "moluscos", "molluschi"), "soy": ("Soja", "soy", "du soja", "soja", "soia"), "sulphites": ("Sulfite", "sulphites", "des sulfites", "sulfitos", "solfiti")}
+_ALLERGY = {
+    "de": ("Achtung: {dish} enthält {what}.", "Sie haben gesagt, dass Sie das nicht vertragen oder nicht möchten.",
+           "Bei {dish} kann ich nicht prüfen, ob etwas drin ist, das Sie nicht vertragen. Unsere Speisekarte nennt nur die wichtigsten Allergene. Bitte fragen Sie vorher an der Rezeption nach.",
+           "Ich bestelle nur, wenn Sie den Hinweis unten bestätigen.", " und "),
+    "en": ("Please note: {dish} contains {what}.", "You told me that you cannot or do not want to eat that.",
+           "I cannot check {dish} for everything you cannot eat: our menu lists only the main allergens. Please ask the front desk first.",
+           "I will only order if you confirm the warning below.", " and "),
+    "fr": ("Attention : {dish} contient {what}.", "Vous m'avez dit que vous ne pouvez ou ne voulez pas en manger.",
+           "Pour {dish}, je ne peux pas vérifier la présence de tout ce que vous ne supportez pas : notre carte n'indique que les principaux allergènes. Veuillez d'abord demander à la réception.",
+           "Je ne commande que si vous confirmez l'avertissement ci-dessous.", " et "),
+    "es": ("Atención: {dish} contiene {what}.", "Me ha dicho que no puede o no quiere comerlo.",
+           "En el caso de {dish}, no puedo comprobar si hay algo que usted no tolera: nuestra carta solo indica los alérgenos principales. Pregunte antes en recepción, por favor.",
+           "Solo haré el pedido si confirma el aviso de abajo.", " y "),
+    "it": ("Attenzione: {dish} contiene {what}.", "Mi ha detto che non può o non vuole mangiarlo.",
+           "Per {dish} non posso verificare se c'è qualcosa che lei non tollera: il nostro menù indica solo gli allergeni principali. Chieda prima alla reception, per favore.",
+           "Ordino solo se conferma l'avviso qui sotto.", " e ")}
+
+
+def allergy_text(language: str | None, warning: dict) -> str:
+    """`warning`: an AllergyWarning as the dialog carries it (app/hotel/allergies.py)."""
+    code = normalise(language)
+    contains, why, unknown, ask, last = _ALLERGY[code]
+    at = ("de", "en", "fr", "es", "it").index(code)
+
+    def listed(names: list[str]) -> str:
+        return ", ".join(names[:-1]) + last + names[-1] if len(names) > 1 else names[0]
+
+    def name(dish: dict) -> str:
+        return dish["name_de"] if code == "de" else dish["name_en"]
+
+    lines = [contains.format(dish=name(d), what=listed([ALLERGEN_NAMES[a][at] if a in ALLERGEN_NAMES else a for a in d["allergens"]])) for d in warning["dishes"] if d["allergens"]]
+    lines += [why] if lines else []
+    if unchecked := [name(d) for d in warning["dishes"] if not d["allergens"]]:
+        lines.append(unknown.format(dish=listed(unchecked)))
+    return " ".join([*lines, ask])
+
+
+_UNCHECKED = {
+    "de": "Ob ein Gericht für Ihre Allergie sicher ist, kann ich leider nicht prüfen: Unsere Speisekarte nennt nur die wichtigsten Allergene. Bitte fragen Sie vor dem Bestellen an der Rezeption nach.",
+    "en": "I cannot check whether a dish is safe for your allergy: our menu lists only the main allergens. Please ask the front desk before you order.",
+    "fr": "Je ne peux pas vérifier si un plat convient à votre allergie : notre carte n'indique que les principaux allergènes. Veuillez demander à la réception avant de commander.",
+    "es": "No puedo comprobar si un plato es seguro para su alergia: nuestra carta solo indica los alérgenos principales. Pregunte en recepción antes de pedir, por favor.",
+    "it": "Non posso verificare se un piatto è sicuro per la sua allergia: il nostro menù indica solo gli allergeni principali. Chieda alla reception prima di ordinare, per favore."}
+
+
+def unchecked_text(language: str | None) -> str:
+    """The guest named an allergy the menu says nothing about."""
+    return _UNCHECKED[normalise(language)]
+
+
 def confirmation_text(language: str | None, kind: str) -> str:
     return _CONFIRM[normalise(language)].get(kind, "")
 

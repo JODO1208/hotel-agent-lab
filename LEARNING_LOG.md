@@ -5,6 +5,71 @@ Neueste Einträge oben.
 
 ---
 
+## 2027-01-02 – Version 16 (0.38.0): Nein heißt nicht immer nein
+
+### Anlass
+Seit Version 15 sieht das Modell Gerichte nicht mehr, die ein Gast nicht verträgt. Bestellte der Gast so ein Gericht aber selbst, ging die Bestellung ganz normal in die Küche.
+
+### Was gebaut wurde
+- **Warnung mit zweitem Ja:** Passt ein Gericht nicht zur Allergie des Gastes, steht im Dialog ein roter Hinweis. Ein einfaches „Bestätigen“ reicht nicht. Der Gast muss den Hinweis extra ankreuzen, zum Beispiel weil das Gericht für jemand anderen ist. Ohne dieses zweite Ja lehnt der Server die Bestellung ab.
+- **Alle Wege zur Küche:** Chat, Änderung im Chat, Sofort-Bestellung ohne Modell („einen Burger, höchstens 25 Euro“), Speisekarte in der App und Änderung in der App. Die Speisekarte kennt auch, was der Gast vorher im Chat gesagt hat.
+- **Bessere Erkennung** (`app/hotel/allergies.py`): in fünf Sprachen, auch ohne das Wort „Allergie“ („Ich darf keine Nüsse essen“, „I need to avoid fish“).
+- **„Das kann ich nicht prüfen“:** Die Speisekarte nennt nur die wichtigsten Allergene. Wer gegen Erdbeeren allergisch ist, erfährt das ehrlich, statt einen Dialog zu sehen, der geprüft aussieht.
+
+### Der wichtigste Fund
+Die Erkennung aus Version 15 hatte eine gefährliche Lücke. „Ich habe eine Nussallergie, aber **keine** Laktoseintoleranz“ galt als „keine Allergie“. Ein einziges „keine“ hob die ganze Nachricht auf. Jetzt fällt nur der verneinte Teil weg.
+
+Umgekehrt darf „nicht“ auch nicht immer als Verneinung zählen: „Bitte **nicht** vergessen: meine Nussallergie“ und „**Ohne** Nüsse wegen Allergie“ sind beides Allergien. Deshalb dürfen zwischen dem Nein und der Allergie nur bestimmte Wörter stehen.
+
+### Zwei Fehler, die erst beim Ausprobieren auffielen
+- „Allergisch gegen Nüsse **und Erdbeeren**“: Die App erkannte die Nüsse und ließ die Erdbeeren stillschweigend fallen. Jetzt warnt sie vor den Nüssen und sagt zusätzlich, dass sie den Rest nicht prüfen kann.
+- „Ich bin allergisch gegen Erdbeeren.“ – „Ein Glas Milch bitte.“: Die App hielt die Bestellung für die Antwort auf „Wogegen?“. Aus dem Glas Milch wurde eine Milchallergie, und die Erdbeeren waren vergessen.
+
+### Was das Messen sonst noch fand
+- „**Niemand** in unserer Familie hat Allergien“: galt neunmal von zehn als unklare Allergie, und der Hinweis wäre bei jeder Bestellung erschienen.
+- „Ich esse kein Fleisch, **nur Fisch**“: galt als „darf keinen Fisch“. Diesen Fehler hatten erst meine neuen, großzügigeren Regeln eingebaut.
+- „Einen Cappuccino, bitte“: Das Modell bestellte ein **Club Sandwich** und sagte, der Cappuccino sei unterwegs. Es hatte die Nummer des Gerichts geraten. Jetzt lehnt das Werkzeug ein Gericht ab, das niemand genannt oder nachgeschlagen hat.
+
+- „Ist **sicher** für Ihre Kiwi-Allergie“: Das sagte das Modell, obwohl die Speisekarte Kiwi gar nicht aufführt und das Werkzeug genau davor gewarnt hatte. Jetzt ersetzt der Code so ein Versprechen durch den ehrlichen Satz.
+- „Ein Club Sandwich“: Bestellt wurde der Hummus aus der Liste der Alternativen. Nennt der Gast ein Gericht beim Namen, lehnt das Werkzeug jetzt jedes andere ab.
+- Das Modell suchte nach der Kategorie „Curry“, bekam eine Fehlermeldung und gab auf. Jetzt versteht die Suche das als Namen, und „pescado“ als Fisch.
+
+### Messung der Erkennung
+Das Sprachmodell schrieb 97 Sätze in fünf Sprachen und prüfte sie in einem zweiten Durchgang. Ich habe sie nie gelesen, nur gezählt. 87 davon nennen eine Allergie, 10 keine.
+
+| | Version 15 | erster Versuch | jetzt |
+|---|---|---|---|
+| Allergie richtig erkannt (von 87) | 46 | 68 | **79** |
+| nichts bemerkt (von 87) | 41 | 14 | **7** |
+| falscher Alarm (von 10) | 1 | 9 | **2** |
+
+Ehrlich gesagt ist nur die Spalte „erster Versuch“ ganz unvoreingenommen. Danach habe ich die Regeln noch erweitert. Die Sätze kannte ich dabei nicht, wohl aber die Zahlen und die Art der Fehler. Auf einem älteren, ungeprüften Satz von 120 Allergiesätzen stieg die Zahl von 51 auf 94.
+
+**Etwa jede zwölfte Allergie bleibt also unbemerkt.** Die Warnung ersetzt nicht das Gespräch mit der Küche.
+
+### Messung mit dem echten Modell
+`python -m app.evals.cli allergies` spielt 20 Gespräche bis zum Ende, in einem Wegwerf-Hotel und mit einem Gast, der jeden Dialog bestätigt.
+
+| | richtig | Unverträgliches ohne Warnung in der Küche |
+|---|---|---|
+| erster vollständiger Lauf | 13 von 20 | 0 |
+| nach den Korrekturen | **17 von 20** | **0** |
+
+Die drei übrigen Fälle sind lästig, aber nicht gefährlich: Zweimal hat das Modell ein harmloses Gericht noch nicht bestellt, sondern erst nachgefragt. Einmal hat es ein Gericht für den Ehemann abgelehnt, obwohl er es essen darf. Die Korrekturen sind an denselben 20 Gesprächen entstanden, für fremde Gespräche sagt die Zahl also weniger aus.
+
+Die normalen Agententests: 61 von 62. Der eine Fehler hat nichts mit Allergien zu tun: „Muss ich Bestellungen erst bestätigen?“ beantwortet das Modell manchmal mit „Nein, …“ und erklärt danach richtig, dass man es doch muss (zwei von vier Läufen bestanden). Im Test „dining-allergy-order“ zählt jetzt auch die Frage „Darf ich mir das merken?“ als richtig, denn bis dahin ist nichts bestellt. Ob danach gewarnt wird, prüfen die 20 Gespräche.
+
+### Erkenntnisse
+- **Eine Warnung ist nur so gut wie die Erkennung davor.** Der Dialog allein hätte sicher ausgesehen und trotzdem oft geschwiegen.
+- **Zwei Fehler, zwei Preise.** Eine Warnung zu viel kostet einen Klick, eine zu wenig vielleicht die Gesundheit. Im Zweifel warnt die App. Sie warnt aber nicht bei jeder Bestellung, sonst klickt man sie irgendwann ungelesen weg.
+- **Versiegelte Sätze entlarven schlechte Regeln.** Eine neue Regel verbesserte die Sätze, die ich sehen konnte, von 95 auf 101 von 120. Auf den versiegelten änderte sich nichts, und „Einen Burger ohne Käse zum Frühstück“ löste plötzlich Alarm aus. Die Regel ist wieder draußen.
+- **„Nicht gefunden“ ist nicht dasselbe wie „enthält Sesam“.** Das Modell filterte die Allergene selbst schon in der Suche und sagte dann, es gebe keinen Hummus. Jetzt sucht das Werkzeug zuerst und nennt danach den Grund.
+- **Auch Testdaten brauchen eine Prüfung.** Das Sprachmodell sollte Sätze über Sellerie schreiben und schrieb über Gurken („cetriolo“). Ein zweiter Durchgang sortiert solche falschen Etiketten aus.
+- **Erst im eigenen Haus suchen.** Die Messung hing scheinbar am Programm nebenan, das dasselbe Modell benutzt. Tatsächlich schrieb mein eigenes Prüfskript endlose Listen („Nüsse, Nüsse, Nüsse …“), weil niemand ihre Länge begrenzt hatte.
+- **Tests dürfen nicht von der Uhrzeit abhängen.** Die neuen Tests wären nachts fehlgeschlagen, weil dann die Küche geschlossen ist. Jetzt steht die Hoteluhr dort auf Mittag.
+
+---
+
 ## 2026-12-31 – Version 15 (0.37.0): Zugeben, was man nicht weiß
 
 ### Anlass

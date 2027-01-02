@@ -4,16 +4,18 @@ The guest login is simulated (a room number), so like the other demo endpoints t
 with a real login the room would come from the session instead of the request body.
 """
 
+import sqlite3
 import time as timer
 from collections import defaultdict, deque
 from datetime import date
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, HTTPException, Path, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request
 from pydantic import BaseModel, Field
 
 from app.api.hotel import Db
-from app.hotel import appointments, clock, dayplan, guest_service, journey, room_control, stay, take_back
+from app.hotel import allergies, appointments, clock, dayplan, guest_service, journey, room_control, stay, take_back
+from app.hotel import repository as repo
 from app.hotel.models import OrderLine, RoomServiceOrder, ServiceRequest
 from app.hotel.repository import MAX_ORDER_LINES, NotFoundError
 from app.integrations.http import IntegrationError
@@ -28,6 +30,9 @@ class OrderBody(BaseModel):
     items: list[OrderLine] = Field(min_length=1, max_length=MAX_ORDER_LINES)
     special_requests: str | None = Field(default=None, max_length=300)
     expected_total: float = Field(ge=0, le=100_000)
+    # Version 16: an allergy named in this guest's chat counts here, too. `allergy_ok` is the separate yes to the warning.
+    session_id: str | None = Field(default=None, pattern=r"^[A-Za-z0-9_-]{1,64}$")
+    allergy_ok: bool = False
 
 
 class ServiceRating(BaseModel):
@@ -48,6 +53,8 @@ class AnswerRating(BaseModel):
 def _run(action, *args):
     try:
         return action(*args)
+    except guest_service.AllergyError as exc:
+        raise HTTPException(status_code=409, detail={"code": exc.code, "message": str(exc), "allergy": exc.warning.model_dump()}) from None
     except guest_service.ServiceError as exc:
         raise HTTPException(status_code=409, detail={"code": exc.code, "message": str(exc)}) from None
     except NotFoundError as exc:
@@ -61,10 +68,25 @@ def menu(conn: Db):
     return guest_service.menu(conn)
 
 
+async def _said_in_chat(request: Request, body: OrderBody) -> list[str]:
+    """The guest's own messages – only if the conversation belongs to the room that orders."""
+    if body.session_id is None or request.app.state.session_rooms.get(body.session_id) != body.room_number:
+        return []
+    return await request.app.state.runner.guest_messages(body.session_id)
+
+
+SaidInChat = Annotated[list[str], Depends(_said_in_chat)]
+
+
+def _allergies(conn: sqlite3.Connection, room: str, said: list[str]) -> allergies.Known:
+    booking = repo.get_current_booking_for_room(conn, room)
+    return allergies.known(conn, booking.guest.id if booking else None, said)
+
+
 @lab_router.post("/guest/orders", response_model=RoomServiceOrder, status_code=201)
-def order(conn: Db, body: OrderBody):
+def order(conn: Db, body: OrderBody, said: SaidInChat):
     return _run(guest_service.place_order, conn, body.room_number, body.items, body.special_requests,
-                body.expected_total)
+                body.expected_total, _allergies(conn, body.room_number, said), body.allergy_ok)
 
 
 Id = Annotated[int, Path(ge=1, le=10_000_000)]
@@ -76,9 +98,10 @@ class StillThereBody(BaseModel):
 
 
 @lab_router.put("/guest/orders/{order_id}", response_model=RoomServiceOrder)
-def change_order(conn: Db, order_id: Id, body: OrderBody):
+def change_order(conn: Db, order_id: Id, body: OrderBody, said: SaidInChat):
     """Version 13: until the kitchen starts."""
-    return _run(take_back.change_order, conn, body.room_number, order_id, body.items, body.special_requests, body.expected_total)
+    return _run(take_back.change_order, conn, body.room_number, order_id, body.items, body.special_requests, body.expected_total,
+                _allergies(conn, body.room_number, said), body.allergy_ok)
 
 
 @lab_router.delete("/guest/orders/{order_id}", response_model=RoomServiceOrder)

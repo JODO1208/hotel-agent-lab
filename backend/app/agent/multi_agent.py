@@ -39,6 +39,7 @@ from pydantic import BaseModel, Field
 
 from app.agent.context import GuestContext
 from app.agent.intents import classify_by_rules, detect_emergency
+from app.agent.allergies import honest_answer
 from app.agent.languages import answer_language_rule, forwarded_note, no_tip_text, normalise, unverified_text, without_foreign_script
 from app.agent.prompts import render_system_prompt
 from app.agent.specialists import INTENT_TO_SPECIALIST, SPECIALISTS, SpecialistName, supervisor_prompt
@@ -241,6 +242,7 @@ def build_multi_agent(model: BaseChatModel, settings: Settings, checkpointer: Ba
                 answer = no_tip_text(state.get("language"))
             elif foreign_script_problem(answer, state.get("messages", [])):
                 answer = without_foreign_script(answer)
+        answer = honest_answer(answer, tool_msgs, state.get("language")) or answer
         result = {"agent": task["agent"], "request": task["request"], "answer": answer}
         return {"results": [*state.get("results", []), result], "task_index": state.get("task_index", 0) + 1,
                 "scratch": [RemoveMessage(id=REMOVE_ALL_MESSAGES)], "retried": False, "validation_feedback": None,

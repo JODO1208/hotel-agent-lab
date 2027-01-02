@@ -71,6 +71,7 @@ class ConfirmRequest(BaseModel):
     session_id: str = Field(pattern=r"^[A-Za-z0-9_-]{1,64}$")
     room_number: str | None = Field(default=None, pattern=r"^[0-9]{3}$")
     approved: bool
+    allergy_ok: bool = False  # Version 16: the separate yes to an allergy warning
     trace_id: str | None = Field(default=None, pattern=r"^[a-f0-9]{12}$")
     channel: Literal["text", "voice"] = "text"
     run_id: str | None = Field(default=None, pattern=r"^[A-Za-z0-9_-]{8,64}$")
@@ -230,10 +231,12 @@ async def confirm(
     if body.run_id and (same := request.app.state.hub.get(body.session_id, body.run_id)) is not None:
         return _sse(same.follow())
     _refuse_if_busy(request, body.session_id)
-    if await runner.pending_confirmation(body.session_id) is None:
+    if (pending := await runner.pending_confirmation(body.session_id)) is None:
         raise HTTPException(status_code=409, detail="There is no pending action in this session.")
+    if body.approved and pending.get("allergy") and not body.allergy_ok:  # the dialog stays open
+        raise HTTPException(status_code=409, detail={"code": "allergy", "message": "The guest has to confirm the allergy warning separately."})
     context = _context(request, settings, body.room_number, body.channel)
-    return _start(request, body.session_id, runner.stream(None, body.session_id, context, resume={"approved": body.approved},
+    return _start(request, body.session_id, runner.stream(None, body.session_id, context, resume={"approved": body.approved, "allergy_ok": body.allergy_ok},
                                                           resumed_from=body.trace_id), body.run_id)
 
 

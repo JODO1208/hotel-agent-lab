@@ -1,8 +1,10 @@
 import { CalendarHeart, Check, ShieldQuestion, X } from 'lucide-react'
+import { useState } from 'react'
 import type { Confirmation } from '../lib/api'
 import { detailValue, euro, localize } from '../lib/confirmI18n'
 import type { Lang } from '../lib/i18n'
 import { planText } from '../lib/planText'
+import { AllergyNotice } from './AllergyNotice'
 import { PlanTimeline } from './PlanTimeline'
 
 interface Props {
@@ -10,7 +12,7 @@ interface Props {
   lang: Lang
   decision?: 'approved' | 'rejected'
   disabled?: boolean
-  onDecide?: (approved: boolean) => void
+  onDecide?: (approved: boolean, allergyOk?: boolean) => void
 }
 
 const TEXT = {
@@ -23,13 +25,15 @@ const TEXT = {
 
 /**
  * Shown while the workflow is paused (LangGraph interrupt). Nothing happens until
- * the guest clicks – the model cannot approve on the guest's behalf.
+ * the guest clicks – the model cannot approve on the guest's behalf. Version 16: a dish the guest
+ * said they cannot eat needs a second yes; the server refuses the order without it.
  */
 export function ConfirmationCard({ confirmation: c, lang, decision, disabled, onDecide }: Props) {
   const tx = TEXT[lang]
   const consent = c.kind === 'memory_consent'
   const plan = c.kind === 'big_plan' ? planText(lang) : null
   const headingId = `confirm-${c.kind}`
+  const [allergyOk, setAllergyOk] = useState(false)
 
   return (
     <section
@@ -55,6 +59,7 @@ export function ConfirmationCard({ confirmation: c, lang, decision, disabled, on
           </div>
         )}
       </dl>
+      {c.allergy && <div className="mt-3"><AllergyNotice warning={c.allergy} lang={lang} checked={allergyOk} onChange={decision ? undefined : setAllergyOk} /></div>}
       {(c.note_de || c.note_en) && (
         <p className="mt-3 text-xs text-muted">{localize(c.note_de, c.note_en, lang)}</p>
       )}
@@ -68,8 +73,8 @@ export function ConfirmationCard({ confirmation: c, lang, decision, disabled, on
         <div className="mt-4 flex flex-wrap gap-2">
           <button
             type="button"
-            disabled={disabled}
-            onClick={() => onDecide?.(true)}
+            disabled={disabled || (!!c.allergy && !allergyOk)}
+            onClick={() => onDecide?.(true, allergyOk)}
             className="inline-flex items-center gap-1.5 rounded-xl bg-river px-4 py-2 text-sm text-onfill hover:bg-river-dark disabled:opacity-50"
           >
             <Check className="size-4" aria-hidden />

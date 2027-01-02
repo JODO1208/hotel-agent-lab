@@ -23,7 +23,7 @@ from app.agent.context import GuestContext
 from app.agent.evidence import TAG as EVIDENCE_TAG
 from app.agent.guard import MeaningGuard, StreamGate, refusal
 from app.agent.fallback import answer_without_model
-from app.agent.languages import confirmation_text, partial_text
+from app.agent.languages import allergy_text, confirmation_text, partial_text
 from app.agent.patience import awake_timeout, is_transient
 from app.agent.wording import natural_dates
 from app.agent.trace import Source, TokenUsage, Trace, TraceRecorder, TraceStore
@@ -134,6 +134,11 @@ class AgentRunner:
         """The payload of an interrupt the session is waiting on, if any."""
         state = await self.workflow.aget_state({"configurable": {"thread_id": session_id}})
         return state.interrupts[0].value if state.interrupts else None
+
+    async def guest_messages(self, session_id: str) -> list[str]:
+        """Version 16: an allergy named in the chat counts when the same guest orders from the menu in the app."""
+        state = await self.workflow.aget_state({"configurable": {"thread_id": session_id}})
+        return [str(m.content) for m in (state.values or {}).get("messages", []) if m.type == "human"]
 
     async def has_history(self, session_id: str) -> bool:
         """Does the checkpointer (short-term memory) still hold messages for this session?"""
@@ -297,7 +302,7 @@ class AgentRunner:
                 trace.served_from = trace.served_from or "model"
                 rec.finish("waiting")
                 yield {"type": "confirmation_required", "trace_id": trace.id, "confirmation": pending,
-                       "intent": trace.intent, "text": confirmation_text(trace.language, pending.get("kind", ""))}
+                       "intent": trace.intent, "text": allergy_text(trace.language, pending["allergy"]) if pending.get("allergy") else confirmation_text(trace.language, pending.get("kind", ""))}
                 return
             final = await self._final_answer(config)
             # Version 8.3: last check in code – never show the system prompt or internal tool names. Texts the app wrote itself

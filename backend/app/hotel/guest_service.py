@@ -6,6 +6,7 @@ Learning notes
   `quote_room_service`) – otherwise the second entrance would bypass the protection of the first.
 - The browser never decides about money: it sends item ids, the server prices them. The total the guest saw is sent
   along only to be compared – if it differs, nothing is ordered.
+- Version 16: the same goes for allergies. The menu in the app shows the warning, but the server decides that there is one.
 - A rating belongs to something that really happened to this guest: the server looks the request, order or answer
   up itself instead of believing the text the browser sends.
 """
@@ -13,9 +14,9 @@ Learning notes
 import sqlite3
 from datetime import time
 
-from app.hotel import changes, clock
+from app.hotel import allergies, changes, clock
 from app.hotel import repository as repo
-from app.hotel.models import Booking, OrderLine, RoomServiceOrder
+from app.hotel.models import Booking, OrderLine, RoomServiceOrder, RoomServiceQuote
 
 MAX_COMMENT = 300
 
@@ -26,6 +27,19 @@ class ServiceError(ValueError):
     def __init__(self, code: str, message: str):
         super().__init__(message)
         self.code = code
+
+
+class AllergyError(ServiceError):
+    """Nothing was ordered: the guest has to confirm the warning first."""
+
+    def __init__(self, warning: allergies.AllergyWarning):
+        super().__init__("allergy", "This order contains a dish that does not go with an allergy the guest named")
+        self.warning = warning
+
+
+def respect_allergies(conn: sqlite3.Connection, quote: RoomServiceQuote, guest: allergies.Known, allergy_ok: bool) -> None:
+    if not allergy_ok and (warning := allergies.check(conn, quote.lines, guest)) is not None:
+        raise AllergyError(warning)
 
 
 def current_booking(conn: sqlite3.Connection, room_number: str) -> Booking:
@@ -51,7 +65,7 @@ def menu(conn: sqlite3.Connection) -> dict:
 
 
 def place_order(conn: sqlite3.Connection, room_number: str, lines: list[OrderLine], special_requests: str | None,
-                expected_total: float) -> RoomServiceOrder:
+                expected_total: float, guest: allergies.Known = allergies.Known(), allergy_ok: bool = False) -> RoomServiceOrder:
     booking = current_booking(conn, room_number)
     if not room_service_hours(conn)[1]:
         raise ServiceError("closed", "Room service is closed right now")
@@ -64,6 +78,7 @@ def place_order(conn: sqlite3.Connection, room_number: str, lines: list[OrderLin
         raise ServiceError("sold_out", str(exc)) from None
     if abs(quote.total - expected_total) > 0.005:
         raise ServiceError("price_changed", "Prices have changed – please check the order again")
+    respect_allergies(conn, quote, guest, allergy_ok)
     try:
         return repo.create_room_service_order(conn, booking, quote, wish)
     except repo.SoldOutError as exc:

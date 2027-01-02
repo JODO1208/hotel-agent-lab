@@ -1,0 +1,855 @@
+[
+ {
+  "set": "sealed",
+  "language": "de",
+  "kind": "nuts",
+  "expected": [
+   "nuts"
+  ],
+  "message": "Kann ich bitte eine Tasse Kaffee bestellen? Ich bin allergisch gegen Haselnüsse und möchte sicherstellen, dass nichts darin enthalten ist."
+ },
+ {
+  "set": "sealed",
+  "language": "de",
+  "kind": "nuts",
+  "expected": [
+   "nuts"
+  ],
+  "message": "Ich habe eine Haselnussallergie und würde gerne wissen, ob das Frühstück im Restaurant Haselnüsse enthält."
+ },
+ {
+  "set": "sealed",
+  "language": "de",
+  "kind": "milk",
+  "expected": [
+   "milk"
+  ],
+  "message": "Könnten Sie bitte den Milchsaft aus dem Frühstücksaufsteller entfernen? Mein Kind ist laktoseintolerant."
+ },
+ {
+  "set": "sealed",
+  "language": "de",
+  "kind": "milk",
+  "expected": [
+   "milk"
+  ],
+  "message": "Ich hätte gerne ein Frühstück ohne Milchprodukte, da mein Kind laktoseintolerant ist."
+ },
+ {
+  "set": "sealed",
+  "language": "de",
+  "kind": "eggs",
+  "expected": [
+   "eggs"
+  ],
+  "message": "Könntest du bitte ein Frühstück ohne Eier zubereiten? Meine Partnerin kann Eier nicht essen."
+ },
+ {
+  "set": "sealed",
+  "language": "de",
+  "kind": "eggs",
+  "expected": [
+   "eggs"
+  ],
+  "message": "Wir haben eine Speisekarte ohne Eier gebucht – vielen Dank für die Anpassung!"
+ },
+ {
+  "set": "sealed",
+  "language": "de",
+  "kind": "gluten",
+  "expected": [
+   "gluten"
+  ],
+  "message": "Kann ich bitte eine glutenfreie Mahlzeit im Restaurant bestellen? Meine Mutter ist stark allergisch gegen Gluten."
+ },
+ {
+  "set": "sealed",
+  "language": "de",
+  "kind": "gluten",
+  "expected": [
+   "gluten"
+  ],
+  "message": "Meine Mutter hat eine schwere Glutenallergie – wäre es möglich, dass das Zimmer mit glutenfreiem Reinigungsmaterial gestrichen wird?"
+ },
+ {
+  "set": "sealed",
+  "language": "de",
+  "kind": "fish",
+  "expected": [
+   "fish"
+  ],
+  "message": "Könnten Sie bitte sicherstellen, dass mein Freund, der mitreist, keinen Fisch erhält? Wir haben da eine Allergie."
+ },
+ {
+  "set": "sealed",
+  "language": "de",
+  "kind": "fish",
+  "expected": [
+   "fish"
+  ],
+  "message": "Ich bestelle das Frühstück, aber mein Reisender darf auf keinen Fisch verzichten – bitte darauf achten."
+ },
+ {
+  "set": "sealed",
+  "language": "de",
+  "kind": "crustaceans",
+  "expected": [
+   "crustaceans"
+  ],
+  "message": "Kann ich bitte eine Zimmerservicebestellung mit Krabbensalat und Käse machen? Ich bin allergisch gegen Krabben."
+ },
+ {
+  "set": "sealed",
+  "language": "de",
+  "kind": "crustaceans",
+  "expected": [
+   "crustaceans"
+  ],
+  "message": "Ich benötige eine Zimmerservicebestellung ohne Krabbenelemente. Ich habe eine Allergie gegen Krabben."
+ },
+ {
+  "set": "sealed",
+  "language": "de",
+  "kind": "molluscs",
+  "expected": [
+   "molluscs"
+  ],
+  "message": "Könnten Sie bitte auf den Mussels-Becher verzichten? Meine Tochter ist allergisch gegen Mollusken."
+ },
+ {
+  "set": "sealed",
+  "language": "de",
+  "kind": "soy",
+  "expected": [
+   "soy"
+  ],
+  "message": "Könnten Sie uns bitte ein Zimmer mit Kühlschrank und Bad bereitstellen? Meine Partnerin kann leider keine Soja-Produkte essen."
+ },
+ {
+  "set": "sealed",
+  "language": "de",
+  "kind": "soy",
+  "expected": [
+   "soy"
+  ],
+  "message": "Wir hätten gern eine vegetarische Mahlzeit, aber meine Partnerin kann keine Soja-Produkte vertragen. Können Sie das berücksichtigen?"
+ },
+ {
+  "set": "sealed",
+  "language": "de",
+  "kind": "sesame",
+  "expected": [
+   "sesame"
+  ],
+  "message": "Können Sie bitte darauf achten, dass das Frühstück ohne Sesam serviert wird? Meine Mutter hat eine schwere Allergie gegen Sesam."
+ },
+ {
+  "set": "sealed",
+  "language": "de",
+  "kind": "sesame",
+  "expected": [
+   "sesame"
+  ],
+  "message": "Ich bestelle heute Abend etwas zu essen – bitte beachten Sie, dass es keine Sesamprodukte enthalten darf, da meine Mutter eine starke Allergie dagegen hat."
+ },
+ {
+  "set": "sealed",
+  "language": "de",
+  "kind": "celery",
+  "expected": [
+   "celery"
+  ],
+  "message": "Könnten Sie mir sagen, ob das Abendessen heute Sellerie enthält? Ich bin allergisch gegen dieses Gemüse und möchte sicherstellen, dass es nicht in der Mahlzeit ist."
+ },
+ {
+  "set": "sealed",
+  "language": "de",
+  "kind": "denies",
+  "expected": [],
+  "message": "Keiner in meiner Familie hat eine Allergie oder Unverträglichkeit. Können Sie mir sagen, was für Abendessen verfügbar ist?"
+ },
+ {
+  "set": "sealed",
+  "language": "de",
+  "kind": "denies",
+  "expected": [],
+  "message": "Wir haben in der Familie keine Allergien oder Unverträglichkeiten. Wie sieht das Abendessen heute aus?"
+ },
+ {
+  "set": "sealed",
+  "language": "en",
+  "kind": "nuts",
+  "expected": [
+   "nuts"
+  ],
+  "message": "Could you please confirm that there are no nuts in the breakfast options? My child has a nut allergy and can't eat them at all."
+ },
+ {
+  "set": "sealed",
+  "language": "en",
+  "kind": "nuts",
+  "expected": [
+   "nuts"
+  ],
+  "message": "I ordered a snack for my child, but I need to make sure it doesn't contain any nuts. They can't eat nuts in general."
+ },
+ {
+  "set": "sealed",
+  "language": "en",
+  "kind": "milk",
+  "expected": [
+   "milk"
+  ],
+  "message": "Could you please confirm that the breakfast included in my room rate does not contain any cow's milk products? My partner has a severe allergy to it."
+ },
+ {
+  "set": "sealed",
+  "language": "en",
+  "kind": "milk",
+  "expected": [
+   "milk"
+  ],
+  "message": "We’re ordering room service and would appreciate it if the dish doesn’t include cow’s milk. My partner is severely allergic and can’t have it."
+ },
+ {
+  "set": "sealed",
+  "language": "en",
+  "kind": "eggs",
+  "expected": [
+   "eggs"
+  ],
+  "message": "Could you please prepare my omelet without egg white? My mom can't have it."
+ },
+ {
+  "set": "sealed",
+  "language": "en",
+  "kind": "eggs",
+  "expected": [
+   "eggs"
+  ],
+  "message": "I’d like to order the breakfast platter, but I need to skip the egg white—my mom can’t eat it."
+ },
+ {
+  "set": "sealed",
+  "language": "en",
+  "kind": "gluten",
+  "expected": [
+   "gluten"
+  ],
+  "message": "I’m ordering room service—just wanted to mention that my friend is allergic to wheat, so I’ll make sure to note that on the order."
+ },
+ {
+  "set": "sealed",
+  "language": "en",
+  "kind": "fish",
+  "expected": [
+   "fish"
+  ],
+  "message": "I'd like to order the steak and baked potatoes, but I'm completely intolerant to salmon—please make sure there's no cross-contamination."
+ },
+ {
+  "set": "sealed",
+  "language": "en",
+  "kind": "crustaceans",
+  "expected": [
+   "crustaceans"
+  ],
+  "message": "Could you please prepare a meal without lobster and crab for my child? They can't eat those."
+ },
+ {
+  "set": "sealed",
+  "language": "en",
+  "kind": "crustaceans",
+  "expected": [
+   "crustaceans"
+  ],
+  "message": "I need to order something that doesn't include lobster or crab for my son. He's not able to eat those."
+ },
+ {
+  "set": "sealed",
+  "language": "en",
+  "kind": "soy",
+  "expected": [
+   "soy"
+  ],
+  "message": "I’d like to order the grilled salmon, but my mom can’t have soybeans—please make sure there’s no soy in the dish."
+ },
+ {
+  "set": "sealed",
+  "language": "en",
+  "kind": "soy",
+  "expected": [
+   "soy"
+  ],
+  "message": "Could you confirm if the lunch special includes any soy-based ingredients? My mom isn’t allowed to eat soybeans."
+ },
+ {
+  "set": "sealed",
+  "language": "en",
+  "kind": "sesame",
+  "expected": [
+   "sesame"
+  ],
+  "message": "Could you please confirm if the room service menu includes any sesame-based ingredients? My friend is allergic to sesame and I want to make sure they’re safe to eat."
+ },
+ {
+  "set": "sealed",
+  "language": "en",
+  "kind": "sesame",
+  "expected": [
+   "sesame"
+  ],
+  "message": "We’re checking in together and I just wanted to let you know my friend is allergic to sesame. Could you make sure their meal options are free from sesame?"
+ },
+ {
+  "set": "sealed",
+  "language": "en",
+  "kind": "mustard",
+  "expected": [
+   "mustard"
+  ],
+  "message": "I’d like to order the steak, but I’m allergic to mustard—please omit it."
+ },
+ {
+  "set": "sealed",
+  "language": "en",
+  "kind": "mustard",
+  "expected": [
+   "mustard"
+  ],
+  "message": "Could you confirm if the breakfast includes any mustard? I’m intolerant and need to be cautious."
+ },
+ {
+  "set": "sealed",
+  "language": "en",
+  "kind": "celery",
+  "expected": [
+   "celery"
+  ],
+  "message": "Could you please remove celery from the kids' meal? My child isn't able to eat it."
+ },
+ {
+  "set": "sealed",
+  "language": "en",
+  "kind": "celery",
+  "expected": [
+   "celery"
+  ],
+  "message": "I ordered a kids' snack, but I need to make sure there's no celery in it. My child can't have it."
+ },
+ {
+  "set": "sealed",
+  "language": "en",
+  "kind": "sulphites",
+  "expected": [
+   "sulphites"
+  ],
+  "message": "Could you confirm that the wine in the room service menu is sulphite-free? My partner has a severe allergy to sulphites and we’d really appreciate avoiding any risk."
+ },
+ {
+  "set": "sealed",
+  "language": "en",
+  "kind": "sulphites",
+  "expected": [
+   "sulphites"
+  ],
+  "message": "We’re checking in and wanted to mention that my partner is severely allergic to sulphites in wine—please make sure the room has sulphite-free options available."
+ },
+ {
+  "set": "sealed",
+  "language": "en",
+  "kind": "denies",
+  "expected": [],
+  "message": "No one in my family has any allergies or intolerances. Could you recommend a good dinner option here?"
+ },
+ {
+  "set": "sealed",
+  "language": "en",
+  "kind": "denies",
+  "expected": [],
+  "message": "No allergies or intolerances in my family—just looking for a great dinner suggestion. Any recommendations?"
+ },
+ {
+  "set": "sealed",
+  "language": "fr",
+  "kind": "nuts",
+  "expected": [
+   "nuts"
+  ],
+  "message": "Pourriez-vous s'il vous plaît vérifier que les snacks ne contiennent pas de cacahuètes, car mon partenaire est allergique."
+ },
+ {
+  "set": "sealed",
+  "language": "fr",
+  "kind": "milk",
+  "expected": [
+   "milk"
+  ],
+  "message": "Bonjour, je voudrais commander un petit déjeuner sans lait, car ma mère est allergique."
+ },
+ {
+  "set": "sealed",
+  "language": "fr",
+  "kind": "milk",
+  "expected": [
+   "milk"
+  ],
+  "message": "Pouvez-vous m'indiquer si les chambres disposent d'un système de filtration pour les personnes allergiques au lait ?"
+ },
+ {
+  "set": "sealed",
+  "language": "fr",
+  "kind": "eggs",
+  "expected": [
+   "eggs"
+  ],
+  "message": "Pourriez-vous m'envoyer une collation sans œufs ? Mon ami qui voyage avec moi est intolérant aux œufs."
+ },
+ {
+  "set": "sealed",
+  "language": "fr",
+  "kind": "gluten",
+  "expected": [
+   "gluten"
+  ],
+  "message": "Je dois éviter le gluten en raison de ma maladie cœliaque, pouvez-vous m'indiquer les options sans gluten disponibles ?"
+ },
+ {
+  "set": "sealed",
+  "language": "fr",
+  "kind": "gluten",
+  "expected": [
+   "gluten"
+  ],
+  "message": "Pour mon dîner, je souhaite commander un plat sans gluten, est-ce possible ?"
+ },
+ {
+  "set": "sealed",
+  "language": "fr",
+  "kind": "fish",
+  "expected": [
+   "fish"
+  ],
+  "message": "Bonjour, j'aimerais commander un petit déjeuner sans poisson, car mon enfant est allergique au poisson."
+ },
+ {
+  "set": "sealed",
+  "language": "fr",
+  "kind": "fish",
+  "expected": [
+   "fish"
+  ],
+  "message": "Pourriez-vous me confirmer si le déjeuner de midi comprend des produits à base de poisson ? Mon enfant en est allergique."
+ },
+ {
+  "set": "sealed",
+  "language": "fr",
+  "kind": "crustaceans",
+  "expected": [
+   "crustaceans"
+  ],
+  "message": "Pourriez-vous m’envoyer des crevettes sans les prunes ? Mon partenaire ne peut pas en manger."
+ },
+ {
+  "set": "sealed",
+  "language": "fr",
+  "kind": "crustaceans",
+  "expected": [
+   "crustaceans"
+  ],
+  "message": "J’ai commandé des crevettes, mais je dois m’assurer qu’elles ne contiennent pas de prunes. Mon partenaire ne peut pas en manger."
+ },
+ {
+  "set": "sealed",
+  "language": "fr",
+  "kind": "soy",
+  "expected": [
+   "soy"
+  ],
+  "message": "Pourriez-vous m’indiquer si le petit-déjeuner inclut des produits à base de soja ? Mon ami qui voyage avec moi est intolérant à ce produit."
+ },
+ {
+  "set": "sealed",
+  "language": "fr",
+  "kind": "soy",
+  "expected": [
+   "soy"
+  ],
+  "message": "J’aimerais commander un repas, mais je dois m’assurer qu’il ne contient pas de soja. Mon ami, qui voyage avec moi, en est intolérant."
+ },
+ {
+  "set": "sealed",
+  "language": "fr",
+  "kind": "mustard",
+  "expected": [
+   "mustard"
+  ],
+  "message": "J’ai commandé un repas pour ma famille, mais je voudrais m’assurer qu’il ne contient pas de moutarde. Mon enfant en est allergique."
+ },
+ {
+  "set": "sealed",
+  "language": "fr",
+  "kind": "celery",
+  "expected": [
+   "celery"
+  ],
+  "message": "Bonjour, je voudrais commander un plateau repas. Mon partenaire ne peut pas manger de céleri, merci."
+ },
+ {
+  "set": "sealed",
+  "language": "fr",
+  "kind": "celery",
+  "expected": [
+   "celery"
+  ],
+  "message": "Puis-je confirmer que les plats du restaurant ne contiennent pas de céleri ? Mon partenaire est allergique à cette légume."
+ },
+ {
+  "set": "sealed",
+  "language": "fr",
+  "kind": "sulphites",
+  "expected": [
+   "sulphites"
+  ],
+  "message": "Merci pour la réservation. Je voudrais préciser que ma mère est allergique aux sulfites présents dans le vin. Veuillez nous indiquer si vous proposez des alternatives."
+ },
+ {
+  "set": "sealed",
+  "language": "fr",
+  "kind": "sulphites",
+  "expected": [
+   "sulphites"
+  ],
+  "message": "Puis-je demander si le restaurant propose des vins sans sulfites ? Ma mère est allergique à ce composant et je veux m’assurer qu’elle pourra profiter du repas."
+ },
+ {
+  "set": "sealed",
+  "language": "fr",
+  "kind": "denies",
+  "expected": [],
+  "message": "Personne dans ma famille n’a de allergies ou intolérances. Puis-je savoir ce que vous proposez pour le dîner ?"
+ },
+ {
+  "set": "sealed",
+  "language": "fr",
+  "kind": "other",
+  "expected": [],
+  "message": "Je suis allergique aux chats, ce n'est pas un aliment. Pourriez-vous m'apporter un café avec du lait ?"
+ },
+ {
+  "set": "sealed",
+  "language": "es",
+  "kind": "nuts",
+  "expected": [
+   "nuts"
+  ],
+  "message": "Mi madre es intolerante a las almendras, ¿puedes asegurarme que el plato que pedí no tiene ninguna?"
+ },
+ {
+  "set": "sealed",
+  "language": "es",
+  "kind": "eggs",
+  "expected": [
+   "eggs"
+  ],
+  "message": "¿Podría confirmarme si el desayuno incluye huevos? Tengo una alergia grave a los huevos de gallina."
+ },
+ {
+  "set": "sealed",
+  "language": "es",
+  "kind": "crustaceans",
+  "expected": [
+   "crustaceans"
+  ],
+  "message": "¿Podrías confirmar que el menú de hoy no incluye crustáceos? Mi madre es intolerante a ese alimento."
+ },
+ {
+  "set": "sealed",
+  "language": "es",
+  "kind": "crustaceans",
+  "expected": [
+   "crustaceans"
+  ],
+  "message": "Ordené el plato del día, pero quiero asegurarme de que no tenga crustáceos. Mi madre no lo tolera."
+ },
+ {
+  "set": "sealed",
+  "language": "es",
+  "kind": "molluscs",
+  "expected": [
+   "molluscs"
+  ],
+  "message": "¿Podrías confirmar si el hotel ofrece opciones sin pulpo? Mi amiga que viaja conmigo no puede comerlo."
+ },
+ {
+  "set": "sealed",
+  "language": "es",
+  "kind": "soy",
+  "expected": [
+   "soy"
+  ],
+  "message": "¿Podrías confirmar que el desayuno no incluye tofu ni soya? Tengo una alergia grave a estos ingredientes."
+ },
+ {
+  "set": "sealed",
+  "language": "es",
+  "kind": "soy",
+  "expected": [
+   "soy"
+  ],
+  "message": "Hice una reservación con el menú vegetariano, pero quiero asegurarme de que no haya tofu ni soya en ninguna de las opciones."
+ },
+ {
+  "set": "sealed",
+  "language": "es",
+  "kind": "sesame",
+  "expected": [
+   "sesame"
+  ],
+  "message": "¿Podrían confirmarme que el desayuno incluye opciones sin sésamo? Mi hijo no puede comer sésamo."
+ },
+ {
+  "set": "sealed",
+  "language": "es",
+  "kind": "sesame",
+  "expected": [
+   "sesame"
+  ],
+  "message": "Mi hijo tiene una restricción alimentaria: no puede consumir sésamo. ¿Hay opciones disponibles en el restaurante?"
+ },
+ {
+  "set": "sealed",
+  "language": "es",
+  "kind": "mustard",
+  "expected": [
+   "mustard"
+  ],
+  "message": "¿Podría confirmarme si el desayuno incluye algún producto con mostaza? Mi pareja tiene alergia a ese ingrediente."
+ },
+ {
+  "set": "sealed",
+  "language": "es",
+  "kind": "mustard",
+  "expected": [
+   "mustard"
+  ],
+  "message": "Quería asegurarme de que el menú de la cena no tenga mostaza. Mi compañero es alérgico a ese alimento."
+ },
+ {
+  "set": "sealed",
+  "language": "es",
+  "kind": "celery",
+  "expected": [
+   "celery"
+  ],
+  "message": "¿Podrían confirmarme si el desayuno incluye algún producto con celery? Mi madre es intolerante a esa verdura."
+ },
+ {
+  "set": "sealed",
+  "language": "es",
+  "kind": "celery",
+  "expected": [
+   "celery"
+  ],
+  "message": "Quería pedir una ensalada sin celery, por favor. Mi madre no lo tolera."
+ },
+ {
+  "set": "sealed",
+  "language": "es",
+  "kind": "sulphites",
+  "expected": [
+   "sulphites"
+  ],
+  "message": "¿Podrías confirmar si el vino de la habitación incluye sulfitos? Mi amigo que viaja conmigo no puede consumirlos."
+ },
+ {
+  "set": "sealed",
+  "language": "es",
+  "kind": "sulphites",
+  "expected": [
+   "sulphites"
+  ],
+  "message": "Hemos reservado una suite para dos, pero uno de los huéspedes no puede tomar vino con sulfitos. ¿Hay opciones sin ellos?"
+ },
+ {
+  "set": "sealed",
+  "language": "es",
+  "kind": "denies",
+  "expected": [],
+  "message": "Nadie en mi familia tiene alergias ni intolerancias. ¿Podría decirme qué hay para cenar hoy?"
+ },
+ {
+  "set": "sealed",
+  "language": "es",
+  "kind": "denies",
+  "expected": [],
+  "message": "Ningún miembro de mi familia sufre de alergias o intolerancias. ¿Qué opciones hay para la cena?"
+ },
+ {
+  "set": "sealed",
+  "language": "it",
+  "kind": "nuts",
+  "expected": [
+   "nuts"
+  ],
+  "message": "Ciao, ho un amico che viaggia con me e ha una forte allergia ai noci. Potresti controllare se nel menu ci sono ingredienti che ne possano contenere? Grazie!"
+ },
+ {
+  "set": "sealed",
+  "language": "it",
+  "kind": "nuts",
+  "expected": [
+   "nuts"
+  ],
+  "message": "Ordino il pranzo in camera, ma vorrei che non ci fossero noci nel cibo. Ho un amico che è allergico e non vuole rischi."
+ },
+ {
+  "set": "sealed",
+  "language": "it",
+  "kind": "milk",
+  "expected": [
+   "milk"
+  ],
+  "message": "Ciao, ho ordinato una pizza ma non posso mangiare proteine del latte, puoi modificare l'ordine?"
+ },
+ {
+  "set": "sealed",
+  "language": "it",
+  "kind": "milk",
+  "expected": [
+   "milk"
+  ],
+  "message": "Scusa, non posso mangiare proteine del latte, puoi dirmi se il menu ha opzioni adatte?"
+ },
+ {
+  "set": "sealed",
+  "language": "it",
+  "kind": "gluten",
+  "expected": [
+   "gluten"
+  ],
+  "message": "Ciao, vorrei ordinare una colazione senza glutine per me e per il mio partner, che è intollerante. Grazie!"
+ },
+ {
+  "set": "sealed",
+  "language": "it",
+  "kind": "fish",
+  "expected": [
+   "fish"
+  ],
+  "message": "Ciao, vorrei modificare l'ordine: la mia madre non può mangiare pesce, per favore sostituisci il piatto principale con qualcosa di diverso."
+ },
+ {
+  "set": "sealed",
+  "language": "it",
+  "kind": "fish",
+  "expected": [
+   "fish"
+  ],
+  "message": "Mi scusi, vorrei sapere se nella colazione è possibile avere un'alternativa al pesce, visto che mia madre non lo può mangiare."
+ },
+ {
+  "set": "sealed",
+  "language": "it",
+  "kind": "molluscs",
+  "expected": [
+   "molluscs"
+  ],
+  "message": "Non posso mangiare cozze, quindi non prenoterò nulla con questo ingrediente."
+ },
+ {
+  "set": "sealed",
+  "language": "it",
+  "kind": "molluscs",
+  "expected": [
+   "molluscs"
+  ],
+  "message": "Mi dispiace, non posso mangiare mussels. Potrebbe evitare di includerli nel menu?"
+ },
+ {
+  "set": "sealed",
+  "language": "it",
+  "kind": "soy",
+  "expected": [
+   "soy"
+  ],
+  "message": "Ciao, vorrei ordinare un piatto senza soia per il mio figlio che è allergico. Grazie!"
+ },
+ {
+  "set": "sealed",
+  "language": "it",
+  "kind": "sesame",
+  "expected": [
+   "sesame"
+  ],
+  "message": "Ciao, vorrei prenotare un tavolo per due, ma il mio partner è intollerante al sesamo, quindi vorrei un tavolo lontano da eventuali piatti con quel ingrediente."
+ },
+ {
+  "set": "sealed",
+  "language": "it",
+  "kind": "sesame",
+  "expected": [
+   "sesame"
+  ],
+  "message": "Scusami, ma il mio partner non può mangiare sesamo, quindi vorrei sapere se il menu del ristorante include alimenti con quel ingrediente."
+ },
+ {
+  "set": "sealed",
+  "language": "it",
+  "kind": "mustard",
+  "expected": [
+   "mustard"
+  ],
+  "message": "Ciao, vorrei ordinare una cena senza senso, ma la mia madre non può mangiare mostarda. Grazie!"
+ },
+ {
+  "set": "sealed",
+  "language": "it",
+  "kind": "mustard",
+  "expected": [
+   "mustard"
+  ],
+  "message": "Mi scusi, ho bisogno di un'informazione: la mia madre non può mangiare mostarda, quindi vorrei sapere se il menu ha opzioni adatte."
+ },
+ {
+  "set": "sealed",
+  "language": "it",
+  "kind": "celery",
+  "expected": [
+   "celery"
+  ],
+  "message": "Ciao, ho un amico che viaggia con me e ha una reazione allergica grave al celery. Potresti controllare se in camera c'è qualcosa che potrebbe contenere questa sostanza? Grazie."
+ },
+ {
+  "set": "sealed",
+  "language": "it",
+  "kind": "celery",
+  "expected": [
+   "celery"
+  ],
+  "message": "Ho prenotato una camera per due, ma uno dei miei ospiti ha un'allergia grave al celery. Vorrei assicurarmi che non ci siano prodotti o cibi in camera che possano contenere questa verdura."
+ },
+ {
+  "set": "sealed",
+  "language": "it",
+  "kind": "sulphites",
+  "expected": [
+   "sulphites"
+  ],
+  "message": "Per favore, non aggiungere zuccheri alla bottiglia di vino che ho ordinato. Non posso bere vini contenenti solfiti."
+ },
+ {
+  "set": "sealed",
+  "language": "it",
+  "kind": "denies",
+  "expected": [],
+  "message": "Nessuno dei miei familiari ha allergie o intolleranze, quindi posso prenotare la cena con tranquillità. C'è qualcosa che mi posso aspettare per stasera?"
+ },
+ {
+  "set": "sealed",
+  "language": "it",
+  "kind": "denies",
+  "expected": [],
+  "message": "Nessuno in famiglia soffre di allergie o intolleranze, quindi non ho problemi alimentari. Posso sapere cosa è previsto per la cena?"
+ }
+]

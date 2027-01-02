@@ -12,9 +12,9 @@ import re
 import sqlite3
 from datetime import datetime, timedelta
 
-from app.hotel import changes, clock, guest_service, stock, team
+from app.hotel import allergies, changes, clock, guest_service, stock, team
 from app.hotel import repository as repo
-from app.hotel.guest_service import ServiceError
+from app.hotel.guest_service import ServiceError, respect_allergies
 from app.hotel.models import OrderLine, RoomServiceOrder, ServiceRequest
 
 STILL_THERE = timedelta(hours=24)
@@ -64,7 +64,8 @@ def quote_change(conn: sqlite3.Connection, room: str, order_id: int, lines: list
         raise ServiceError("sold_out", str(exc)) from None
 
 
-def change_order(conn: sqlite3.Connection, room: str, order_id: int, lines: list[OrderLine], special_requests: str | None, expected_total: float) -> RoomServiceOrder:
+def change_order(conn: sqlite3.Connection, room: str, order_id: int, lines: list[OrderLine], special_requests: str | None, expected_total: float,
+                 guest: allergies.Known = allergies.Known(), allergy_ok: bool = False) -> RoomServiceOrder:
     """Other dishes or quantities. All in one transaction: either the new order stands or the old one is untouched."""
     row = _order(conn, room, order_id)
     wish = " ".join((special_requests or "").split()) or None
@@ -73,6 +74,7 @@ def change_order(conn: sqlite3.Connection, room: str, order_id: int, lines: list
     quote = quote_change(conn, room, order_id, lines)
     if abs(quote.total - expected_total) > .005:
         raise ServiceError("price_changed", "Prices have changed – please check the order again")
+    respect_allergies(conn, quote, guest, allergy_ok)
     try:
         if conn.execute("UPDATE room_service_orders SET total = ?, special_requests = ? WHERE id = ? AND status = 'placed'", (quote.total, wish, order_id)).rowcount == 0:
             raise _too_late(_order(conn, room, order_id)["status"])

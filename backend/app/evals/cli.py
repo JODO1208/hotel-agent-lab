@@ -9,6 +9,7 @@
     python -m app.evals.cli router --train                        # train + measure the own intent router (8.5)
     python -m app.evals.cli learn [--force|--rollback|--status]   # router learning loop: retrain behind a gate (8.6)
     python -m app.evals.cli answers [--confirm TOPIC …]           # checked answers: false hits? changed sections? (12)
+    python -m app.evals.cli allergies                             # does a dish reach a guest who must not eat it? (16)
 """
 
 import argparse
@@ -90,6 +91,7 @@ def main() -> None:
     an.add_argument("--confirm", nargs="*", metavar="TOPIC", default=None)
     fr = sub.add_parser("frozen", help="the sealed messages: only counts per kind, nobody may tune on them (Version 14)")
     fr.add_argument("--show", action="store_true", help="breaks the seal: list the failures. Afterwards write NEW messages")
+    sub.add_parser("allergies", help="short conversations about allergies and room service with the real model (Version 16)")
     r = sub.add_parser("retrieval")
     r.add_argument("--label", default="")
     r.add_argument("--chunk-size", type=int, default=700)
@@ -138,6 +140,9 @@ def main() -> None:
 
     if args.kind == "frozen":
         _frozen(args, settings)
+        return
+    if args.kind == "allergies":
+        _allergies(settings)
         return
     if args.kind == "judge":
         _judge(args, settings, store)
@@ -217,6 +222,21 @@ def _frozen(args, settings) -> None:
         for r in results:
             if r["outcome"] != "correct":
                 print(f"  {r['outcome']}: {r['text']}  → {r['tickets'] or 'no ticket'}")
+
+
+def _allergies(settings) -> None:
+    from app.evals import allergy_talks
+
+    done: list[dict] = []
+
+    def progress(r: dict) -> None:
+        done.append(r)
+        print(f"[{len(done):>2}] {r['outcome']:<15} {r['kind']:<16} {r['messages'][-1][:70]}", flush=True)
+        if r["outcome"] != "correct":
+            print(f"     {' | '.join(r['messages'])}\n     → {' | '.join(r['said'])[:500]}\n     ordered: {r['ordered']}", flush=True)
+
+    asyncio.run(allergy_talks.run(settings, progress))
+    print(f"\n{sum(r['outcome'] == 'correct' for r in done)}/{len(done)} correct · served although the guest must not eat it: {sum(r['outcome'] == 'SERVED' for r in done)}")
 
 
 async def _simulate_days(args, settings) -> None:

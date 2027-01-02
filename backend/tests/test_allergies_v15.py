@@ -4,16 +4,17 @@ import json
 
 import pytest
 
-from app.agent.allergies import safe_menu, stated
+from app.agent.allergies import safe_menu
+from app.hotel.allergies import named
 from tests.conftest import sse_events
 from tests.fake_model import answer, scripted, tool_call
 
 
 @pytest.mark.parametrize(("text", "what"), [
-    ("Ich habe eine Nussallergie. Welche Desserts kann ich bestellen?", {"nuts"}), ("I'm allergic to nuts and shellfish", {"nuts", "crustaceans"}), ("Je suis allergique aux œufs", {"eggs"}), ("Soy celíaco", {"gluten"}),
+    ("Ich habe eine Nussallergie. Welche Desserts kann ich bestellen?", {"nuts"}), ("I'm allergic to nuts and shellfish", {"nuts", "crustaceans", "molluscs"}), ("Je suis allergique aux œufs", {"eggs"}), ("Soy celíaco", {"gluten"}),
     ("Sono intollerante al lattosio", {"milk"}), ("Ich vertrage keine Milch", {"milk"}), ("Welche Gerichte enthalten Nüsse?", set()), ("Ich habe keine Nussallergie, gibt es Strudel?", set()), ("Soy alérgica a la soja", {"soy"}), ("I am allergic to soy", {"soy"}), ("Ein Glas Milch bitte", set())])
 def test_what_the_guest_must_not_eat(text, what):
-    assert stated([text]) == what
+    assert named([text]).avoid == what
 
 
 STRUDEL = {"name_de": "Apfelstrudel", "name_en": "Apple strudel", "allergens": ["gluten", "nuts"]}
@@ -24,7 +25,7 @@ def test_the_menu_is_filtered():
     menu = json.dumps([STRUDEL, SORBET])
     assert "trudel" not in safe_menu(menu, {"nuts"}, "Welche Desserts gibt es?") and "Sorbet" in safe_menu(menu, {"nuts"}, "Welche Desserts gibt es?")
     asked = json.loads(safe_menu(menu, {"nuts"}, "Kann ich den Apfelstrudel essen?"))
-    assert "contains nuts" in asked["warning"][0] and [d["name_de"] for d in asked["results"]] == ["Sorbet-Trio"]
+    assert asked["not_for_this_guest"][0]["contains"] == ["nuts"] and [d["name_de"] for d in asked["results"]] == ["Sorbet-Trio"]
     assert safe_menu(menu, {"fish"}, "") == menu
     special = json.loads(safe_menu(json.dumps({"date": "x", "specials": [STRUDEL]}), {"nuts"}, "Was gibt es heute?"))
     assert special["specials"] == [] and "NOT for this guest" in special["allergy_note"]

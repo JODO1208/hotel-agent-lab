@@ -166,7 +166,7 @@ const ALLERGENS: Record<string, Record<Lang, string>> = {
   gluten: { de: 'Gluten', en: 'gluten', fr: 'gluten', es: 'gluten', it: 'glutine' },
   milk: { de: 'Milch', en: 'milk', fr: 'lait', es: 'leche', it: 'latte' },
   eggs: { de: 'Eier', en: 'eggs', fr: 'œufs', es: 'huevos', it: 'uova' },
-  nuts: { de: 'Schalenfrüchte', en: 'nuts', fr: 'fruits à coque', es: 'frutos secos', it: 'frutta a guscio' },
+  nuts: { de: 'Nüsse (Schalenfrüchte)', en: 'nuts', fr: 'fruits à coque', es: 'frutos secos', it: 'frutta a guscio' },
   celery: { de: 'Sellerie', en: 'celery', fr: 'céleri', es: 'apio', it: 'sedano' },
   mustard: { de: 'Senf', en: 'mustard', fr: 'moutarde', es: 'mostaza', it: 'senape' },
   sesame: { de: 'Sesam', en: 'sesame', fr: 'sésame', es: 'sésamo', it: 'sesamo' },
