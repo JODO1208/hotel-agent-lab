@@ -47,6 +47,7 @@ const FIXED: Record<string, Record<Extra, string>> = {
     es: 'Se carga a su habitación (simulación). Cancelación gratuita hasta 6 horas antes.',
     it: 'Addebitato sulla camera (simulazione). Cancellazione gratuita fino a 6 ore prima.',
   },
+  'Delivery time': { fr: 'Délai de livraison', es: 'Tiempo de entrega', it: 'Tempo di consegna' },
   Allergens: { fr: 'Allergènes', es: 'Alérgenos', it: 'Allergeni' },
   Departure: { fr: 'Jour de départ', es: 'Día de salida', it: 'Giorno di partenza' },
   'Check-out until': { fr: 'Départ jusqu’à', es: 'Salida hasta', it: 'Check-out entro' },
@@ -93,11 +94,11 @@ const PATTERNS: { re: RegExp; out: Record<Extra, (m: RegExpMatchArray) => string
     },
   },
   {
-    re: /^Delivery to room (\d+), approx\. 25–35 minutes\. The amount goes on your room bill \(simulation, no real payment\)\.$/,
+    re: /^Delivery to room (\d+)\. The amount goes on your room bill \(simulation, no real payment\)\.$/,
     out: {
-      fr: (m) => `Livraison en chambre ${m[1]}, env. 25 à 35 minutes. Le montant est ajouté à la note de votre chambre (simulation, aucun paiement réel).`,
-      es: (m) => `Entrega en la habitación ${m[1]}, aprox. 25–35 minutos. El importe se añade a la cuenta de su habitación (simulación, sin pago real).`,
-      it: (m) => `Consegna in camera ${m[1]}, circa 25–35 minuti. L’importo viene aggiunto al conto della camera (simulazione, nessun pagamento reale).`,
+      fr: (m) => `Livraison en chambre ${m[1]}. Le montant est ajouté à la note de votre chambre (simulation, aucun paiement réel).`,
+      es: (m) => `Entrega en la habitación ${m[1]}. El importe se añade a la cuenta de su habitación (simulación, sin pago real).`,
+      it: (m) => `Consegna in camera ${m[1]}. L’importo viene aggiunto al conto della camera (simulazione, nessun pagamento reale).`,
     },
   },
 ]

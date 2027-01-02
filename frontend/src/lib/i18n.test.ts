@@ -30,8 +30,8 @@ describe('confirmation texts', () => {
     expect(localize('Später Check-out', 'Late check-out', 'en')).toBe('Late check-out')
     expect(localize('Später Check-out', 'Late check-out', 'es')).toBe('Salida tardía')
     expect(
-      localize('…', 'Delivery to room 208, approx. 25–35 minutes. The amount goes on your room bill (simulation, no real payment).', 'it'),
-    ).toBe('Consegna in camera 208, circa 25–35 minuti. L’importo viene aggiunto al conto della camera (simulazione, nessun pagamento reale).')
+      localize('…', 'Delivery to room 208. The amount goes on your room bill (simulation, no real payment).', 'it'),
+    ).toBe('Consegna in camera 208. L’importo viene aggiunto al conto della camera (simulazione, nessun pagamento reale).')
     expect(localize('2× Club-Sandwich', '2× Club sandwich', 'fr')).toBe('2× Club sandwich')
   })
 })

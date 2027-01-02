@@ -29,6 +29,19 @@ export function RoomMenu({ room, lang, order: existing, onClose, onOrdered }: { 
   const [error, setError] = useState<string | null>(null)
   const [allergy, setAllergy] = useState<AllergyWarning | null>(null) // Version 16: the server found a dish the guest must not eat
   const [allergyOk, setAllergyOk] = useState(false)
+  const [wait, setWait] = useState<[number, number] | null | undefined>() // Version 17: for exactly this order, as busy as the kitchen is now
+  const chosen = lines(cart, menu?.items ?? []).map((l) => `${l.item.id}:${l.quantity}`).join(',')
+
+  useEffect(() => {
+    if (step !== 'review' || !chosen) return
+    let current = true
+    const parts = chosen.split(',').map((p) => p.split(':').map(Number))
+    api.orderWait(parts.map(([menu_item_id, quantity]) => ({ menu_item_id, quantity })), existing?.id)
+      .then((r) => current && setWait(r.wait_minutes)).catch(() => current && setWait(undefined))
+    return () => {
+      current = false
+    }
+  }, [step, chosen, existing?.id])
 
   useEffect(() => {
     const dialog = ref.current
@@ -58,8 +71,9 @@ export function RoomMenu({ room, lang, order: existing, onClose, onOrdered }: { 
     try {
       const chosen = lines(cart, items).map((l) => ({ menu_item_id: l.item.id, quantity: l.quantity }))
       const more = { session_id: loadChat(room)?.sessionId, allergy_ok: allergyOk }
-      if (existing) await api.changeOrder(existing.id, room, chosen, wish.trim() || null, sum, more)
-      else await api.placeOrder(room, chosen, wish.trim() || null, sum, more)
+      const done = existing ? await api.changeOrder(existing.id, room, chosen, wish.trim() || null, sum, more)
+        : await api.placeOrder(room, chosen, wish.trim() || null, sum, more)
+      if (!existing) setWait(done.wait_minutes ?? null) // a changed order counts from the first one, so the estimate stays
       setStep('done')
       onOrdered()
     } catch (err) {
@@ -126,7 +140,7 @@ export function RoomMenu({ room, lang, order: existing, onClose, onOrdered }: { 
           <div className="grid flex-1 place-content-center justify-items-center gap-3 px-6 text-center" role="status">
             <span className="grid size-14 place-items-center rounded-full bg-ok-soft text-ok"><Check className="size-7" aria-hidden /></span>
             <p className="font-serif text-xl">{existing ? x.changed : g.thanksOrder}</p>
-            {!existing && <p className="text-sm text-muted">{g.eta}</p>}
+            {wait !== undefined && <p className="text-sm text-muted">{wait ? g.eta(...wait) : g.noTime}</p>}
             <button type="button" onClick={onClose} className="btn btn-primary mt-2">{g.close}</button>
           </div>
         ) : step === 'review' ? (
@@ -201,6 +215,7 @@ export function RoomMenu({ room, lang, order: existing, onClose, onOrdered }: { 
             <p className="flex-1 text-sm">
               <span className="block text-xs text-muted">{g.total}</span>
               <span className="text-lg font-semibold tabular-nums">{money(sum)}</span>
+              {step === 'review' && wait !== undefined && count(cart) > 0 && <span className="block text-xs text-muted">{wait ? g.eta(...wait) : g.noTime}</span>}
             </p>
             <button type="button" disabled={count(cart) === 0 || busy || !(menu?.open || (existing && menu)) || (step === 'review' && !!allergy && !allergyOk)} onClick={() => (step === 'choose' ? setStep('review') : void order())}
               className="btn btn-primary !px-5 !py-2.5 !text-sm">

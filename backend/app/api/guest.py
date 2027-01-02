@@ -14,7 +14,7 @@ from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request
 from pydantic import BaseModel, Field
 
 from app.api.hotel import Db
-from app.hotel import allergies, appointments, clock, dayplan, guest_service, journey, room_control, stay, take_back
+from app.hotel import allergies, appointments, clock, dayplan, guest_service, journey, kitchen, room_control, stay, take_back
 from app.hotel import repository as repo
 from app.hotel.models import OrderLine, RoomServiceOrder, ServiceRequest
 from app.hotel.repository import MAX_ORDER_LINES, NotFoundError
@@ -81,6 +81,15 @@ SaidInChat = Annotated[list[str], Depends(_said_in_chat)]
 def _allergies(conn: sqlite3.Connection, room: str, said: list[str]) -> allergies.Known:
     booking = repo.get_current_booking_for_room(conn, room)
     return allergies.known(conn, booking.guest.id if booking else None, said)
+
+
+@lab_router.get("/guest/orders/wait")
+def order_wait(conn: Db, items: Annotated[str, Query(pattern=r"^\d{1,6}:\d{1,2}(,\d{1,6}:\d{1,2}){0,19}$")], order: Annotated[int | None, Query(ge=1, le=10_000_000)] = None):
+    """Version 17: how long these dishes would take right now (`12:2,5:1` = dish:portions). `order`: this order would be replaced."""
+    wanted = dict(pair.split(":") for pair in items.split(","))
+    found = {r[0]: r[1] for r in conn.execute(f"SELECT id, category FROM menu_items WHERE id IN ({','.join('?' * len(wanted))})", [int(k) for k in wanted])}
+    minutes = kitchen.estimate(conn, [(found[int(k)], int(n)) for k, n in wanted.items() if int(k) in found], order) if found else None
+    return {"wait_minutes": kitchen.as_range(minutes * kitchen.pace(conn)) if minutes is not None else None}
 
 
 @lab_router.post("/guest/orders", response_model=RoomServiceOrder, status_code=201)

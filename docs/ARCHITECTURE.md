@@ -106,6 +106,8 @@ is bound to one room.
 
 **A second yes (Version 16).** If a dish does not go with an allergy the guest named, the dialog carries `allergy` (dishes and allergens) and the resume must carry `allergy_ok` as well. Without it `POST /api/chat/confirm` answers 409 and the dialog stays open; the tool checks it once more. The menu in the app (`/api/guest/orders`) follows the same rule. What counts as an allergy is read from the guest's messages by code (`app/hotel/allergies.py`), not by the model; nothing is stored for it.
 
+**Honest waiting times (Version 17).** `app/hotel/kitchen.py` schedules the open orders over the cooks on duty (shift, break, restaurant work) and turns the result into a range. `estimate` uses only what a head chef could know; the functions `actual_*` hold the simulated truth and are called by the simulated cook alone, which a test enforces. Every order stores its promise (`promised_from`, `promised_until`) and its real times (`started_at`, `delivered_at`); `pace` corrects later promises by the last deliveries. Questions such as "Where is my food?" are answered by `app/agent/waiting.py` without the model, and `invented_minutes` blocks delivery times that no tool returned. If an order will miss its promise, the trigger `order_delayed` sends one message with a fixed text.
+
 ## Memory
 
 | | Short-term | Long-term |

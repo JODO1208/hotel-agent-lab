@@ -22,4 +22,4 @@ Die Kupferbar im Erdgeschoss ist täglich von **17:00 bis 01:00 Uhr** geöffnet.
 
 ## Room Service
 
-Room Service ist täglich von **06:30 bis 23:00 Uhr** verfügbar – über die digitale Rezeption oder telefonisch unter der Durchwahl 9. Die Lieferung dauert in der Regel 25 bis 35 Minuten. Pro Bestellung berechnen wir keine Liefergebühr.
+Room Service ist täglich von **06:30 bis 23:00 Uhr** verfügbar – über die digitale Rezeption oder telefonisch unter der Durchwahl 9. Wie lange die Lieferung dauert, hängt davon ab, wie viel in der Küche zu tun ist; die voraussichtliche Zeit sehen Sie vor dem Bestellen. Pro Bestellung berechnen wir keine Liefergebühr.

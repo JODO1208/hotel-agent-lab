@@ -26,7 +26,10 @@ export interface GuestText {
   review: string
   reviewHint: string
   thanksOrder: string
-  eta: string
+  eta: (from: number, to: number) => string
+  left: (minutes: number) => string
+  longer: string
+  noTime: string
   noMatch: string
   loadError: string
   errors: Record<'closed' | 'price_changed' | 'special_request' | 'sold_out' | 'too_late' | 'other', string>
@@ -52,7 +55,7 @@ export const GUEST_TEXT: Record<Lang, GuestText> = {
     cart: 'Ihre Auswahl', emptyCart: 'Noch nichts ausgewählt.', wish: 'Sonderwunsch', wishHint: 'z. B. ohne Zwiebeln',
     total: 'Gesamt', order: 'Verbindlich bestellen', back: 'Zurück', review: 'Zur Übersicht',
     reviewHint: 'Bitte prüfen Sie Ihre Bestellung. Der Betrag kommt auf Ihre Zimmerrechnung (Simulation, keine echte Zahlung).',
-    thanksOrder: 'Vielen Dank! Ihre Bestellung ist in der Küche.', eta: 'Lieferung in etwa 25–35 Minuten.',
+    thanksOrder: 'Vielen Dank! Ihre Bestellung ist in der Küche.', eta: (a, b) => `Lieferung in etwa ${a}–${b} Minuten.`, left: (n) => `noch etwa ${n} Min.`, longer: 'Es dauert gerade länger als versprochen.', noTime: 'Eine Lieferzeit können wir gerade nicht nennen.',
     noMatch: 'Keine passenden Gerichte.', loadError: 'Die Speisekarte konnte nicht geladen werden.',
     errors: {
       closed: 'Die Küche hat gerade geschlossen.', price_changed: 'Die Preise haben sich geändert. Bitte prüfen Sie die Bestellung noch einmal.',
@@ -75,7 +78,7 @@ export const GUEST_TEXT: Record<Lang, GuestText> = {
     cart: 'Your selection', emptyCart: 'Nothing selected yet.', wish: 'Special request', wishHint: 'e.g. no onions',
     total: 'Total', order: 'Place order', back: 'Back', review: 'Review order',
     reviewHint: 'Please check your order. The amount goes on your room bill (simulation, no real payment).',
-    thanksOrder: 'Thank you! Your order is with the kitchen.', eta: 'Delivery in about 25–35 minutes.',
+    thanksOrder: 'Thank you! Your order is with the kitchen.', eta: (a, b) => `Delivery in about ${a}–${b} minutes.`, left: (n) => `about ${n} min to go`, longer: 'It is taking longer than promised.', noTime: 'We cannot give you a delivery time right now.',
     noMatch: 'No matching dishes.', loadError: 'The menu could not be loaded.',
     errors: {
       closed: 'The kitchen is closed right now.', price_changed: 'Prices have changed. Please check your order again.',
@@ -98,7 +101,7 @@ export const GUEST_TEXT: Record<Lang, GuestText> = {
     cart: 'Votre sélection', emptyCart: 'Rien de sélectionné.', wish: 'Demande particulière', wishHint: 'p. ex. sans oignons',
     total: 'Total', order: 'Commander', back: 'Retour', review: 'Vérifier la commande',
     reviewHint: 'Veuillez vérifier votre commande. Le montant est ajouté à la note de votre chambre (simulation, aucun paiement réel).',
-    thanksOrder: 'Merci ! Votre commande est en cuisine.', eta: 'Livraison dans environ 25 à 35 minutes.',
+    thanksOrder: 'Merci ! Votre commande est en cuisine.', eta: (a, b) => `Livraison dans environ ${a} à ${b} minutes.`, left: (n) => `encore ${n} min environ`, longer: 'Cela prend plus de temps que promis.', noTime: 'Nous ne pouvons pas indiquer de délai pour le moment.',
     noMatch: 'Aucun plat correspondant.', loadError: 'La carte n’a pas pu être chargée.',
     errors: {
       closed: 'La cuisine est fermée en ce moment.', price_changed: 'Les prix ont changé. Veuillez vérifier la commande.',
@@ -121,7 +124,7 @@ export const GUEST_TEXT: Record<Lang, GuestText> = {
     cart: 'Su selección', emptyCart: 'Nada seleccionado.', wish: 'Petición especial', wishHint: 'p. ej. sin cebolla',
     total: 'Total', order: 'Pedir', back: 'Volver', review: 'Revisar pedido',
     reviewHint: 'Por favor, revise su pedido. El importe se añade a la cuenta de su habitación (simulación, sin pago real).',
-    thanksOrder: '¡Gracias! Su pedido está en la cocina.', eta: 'Entrega en unos 25–35 minutos.',
+    thanksOrder: '¡Gracias! Su pedido está en la cocina.', eta: (a, b) => `Entrega en unos ${a}–${b} minutos.`, left: (n) => `faltan unos ${n} min`, longer: 'Está tardando más de lo prometido.', noTime: 'Ahora mismo no podemos indicar un tiempo de entrega.',
     noMatch: 'Ningún plato coincide.', loadError: 'No se pudo cargar la carta.',
     errors: {
       closed: 'La cocina está cerrada en este momento.', price_changed: 'Los precios han cambiado. Revise el pedido, por favor.',
@@ -144,7 +147,7 @@ export const GUEST_TEXT: Record<Lang, GuestText> = {
     cart: 'La sua selezione', emptyCart: 'Nessuna selezione.', wish: 'Richiesta speciale', wishHint: 'ad es. senza cipolla',
     total: 'Totale', order: 'Ordina', back: 'Indietro', review: 'Controlla l’ordine',
     reviewHint: 'Controlli l’ordine. L’importo viene aggiunto al conto della camera (simulazione, nessun pagamento reale).',
-    thanksOrder: 'Grazie! Il suo ordine è in cucina.', eta: 'Consegna in circa 25–35 minuti.',
+    thanksOrder: 'Grazie! Il suo ordine è in cucina.', eta: (a, b) => `Consegna in circa ${a}–${b} minuti.`, left: (n) => `ancora circa ${n} min`, longer: 'Ci vuole più del previsto.', noTime: 'Al momento non possiamo indicare un tempo di consegna.',
     noMatch: 'Nessun piatto corrispondente.', loadError: 'Non è stato possibile caricare il menù.',
     errors: {
       closed: 'La cucina è chiusa in questo momento.', price_changed: 'I prezzi sono cambiati. Controlli di nuovo l’ordine.',

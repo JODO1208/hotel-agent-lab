@@ -28,6 +28,7 @@ Learning note – LangGraph concepts used here
 import json
 import logging
 import re
+from contextlib import closing
 import sqlite3
 from datetime import datetime
 from typing import Any
@@ -76,7 +77,7 @@ from app.agent.lookup import SURE_SCORE, facts_found, plan_lookup, stands_alone
 from app.agent.places import invented_places
 from app.agent.prices import known_amounts, unknown_amounts
 from app.agent.prompts import render_system_prompt
-from app.agent import big_order, evidence, instant, room_commands
+from app.agent import big_order, evidence, instant, room_commands, waiting
 from app.agent.router import looks_multi_part
 from app.agent.stated import missing_detail, wrong_day
 from app.agent.tools import HOTEL_TOOLS, ROOM_ARGUMENTS, ToolInputError, tool_error_message
@@ -85,7 +86,7 @@ from app.config import Settings
 from app.llm.small import facts_of, suitable
 from app.db.connection import connect
 from app.hotel import repository as repo
-from app.hotel import big_plan, room_control, take_back
+from app.hotel import big_plan, kitchen, room_control, take_back
 from app.hotel.guest_service import ServiceError
 from app.hotel.models import ServiceRequestCreate
 
@@ -332,6 +333,9 @@ def unknown_price_problem(answer: str, tool_msgs, conversation, halves: bool = F
 def unsupported_time_problem(answer: str, tool_msgs, conversation) -> str | None:
     sources = [str(m.content) for m in tool_msgs if m.status != "error"]
     sources += [str(m.content) for m in conversation if isinstance(m, (HumanMessage, AIMessage))]
+    if minutes := waiting.invented_minutes(answer, sources):
+        return (f"You named a delivery time ({', '.join(minutes)} minutes) that no tool returned. How long it takes changes with the work in the kitchen. "
+                "Take the time from the tool result, or say that the guest sees it before ordering.")
     missing = unsupported_times(answer, sources)
     if missing:
         return (f"Your answer states times ({', '.join(missing)}) that no tool returned. Get opening hours and "
@@ -493,8 +497,10 @@ def plain_wish(ctx: GuestContext, text: str, language: str) -> dict | None:
     base = {"language": language, "intent_source": "rules", "multi_part": False}
     conn = connect(ctx.db_path)
     try:
+        if (said := waiting.reply(ctx.db_path, ctx.room_number, text, language)) is not None:
+            return {**base, "intent": "dining", "intent_summary": "asks how long the food takes", "wish": ["said", said, "waiting time calculated by the kitchen"]}
         if (order := instant.limited_order(conn, text)) is not None:
-            what = ["order", order.menu_item_id] if order.fits else ["said", instant.too_expensive_text(language, order)]
+            what = ["order", order.menu_item_id] if order.fits else ["said", instant.too_expensive_text(language, order), "price limit checked by the app"]
             return {**base, "intent": "dining", "intent_summary": f"price limit {order.limit:g}, price {order.price:g}", "wish": what}
         wishes = instant.parse(instant.correct(text), language)
         if not wishes or (wishes[0].department == "housekeeping" and ctx.room_number in room_control.do_not_disturb(conn)):
@@ -747,21 +753,27 @@ def build_workflow(
                     "intent_summary": "Emergency keywords detected", "intent_source": "rules"}
         return {**reset, "intent": None}
 
-    async def checked_answer(state: HotelState, departments, today):
+    async def checked_answer(state: HotelState, departments, ctx: GuestContext):
         """Version 12: (topic, text) of the reviewed answer to this question, or None (app/agent/answers.py)."""
-        text = str(state["messages"][-1].content)
+        text, today = str(state["messages"][-1].content), ctx.today
         if answers is None or not answers.ready or not stands_alone(text, _last_human_index(state["messages"][:-1]) >= 0):
             return None
+        def live(match, answer: str, now: bool = True) -> str:
+            if "{wait}" not in answer:
+                return answer
+            with closing(connect(ctx.db_path)) as conn:  # Version 17: reviewed words, but the time of this minute
+                return kitchen.fill(conn, answer, match.entry.language, now)
+
         try:
             match = await answers.find(text, departments)
             if match is not None and match.hit:
-                return match, match.entry.answer
+                return match, live(match, match.entry.answer)
             plain, days = split_day(text)  # "When is breakfast tomorrow?" is the same question – where the answer covers every day
             if days is not None:
                 top = (await router.classify(plain))[2] if router is not None else departments
                 match = await answers.find(plain, top)
                 if match is not None and match.hit and match.entry.hours:
-                    return match, on_day(match.entry, days, today)
+                    return match, live(match, on_day(match.entry, days, today), days == 0)
         except Exception as exc:  # noqa: BLE001 – a shortcut must never break the answer
             log.warning("Checked answers not usable: %s", exc)
         return None
@@ -820,7 +832,7 @@ def build_workflow(
             try:
                 intent, p, top, ms = await router.classify(text)
                 # Version 12: a question with a checked answer needs no second opinion from the LLM, however unsure the router is
-                if (found := await checked_answer(state, top, runtime.context.today)) is not None:
+                if (found := await checked_answer(state, top, runtime.context)) is not None:
                     entry = found[0].entry
                     return {"intent": max(entry.intents, key=lambda i: dict(top).get(i, 0.0)), "language": entry.language,
                             "intent_summary": f"frequent question ({entry.topic}), router {p:.0%} {intent}", "intent_source": "router",
@@ -873,7 +885,7 @@ def build_workflow(
                                                                     "id": f"takeback-{uuid4().hex[:8]}"}])], "served_from": "take_back"}
         if wish := state.get("wish"):
             if wish[0] == "said":
-                return {"messages": [AIMessage(content=wish[1])], "served_from": "wish", "validation": "price limit checked by the app"}
+                return {"messages": [AIMessage(content=wish[1])], "served_from": "wish", "validation": wish[2]}
             calls = [("order_room_service", {"items": [{"menu_item_id": wish[1], "quantity": 1}]})] if wish[0] == "order" else [("create_service_request", w) for w in wish]
             return {"messages": [AIMessage(content="", tool_calls=[{"name": n, "args": a, "id": f"wish-{uuid4().hex[:8]}-{i}"} for i, (n, a) in enumerate(calls)])],
                     "served_from": "wish"}
@@ -881,7 +893,7 @@ def build_workflow(
             return {"messages": [room_command_call(text, state.get("language"), runtime.context)], "served_from": "command"}
         if state.get("plan_wishes") and (drafted := plan_call(state["plan_wishes"], state.get("language"), runtime.context)) is not None:
             return {"messages": [drafted], "served_from": "plan", "validation": "plan calculated by code"}
-        found = await checked_answer(state, state.get("departments") or [(intent, 1.0)], runtime.context.today)
+        found = await checked_answer(state, state.get("departments") or [(intent, 1.0)], runtime.context)
         if found is not None:
             match, content = found
             if runtime.context.channel == "voice":
@@ -944,6 +956,7 @@ def build_workflow(
         extra = extra_tools(state["messages"], ctx.room_number)
         system += TAKE_BACK_GUIDE if extra else ""
         system += reading_hint(_last_guest_text(state["messages"]))
+        system += waiting.note(ctx.db_path) if intent == "dining" else ""
         system += f"\n{answer_language_rule(state.get('language'))}"
         if state.get("validation_feedback"):
             system += f"\nImportant correction: {state['validation_feedback']}"
@@ -1001,6 +1014,7 @@ def build_workflow(
         elif (part := _unbacked_part(state, tool_msgs)) and not is_question:
             problem = part
         else:
+            kitchen_note = [HumanMessage(content=waiting.note(runtime.context.db_path))] if intent == "dining" else []
             earlier = state["messages"][:-1]  # the conversation so far (the guest may have named a time)
             problem = (simulated_claim_problem(tool_msgs, answer)
                        or wrong_language_problem(answer, state.get("language"))
@@ -1010,7 +1024,7 @@ def build_workflow(
                        or unbacked_cancel_problem(answer, tool_msgs)
                        or invented_place_problem(answer, earlier, runtime.context)
                        or unknown_price_problem(answer, tool_msgs, earlier, halves=bool(state.get("retried")))
-                       or unsupported_time_problem(answer, tool_msgs, earlier))
+                       or unsupported_time_problem(answer, tool_msgs, [*earlier, *kitchen_note]))
 
         if problem and not state.get("retried"):
             return {"messages": [RemoveMessage(id=last.id)], "retried": True,
@@ -1033,6 +1047,13 @@ def build_workflow(
         firm = _OFFERED.sub(" ", answer)  # "the front desk will gladly book it" is an offer, no false claim
         if problem and (not answer or unbacked_claim_problem(firm, tool_msgs) or unbacked_order_problem(answer, tool_msgs) or unbacked_cancel_problem(firm, tool_msgs)):
             return {"messages": [RemoveMessage(id=last.id), AIMessage(content=nothing_done_text(state.get("language")))],
+                    "validation": f"replaced after retry: {problem}", "validation_feedback": None}
+        said_before = [str(m.content) for m in state["messages"][:-1]] + ([waiting.note(runtime.context.db_path)] if intent == "dining" else [])
+        if problem and waiting.invented_minutes(answer, said_before):  # Version 17: take the sentence out and say the real time
+            kept = " ".join(s for s in re.split(r"(?<=[.!?])\s+", answer) if not waiting.invented_minutes(s, said_before))
+            with closing(connect(runtime.context.db_path)) as conn:
+                time_now = kitchen.fill(conn, "{wait}.", normalise(state.get("language")))
+            return {"messages": [RemoveMessage(id=last.id), AIMessage(content=f"{time_now} {kept}".strip())],
                     "validation": f"replaced after retry: {problem}", "validation_feedback": None}
         only_read = not any(m.status != "error" and m.name in CHANGING_TOOLS for m in tool_msgs)  # never hide that something was booked
         if problem and only_read and (honest := no_tip_text if invented_place_problem(answer, state["messages"][:-1], runtime.context)

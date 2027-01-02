@@ -132,6 +132,9 @@ export interface RatingOverview {
 
 export interface OrderSummary {
   id: number
+  wait_minutes?: [number, number] | null // told when ordering, counted from created_at
+  minutes_left?: number | null
+  late?: boolean
   status: string
   total: number
   created_at: string
@@ -632,7 +635,7 @@ export interface EmergencyOverview {
   places: string[]
 }
 /** Proactive agent (Version 8.2) */
-export type ProactiveTrigger = 'lobby_wait' | 'request_delayed' | 'room_change' | 'moved' | 'appointment' | 'make_up'
+export type ProactiveTrigger = 'lobby_wait' | 'request_delayed' | 'order_delayed' | 'room_change' | 'moved' | 'appointment' | 'make_up'
 export interface ProactiveMessage {
   id: number
   created_at: string
@@ -738,6 +741,8 @@ export interface KitchenOrder {
   total: number
   created_at: string
   items: { quantity: number; name_de: string; name_en: string }[]
+  promised_until: string | null
+  minutes_left: number | null
 }
 
 /** The backend explains refusals as text or as { code, message }; the code lets the UI say it in the guest's language. */
@@ -801,6 +806,7 @@ export const teamApi = {
     if (!res.ok) throw new ApiError(res.status, res.statusText)
     return (await res.json()) as StaffMember
   },
+  orderPromises: () => getJson<{ orders: number; on_time: number | null; minutes: number | null }>('/team/orders/promises'),
   advanceOrder: (id: number, staff_id: number) => postJson<KitchenOrder>(`/team/orders/${id}/advance`, { staff_id }),
   // Version 7.1: hotel clock and staff simulation
   clock: () => getJson<HotelClock>('/team/clock'),
@@ -1791,6 +1797,8 @@ export const api = {
   answerOffer: (id: number, room: string, accept: boolean) =>
     postJson<{ id: number; response: string; moved_to: string | null }>(`/proactive/${id}/answer`, { room_number: room, accept }),
   guestMenu: () => getJson<GuestMenu>('/guest/menu'),
+  orderWait: (items: { menu_item_id: number; quantity: number }[], order?: number) =>
+    getJson<{ wait_minutes: [number, number] | null }>(`/guest/orders/wait?items=${items.map((i) => `${i.menu_item_id}:${i.quantity}`).join(',')}${order ? `&order=${order}` : ''}`),
   placeOrder: (room_number: string, items: { menu_item_id: number; quantity: number }[], special_requests: string | null, expected_total: number, more: AllergyAnswer = {}) =>
     postJson<OrderSummary>('/guest/orders', { room_number, items, special_requests, expected_total, ...more }),
   changeOrder: (id: number, room_number: string, items: { menu_item_id: number; quantity: number }[], special_requests: string | null, expected_total: number, more: AllergyAnswer = {}) =>

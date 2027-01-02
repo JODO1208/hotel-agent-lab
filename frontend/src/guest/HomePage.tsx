@@ -52,8 +52,8 @@ export function HomePage({ lang, room, stay, facilities, today, onPage, onAsk, o
   const next = (stay?.appointments ?? []).filter((a) => !a.past).slice(0, 2)
   const active = stay
     ? [
-        ...stay.orders.filter((o) => o.status === 'placed' || o.status === 'preparing').map((o) => ({ kind: 'order' as const, id: o.id, status: o.status, text: o.lines.map((l) => `${l.quantity}× ${lang === 'de' ? l.name_de : l.name_en}`).join(', ') })),
-        ...stay.service_requests.filter((r) => r.status === 'open' || r.status === 'in_progress').map((r) => ({ kind: 'request' as const, id: r.id, status: r.status, text: r.description })),
+        ...stay.orders.filter((o) => o.status === 'placed' || o.status === 'preparing').map((o) => ({ kind: 'order' as const, left: o.minutes_left, late: o.late, id: o.id, status: o.status, text: o.lines.map((l) => `${l.quantity}× ${lang === 'de' ? l.name_de : l.name_en}`).join(', ') })),
+        ...stay.service_requests.filter((r) => r.status === 'open' || r.status === 'in_progress').map((r) => ({ kind: 'request' as const, left: null, late: false, id: r.id, status: r.status, text: r.description })),
       ].slice(0, 4)
     : []
 
@@ -130,7 +130,7 @@ export function HomePage({ lang, room, stay, facilities, today, onPage, onAsk, o
                   {active.map((a) => (
                     <li key={`${a.kind}${a.id}`}>
                       <span className="line-clamp-1">{a.text}</span>
-                      <ServiceProgress kind={a.kind} id={a.id} status={a.status} room={stay.room_number} lang={lang} onRated={onChanged} />
+                      <ServiceProgress kind={a.kind} id={a.id} status={a.status} room={stay.room_number} lang={lang} left={a.left} late={a.late} onRated={onChanged} />
                     </li>
                   ))}
                 </ul>

@@ -453,19 +453,30 @@ def create_room_service_order(
         "INSERT INTO room_service_order_items (order_id, menu_item_id, quantity, unit_price) VALUES (?, ?, ?, ?)",
         [(cur.lastrowid, q.menu_item_id, q.quantity, q.unit_price) for q in quote.lines],
     )
-    conn.commit()
-    from app.hotel import changes
+    from app.hotel import changes, kitchen
 
+    told = kitchen.promise(conn, cur.lastrowid, quote.lines, clock.now(conn))
+    conn.commit()
     changes.bump()  # after the commit, so a reload sees the new order
-    return RoomServiceOrder(id=cur.lastrowid, room_number=booking.room_number, status="placed",
-                            special_requests=special_requests, total=quote.total, created_at=now, lines=quote.lines)
+    return RoomServiceOrder(id=cur.lastrowid, room_number=booking.room_number, status="placed", special_requests=special_requests, total=quote.total,
+                            created_at=now, lines=quote.lines, wait_minutes=_told(now, *told))
+
+
+def _told(since: str, start: str | None, end: str | None) -> tuple[int, int] | None:
+    if not start or not end:
+        return None
+    return tuple(round((datetime.fromisoformat(t) - datetime.fromisoformat(since)).total_seconds() / 60) for t in (start, end))
 
 
 def list_room_service_orders(conn: sqlite3.Connection, booking_id: int) -> list[RoomServiceOrder]:
     """Orders of one stay (not of the room: earlier guests are none of this guest's business)."""
+    from app.hotel import kitchen
+
+    rows = conn.execute("SELECT * FROM room_service_orders WHERE booking_id = ? ORDER BY created_at DESC", (booking_id,)).fetchall()
+    left = kitchen.remaining(conn) if any(r["status"] in ("placed", "preparing") for r in rows) else {}
+    late = kitchen.late(conn, clock.now(conn)) if left else {}
     orders = []
-    for row in conn.execute("SELECT * FROM room_service_orders WHERE booking_id = ? ORDER BY created_at DESC",
-                            (booking_id,)):
+    for row in rows:
         lines = [
             QuotedLine(menu_item_id=r["menu_item_id"], name_de=r["name_de"], name_en=r["name_en"],
                        quantity=r["quantity"], unit_price=r["unit_price"],
@@ -476,7 +487,8 @@ def list_room_service_orders(conn: sqlite3.Connection, booking_id: int) -> list[
         ]
         orders.append(RoomServiceOrder(id=row["id"], room_number=row["room_number"], status=row["status"],
                                        special_requests=row["special_requests"], total=row["total"],
-                                       created_at=row["created_at"], lines=lines))
+                                       created_at=row["created_at"], lines=lines, minutes_left=left.get(row["id"]), late=row["id"] in late,
+                                       wait_minutes=_told(row["created_at"], row["promised_from"], row["promised_until"])))
     return orders
 
 

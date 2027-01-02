@@ -25,6 +25,7 @@ from app.hotel import (
     emergency,
     guest_sim,
     journey,
+    kitchen,
     proactive,
     room_control,
     shift_plan,
@@ -33,6 +34,7 @@ from app.hotel import (
     stock,
     team,
 )
+from app.hotel.guest_service import room_service_hours
 from app.hotel.repository import NotFoundError
 
 # Shifts are stored per person since Version 7.4 (staff table, from app/db/staff_data.py) – including the night
@@ -45,7 +47,6 @@ REACTION_MINUTES = (0.3, 1.8)  # until someone looks at an alert (escalation com
 ACCEPT_IF_FREE = 0.9  # busy people decline – one task at a time, the next colleague is alerted
 PICKUP_AFTER_MINUTES = 3  # an open request nobody (on duty) is alerted for: a free colleague takes it from the board
 ANSWER_AFTER_MINUTES = 4  # front desk answers questions from colleagues
-KITCHEN_MINUTES = (3, 25)  # after the order: start preparing, delivered
 LOOK_MINUTES = 2  # a misrouted ticket is noticed this long after taking it
 DEPARTMENT_LABEL = {"housekeeping": "Housekeeping", "maintenance": "Technik", "front_desk": "Rezeption"}
 
@@ -137,6 +138,12 @@ def tick(conn: sqlite3.Connection) -> int:
     by_id = {s.id: s for s in staff}
     work = team._current_work(conn)
 
+    # Version 17: the cook finishes the dish first, and the last one on duty stays until the kitchen closes and every order is out
+    cooks = [s.id for s in staff if s.department == "room_service" and s.presence == "on_duty"]
+    at_the_stove = set(cooks[:kitchen.cooking(conn, now)]) if cooks else set()
+    waiting = conn.execute("SELECT COUNT(*) FROM room_service_orders WHERE status IN ('placed', 'preparing')").fetchone()[0]
+    last_cook = cooks[0] if len(cooks) == 1 and (waiting or room_service_hours(conn)[1]) else None
+
     # 1) Shifts and breaks – nobody leaves in the middle of a task (they finish it first)
     for s in staff:
         shift = shift_of(s)
@@ -151,7 +158,8 @@ def tick(conn: sqlite3.Connection) -> int:
         on_shift = shift.minutes_in(now) is not None
         busy = s.id in work
         row = conn.execute("SELECT break_started_at, break_taken_on FROM staff WHERE id = ?", (s.id,)).fetchone()
-        if not on_shift and s.presence != "off" and not busy:
+        busy = busy or s.id in at_the_stove
+        if not on_shift and s.presence != "off" and not busy and s.id != last_cook:
             for a in conn.execute("SELECT id FROM alerts WHERE staff_id = ? AND status = 'pending'", (s.id,)).fetchall():
                 _safe(team.respond_alert, conn, a["id"], s.id, False)  # hand over: the next colleague is alerted
             team.set_presence(conn, s.id, "off")
@@ -284,15 +292,11 @@ def tick(conn: sqlite3.Connection) -> int:
                 actions += 1
 
     # 6) Kitchen: room-service orders are prepared and delivered
-    cook = next((s for s in staff if s.department == "room_service" and s.presence == "on_duty"), None)
-    if cook:
-        prepare, deliver = KITCHEN_MINUTES
-        for o in conn.execute("SELECT id, room_number, status, created_at FROM room_service_orders "
-                              "WHERE status IN ('placed', 'preparing')").fetchall():
-            due = prepare if o["status"] == "placed" else deliver
-            if _minutes_since(o["created_at"], now) >= due and _safe(team.advance_order, conn, o["id"], cook.id):
-                _say(conn, f"{cook.first_name}: Room Service für Zimmer {o['room_number']} "
-                           + ("wird zubereitet" if o["status"] == "placed" else "geliefert"))
+    cooks = [s for s in staff if s.department == "room_service" and s.presence != "off"]  # a finished dish is also carried up during the break
+    if cooks:
+        for order_id, status in kitchen.work(conn, now, sum(s.presence == "on_duty" for s in cooks)):
+            if (o := _safe(team.advance_order, conn, order_id, cooks[0].id)) is not None:
+                _say(conn, f"{cooks[0].first_name}: Room Service für Zimmer {o['room_number']} " + ("wird zubereitet" if status == "preparing" else "geliefert"))
                 actions += 1
 
     # 7) The store (Version 13)

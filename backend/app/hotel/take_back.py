@@ -12,7 +12,7 @@ import re
 import sqlite3
 from datetime import datetime, timedelta
 
-from app.hotel import allergies, changes, clock, guest_service, stock, team
+from app.hotel import allergies, changes, clock, guest_service, kitchen, stock, team
 from app.hotel import repository as repo
 from app.hotel.guest_service import ServiceError, respect_allergies
 from app.hotel.models import OrderLine, RoomServiceOrder, ServiceRequest
@@ -84,6 +84,7 @@ def change_order(conn: sqlite3.Connection, room: str, order_id: int, lines: list
         conn.execute("DELETE FROM room_service_order_items WHERE order_id = ?", (order_id,))
         conn.executemany("INSERT INTO room_service_order_items (order_id, menu_item_id, quantity, unit_price) VALUES (?, ?, ?, ?)",
                          [(order_id, q.menu_item_id, q.quantity, q.unit_price) for q in quote.lines])
+        kitchen.promise(conn, order_id, quote.lines, clock.now(conn))  # Version 17: another dish, another time
     except Exception:
         conn.rollback()
         raise

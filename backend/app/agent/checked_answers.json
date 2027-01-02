@@ -919,7 +919,7 @@
     {
      "source": "fruehstueck-restaurant.md",
      "section": "Room Service",
-     "checked": "0c51660fd1bb"
+     "checked": "751830a67376"
     }
    ],
    "languages": {
@@ -930,7 +930,7 @@
       "Wie lange dauert der Room Service?",
       "Wie bestelle ich Room Service?"
      ],
-     "answer": "Room Service gibt es täglich von **06:30 bis 23:00 Uhr**. Sie bestellen hier in der App oder telefonisch unter der Durchwahl 9. Die Lieferung dauert meist 25 bis 35 Minuten; eine Liefergebühr berechnen wir nicht."
+     "answer": "Room Service gibt es täglich von **06:30 bis 23:00 Uhr**. Sie bestellen hier in der App oder telefonisch unter der Durchwahl 9. {wait}. Eine Liefergebühr berechnen wir nicht."
     },
     "en": {
      "questions": [
@@ -939,7 +939,7 @@
       "How long does room service take?",
       "How do I order room service?"
      ],
-     "answer": "Room service is available daily from **6:30 am to 11:00 pm**. You can order here in the app or by phone (dial 9). Delivery usually takes 25 to 35 minutes, and there is no delivery fee."
+     "answer": "Room service is available daily from **6:30 am to 11:00 pm**. You can order here in the app or by phone (dial 9). {wait}. There is no delivery fee."
     },
     "fr": {
      "questions": [
@@ -948,7 +948,7 @@
       "Combien de temps prend le room service ?",
       "Comment commander le room service ?"
      ],
-     "answer": "Le room service est disponible tous les jours de **6 h 30 à 23 h 00**. Commandez ici dans l'application ou par téléphone (composez le 9). La livraison prend en général 25 à 35 minutes, sans frais de livraison."
+     "answer": "Le room service est disponible tous les jours de **6 h 30 à 23 h 00**. Commandez ici dans l'application ou par téléphone (composez le 9). {wait}. Il n'y a pas de frais de livraison."
     },
     "es": {
      "questions": [
@@ -957,7 +957,7 @@
       "¿Cuánto tarda el servicio de habitaciones?",
       "¿Cómo pido el servicio de habitaciones?"
      ],
-     "answer": "El servicio de habitaciones está disponible todos los días de **6:30 a 23:00**. Puede pedir aquí en la aplicación o por teléfono (marque el 9). La entrega suele tardar entre 25 y 35 minutos y no tiene gastos de envío."
+     "answer": "El servicio de habitaciones está disponible todos los días de **6:30 a 23:00**. Puede pedir aquí en la aplicación o por teléfono (marque el 9). {wait}. No hay gastos de envío."
     },
     "it": {
      "questions": [
@@ -966,7 +966,7 @@
       "Quanto tempo ci vuole per il servizio in camera?",
       "Come ordino il servizio in camera?"
      ],
-     "answer": "Il servizio in camera è disponibile tutti i giorni dalle **6:30 alle 23:00**. Può ordinare qui nell'app o per telefono (componga il 9). La consegna richiede di solito da 25 a 35 minuti e non ha costi aggiuntivi."
+     "answer": "Il servizio in camera è disponibile tutti i giorni dalle **6:30 alle 23:00**. Può ordinare qui nell'app o per telefono (componga il 9). {wait}. Non ci sono costi di consegna."
     }
    }
   },

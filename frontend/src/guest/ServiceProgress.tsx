@@ -3,6 +3,7 @@ import { Stars } from '../components/Stars'
 import { api } from '../lib/api'
 import { GUEST_TEXT } from '../lib/guestText'
 import type { Lang } from '../lib/i18n'
+import { roundedLeft } from '../lib/wait'
 
 type Kind = 'request' | 'order'
 const STEPS = {
@@ -12,13 +13,15 @@ const STEPS = {
 const INDEX: Record<string, number> = { open: 0, placed: 0, in_progress: 1, preparing: 1, done: 2, delivered: 2 }
 
 /** Where a request or order stands, as three steps – and once it is finished, the question how it was (10.3). */
-export function ServiceProgress({ kind, id, status, room, rating, lang, onRated }: {
+export function ServiceProgress({ kind, id, status, room, rating, lang, left, late, onRated }: {
   kind: Kind
   id: number
   status: string
   room: string
   rating?: number
   lang: Lang
+  left?: number | null // Version 17: what the kitchen expects right now
+  late?: boolean
   onRated?: () => void
 }) {
   const g = GUEST_TEXT[lang]
@@ -51,6 +54,9 @@ export function ServiceProgress({ kind, id, status, room, rating, lang, onRated 
           </li>
         ))}
       </ol>
+      {at < 2 && left != null && (
+        <p className="mt-1.5 text-xs text-muted">{g.left(roundedLeft(left))}{late && ` · ${g.longer}`}</p>
+      )}
       {at === 2 && (
         <div className="mt-1.5 flex flex-wrap items-center gap-x-2 text-xs text-muted">
           {stars ? (

@@ -5,6 +5,54 @@ Neueste Einträge oben.
 
 ---
 
+## 2027-01-02 – Version 17 (0.39.0): Ehrliche Wartezeiten
+
+### Anlass
+Jeder Gast hörte „25 bis 35 Minuten“, egal was in der Küche los war. Die simulierte Küche lieferte jede Bestellung nach genau 25 Minuten, auch wenn zehn zugleich kamen. So konnte niemand merken, dass die Zusage nichts wert war.
+
+### Was gebaut wurde
+- **Eine Küche mit Grenzen** (`app/hotel/kitchen.py`): Ein Koch macht eine Bestellung nach der anderen. Ein Hauptgericht dauert länger als ein Getränk, das Restaurant geht vor, Pausen zählen mit. Der letzte Koch geht erst, wenn alles ausgeliefert ist.
+- **Eine berechnete Zusage:** aus den offenen Bestellungen, den Köchen im Dienst, Pausen und den Gerichten. Der Gast sieht sie vor dem Bestellen, im Chat und in der App, in fünf Sprachen.
+- **Bescheid sagen:** Wird es später als versprochen, schreibt das Hotel dem Gast von sich aus, möglichst bevor die Zeit um ist. Einmal pro Bestellung, auch spät am Abend: Wer auf Essen wartet, schläft nicht.
+- **Die Küche lernt:** Dauerten die letzten Bestellungen länger als gedacht, werden die nächsten Zusagen länger.
+- **Küchenansicht im Team:** zugesagte Zeit, erwartete Zeit, Verspätungen in Rot und wie viele Lieferungen zuletzt pünktlich waren.
+
+### Schätzung und Wahrheit getrennt halten
+Die Küche ist simuliert. Es wäre leicht gewesen, die Zusage aus derselben Zahl zu berechnen, nach der die Küche kocht. Dann wäre jede Zusage richtig und die Messung wertlos. Deshalb kennt die Schätzung nur, was eine Küchenchefin auch wüsste. Wie lange es wirklich dauert, wird getrennt ausgewürfelt. Ein Test schlägt an, sobald die Schätzung dort nachsieht.
+
+### Messung (960 Bestellungen an simulierten Tagen)
+Die Zufallstage waren neu, ich habe sie beim Bauen nicht benutzt. Gezählt ist, ob das Essen spätestens zur zugesagten Zeit da war.
+
+| | immer „25–35“ | berechnet | Breite der Spanne |
+|---|---|---|---|
+| ruhiger Tag (6 Bestellungen) | 67 % | **100 %** | 16 min |
+| normaler Tag (14) | 55 % | **98 %** | 17 min |
+| voller Tag (30) | 38 % | **99 %** | 22 min |
+| Küche ist ein Drittel langsamer, als sie glaubt | 40 % | **90 %** | 20 min |
+
+Wer immer „zwei Stunden“ sagt, ist auch immer pünktlich. Deshalb steht die Breite der Spanne daneben: 16 bis 22 statt früher 10 Minuten. 14 Bestellungen kamen deutlich zu spät, bei allen 14 hatte der Gast vorher eine Nachricht.
+
+Ehrlich dazu: Die Regeln der simulierten Küche und der Schätzung stammen beide von mir. Eine echte Küche hätte Überraschungen, an die ich nicht gedacht habe. Die letzte Zeile der Tabelle ist der Versuch, das nachzustellen.
+
+### Was erst das Gespräch mit dem echten Modell zeigte
+- „**Wann kommt mein Essen?**“: Das Modell suchte im Hauswissen und im Tagesgericht statt in der Bestellung.
+- „**Wie lange dauert ein Burger?**“: „In der Regel etwa 30 Minuten“, frei erfunden, obwohl der Bestelldialog die richtige Zeit kannte.
+
+Beide Fragen beantwortet jetzt der Code, ohne Modell. Für freie Fragen („Schaffe ich das vor meinem Termin?“) steht die aktuelle Zeit in der Anweisung. Nennt das Modell trotzdem eine andere, fängt eine Prüfung sie ab. Die erste Fassung der Prüfung hielt „30 Minuten“ für belegt, weil irgendwo „06:**30** Uhr“ stand.
+
+- Die Entschuldigung schrieb zuerst das Modell: „Der Lumen Burger **wird etwas länger als erwartet**.“ Ein einziger Satz mit einer Zahl braucht kein Sprachmodell. Er steht jetzt fest im Code.
+
+### Ein Messfehler
+Eine Bestellung brauchte 471 Minuten. Das war nicht die Küche: Meine Messung sprang um Mitternacht zum nächsten Morgen, während noch zwei Essen offen waren.
+
+### Sonst nichts kaputt
+Die große Prüfung mit dem echten Modell besteht alle 62 Fälle (Version 16: 61). Der Fall mehr ist Zufall: Eine Frage schwankt von Lauf zu Lauf.
+
+### Was offen ist
+- **Bestellungen für später** gibt es nicht. „Frühstück für morgen früh“ geht sofort in die Küche, mit dem Wunsch als Notiz. Das war schon vorher so.
+- „Zwei Flaschen Mineralwasser“ schickte das Modell ans Housekeeping statt an die Küche.
+- Mehr als ein Koch auf Abruf ist nicht vorgesehen. Die Küche kann nur länger brauchen, nicht schneller werden.
+
 ## 2027-01-02 – Version 16 (0.38.0): Nein heißt nicht immer nein
 
 ### Anlass

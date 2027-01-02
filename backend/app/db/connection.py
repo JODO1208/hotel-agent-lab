@@ -27,6 +27,7 @@ def create_schema(conn: sqlite3.Connection) -> None:
 # Columns added after a table was first created. CREATE TABLE IF NOT EXISTS does not touch existing tables,
 # so an older demo database gets them via ALTER TABLE – the app keeps working without a reseed.
 _ADDED_COLUMNS = {
+    "room_service_orders": [("started_at", "TEXT"), ("delivered_at", "TEXT"), ("promised_from", "TEXT"), ("promised_until", "TEXT"), ("expected_minutes", "REAL")],
     "guest_signals": [("level", "TEXT NOT NULL DEFAULT 'upset'"), ("dismissed_by", "INTEGER REFERENCES staff(id)")],
     "service_requests": [
         ("assigned_staff_id", "INTEGER REFERENCES staff(id)"),

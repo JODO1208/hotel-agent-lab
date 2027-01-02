@@ -84,7 +84,7 @@ export function StayPanel({ stay, lang, learning, onExplain, onChanged }: Props)
                   <span className="text-xs text-muted">
                     #{o.id} · {o.total.toLocaleString(localeOf(lang), { style: 'currency', currency: 'EUR' })} · {new Date(o.created_at).toLocaleTimeString(localeOf(lang), { hour: '2-digit', minute: '2-digit' })}
                   </span>
-                  <ServiceProgress kind="order" id={o.id} status={o.status} room={stay.room_number} rating={stay.ratings[`order:${o.id}`]} lang={lang} onRated={onChanged} />
+                  <ServiceProgress kind="order" id={o.id} status={o.status} room={stay.room_number} rating={stay.ratings[`order:${o.id}`]} lang={lang} left={o.minutes_left} late={o.late} onRated={onChanged} />
                   <ServiceActions order={o} room={stay.room_number} lang={lang} onChanged={onChanged} />
                 </span>
               </li>

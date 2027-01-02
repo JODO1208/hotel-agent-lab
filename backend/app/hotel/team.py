@@ -367,12 +367,14 @@ ORDER_FLOW = {"placed": "preparing", "preparing": "delivered"}
 
 
 def list_kitchen_orders(conn: sqlite3.Connection) -> list[dict]:
-    orders = []
+    from app.hotel import kitchen
+
+    orders, left = [], kitchen.remaining(conn)
     for o in conn.execute("SELECT * FROM room_service_orders ORDER BY created_at DESC LIMIT 50"):
         items = conn.execute(
             "SELECT oi.quantity, m.name_de, m.name_en FROM room_service_order_items oi "
             "JOIN menu_items m ON m.id = oi.menu_item_id WHERE oi.order_id = ?", (o["id"],)).fetchall()
-        orders.append({**dict(o), "items": [dict(i) for i in items]})
+        orders.append({**dict(o), "items": [dict(i) for i in items], "minutes_left": left.get(o["id"])})
     return orders
 
 
@@ -386,7 +388,8 @@ def advance_order(conn: sqlite3.Connection, order_id: int, staff_id: int) -> dic
     nxt = ORDER_FLOW.get(row["status"])
     if nxt is None:
         raise TeamError(f"Order is already {row['status']}.")
-    if conn.execute("UPDATE room_service_orders SET status = ? WHERE id = ? AND status = ?", (nxt, order_id, row["status"])).rowcount == 0:
+    stamp = "started_at" if nxt == "preparing" else "delivered_at"
+    if conn.execute(f"UPDATE room_service_orders SET status = ?, {stamp} = ? WHERE id = ? AND status = ?", (nxt, clock.iso(conn), order_id, row["status"])).rowcount == 0:
         raise TeamError("Somebody else has just changed this order.")  # Version 13: e.g. the guest cancelled it in the same second
     conn.commit()
     changes.bump()

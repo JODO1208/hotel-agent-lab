@@ -72,7 +72,7 @@ TOOLSETS: dict[str, list[str]] = {
     "my_stay": ["get_my_booking", "check_late_checkout", "book_late_checkout", "extend_stay",
                 "check_room_availability", "search_hotel_knowledge", "convert_currency", "get_my_bill"],
     "availability": ["check_room_availability", "book_room", "search_hotel_knowledge"],
-    "dining": ["get_restaurant_specials", "search_menu", "order_room_service", "remember_preference",
+    "dining": ["get_restaurant_specials", "search_menu", "order_room_service", "get_my_orders", "remember_preference",
                "search_hotel_knowledge", "convert_currency", "get_hotel_information",
                "check_appointment_times", "book_appointment"],
     "housekeeping": ["create_service_request", "get_my_service_requests", "search_hotel_knowledge"],

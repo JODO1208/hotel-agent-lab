@@ -11,6 +11,7 @@ import { type ProactiveMessage, type ProactiveOverview, type StaffMember, teamAp
 const TRIGGER: Record<string, string> = {
   lobby_wait: 'Wartet in der Lobby',
   request_delayed: 'Anfrage dauert',
+  order_delayed: 'Essen kommt später',
   room_change: 'Zimmerwechsel',
   moved: 'Umgezogen',
   make_up: 'Entschuldigung',

@@ -24,12 +24,14 @@ import re
 import sqlite3
 from datetime import datetime, time, timedelta
 
-from app.hotel import clock
+from app.hotel import clock, kitchen
 
 LOBBY_WAIT_MINUTES = 20  # guest waits in the lobby, room not ready
 REQUEST_DELAY_MINUTES = 30  # a guest's request is still open or being worked on
 ROOM_CHANGE_MINUTES = 45  # a defect that makes the room uncomfortable is still not fixed
 DEFECTS = ("air_conditioning", "heating")
+# Version 17: a new delivery time is one clear sentence and must come at once. The model made it "wird etwas länger als erwartet".
+FIXED = ("order_delayed",)
 MAX_PER_DAY = 3  # per booking and hotel day
 QUIET = (time(22, 0), time(7, 0))  # no messages to rooms at night (the lobby is not a room)
 DESK_DECIDES_AFTER = 4  # simulated front desk decides on a room change after this many minutes
@@ -88,6 +90,13 @@ TEMPLATE = {
         "it": "Buongiorno {first_name}, ci dispiace che l'{problem} in camera non funzioni ancora. Possiamo offrirle "
               "subito un'altra camera: la camera {new_room}. Desidera cambiare?",
     },
+    "order_delayed": {
+        "de": "Hallo {first_name}, Ihre Bestellung ({dish}) dauert leider länger als versprochen – noch etwa {eta_minutes} Minuten. Bitte entschuldigen Sie die Verspätung.",
+        "en": "Hello {first_name}, your order ({dish}) is taking longer than we promised – about {eta_minutes} more minutes. We are sorry for the delay.",
+        "fr": "Bonjour {first_name}, votre commande ({dish}) prend plus de temps que promis – encore environ {eta_minutes} minutes. Veuillez nous excuser pour ce retard.",
+        "es": "Hola {first_name}, su pedido ({dish}) tarda más de lo prometido: unos {eta_minutes} minutos más. Disculpe el retraso.",
+        "it": "Buongiorno {first_name}, il suo ordine ({dish}) richiede più tempo del previsto: ancora circa {eta_minutes} minuti. Ci scusiamo per il ritardo.",
+    },
     "make_up": {
         "de": "Hallo {first_name}, es tut uns leid, dass bei uns nicht alles so war, wie es sein sollte. Als kleine Entschuldigung bekommen Sie {offer}.",
         "en": "Hello {first_name}, we are sorry that not everything has been as it should be. As a small apology you get {offer}.",
@@ -133,7 +142,7 @@ FREE = re.compile(r"aufs haus|kostenlos|gratis|umsonst|free of charge|for free|c
                   r"gratuit|cortesía|omaggio|offerto", re.I)
 NUMBER = re.compile(r"\d+")
 # internal codes must never reach the guest (first live test: "Der Status „open“ bedeutet …")
-INTERNAL = re.compile(r"in_progress|lobby_wait|request_delayed|room_change|new_room|first_name|[\"„“']open[\"“']|\bstatus\b",
+INTERNAL = re.compile(r"in_progress|lobby_wait|request_delayed|order_delayed|eta_minutes|room_change|new_room|first_name|[\"„“']open[\"“']|\bstatus\b",
                       re.I)
 STATUS_MEANING = {"in_progress": "a colleague is already working on it", "open": "the team will take care of it as soon "
                   "as possible (nobody has started yet – do not say that someone is on the way)"}
@@ -238,6 +247,16 @@ def _candidates(conn: sqlite3.Connection, now: datetime) -> list[dict]:
                 out.append({**base, "trigger": "room_change", "key": f"move:{r['booking_id']}:{r['id']}",
                             "facts": {"first_name": r["first_name"], "problem": _item(r["category"], lang),
                                       "new_room": new_room}})
+    # 4) Version 17: the food will miss the time the guest was told. Who waits for food is awake, so this one also goes out late in the evening.
+    for order_id, left in kitchen.late(conn, now).items():
+        o = conn.execute("""SELECT o.booking_id, b.room_number, g.first_name, g.language FROM room_service_orders o JOIN bookings b ON b.id = o.booking_id
+                            AND b.status = 'checked_in' JOIN guests g ON g.id = b.guest_id WHERE o.id = ?""", (order_id,)).fetchone()
+        if o is not None:
+            lang = _language(conn, o["booking_id"], o["language"])
+            dish = conn.execute(f"SELECT m.{'name_de' if lang == 'de' else 'name_en'} FROM room_service_order_items i JOIN menu_items m ON m.id = i.menu_item_id "
+                                "WHERE i.order_id = ? ORDER BY i.unit_price DESC LIMIT 1", (order_id,)).fetchone()[0]
+            out.append({"trigger": "order_delayed", "key": f"order:{order_id}", "booking_id": o["booking_id"], "room": o["room_number"], "lang": lang,
+                        "lobby": False, "awake": True, "facts": {"first_name": o["first_name"], "dish": dish, "eta_minutes": left}})
     return out
 
 
@@ -253,7 +272,7 @@ def scan(conn: sqlite3.Connection) -> list[int]:
     for c in _candidates(conn, now):
         if conn.execute("SELECT 1 FROM proactive_messages WHERE dedupe_key = ?", (c["key"],)).fetchone():
             continue  # one message per occasion
-        if not c["lobby"] and _quiet(now):
+        if not c["lobby"] and not c.get("awake") and _quiet(now):
             continue  # looked at again in the morning – if the occasion is still there
         sent_today = conn.execute("SELECT COUNT(*) FROM proactive_messages WHERE booking_id = ? AND "
                                   "substr(created_at, 1, 10) = ? AND status NOT IN ('dropped', 'rejected')",
@@ -273,6 +292,10 @@ def scan(conn: sqlite3.Connection) -> list[int]:
     return created
 
 
+def _order_id(m) -> int:
+    return int(m["dedupe_key"].split(":")[1])
+
+
 def _still_relevant(conn: sqlite3.Connection, m) -> bool:
     """Is the occasion still there? Events move on while the model writes."""
     if m["trigger"] == "lobby_wait":
@@ -283,6 +306,8 @@ def _still_relevant(conn: sqlite3.Connection, m) -> bool:
                           (m["booking_id"], m["room_number"])).fetchone()
     if not booked:
         return False
+    if m["trigger"] == "order_delayed":
+        return _order_id(m) in kitchen.remaining(conn)
     if m["trigger"] in ("request_delayed", "room_change"):
         return bool(conn.execute("SELECT 1 FROM service_requests WHERE id = ? AND status IN ('open', 'in_progress')",
                                  (m["request_id"],)).fetchone())
@@ -353,6 +378,8 @@ async def write(model, message: dict, hotel: str) -> tuple[str, str, str | None,
 
     facts = json.loads(message["facts"])
     fallback = template(message["trigger"], message["language"], facts)
+    if message["trigger"] in FIXED:
+        return fallback, "template", None, 0.0
     if model is None:
         return fallback, "template", "kein Sprachmodell", 0.0
     system, human = prompt(message["trigger"], message["language"], facts, hotel)
@@ -382,9 +409,14 @@ def take_next(conn: sqlite3.Connection) -> dict | None:
     if not _still_relevant(conn, row):
         _drop(conn, row["id"], "Anlass erledigt, bevor die Nachricht geschrieben war")
         return None
-    conn.execute("UPDATE proactive_messages SET status = 'writing' WHERE id = ?", (row["id"],))
+    message = dict(row)
+    if row["trigger"] == "order_delayed":  # it may have waited in the queue: tell the time of now
+        facts = json.loads(row["facts"])
+        facts["eta_minutes"] = kitchen.rounded(kitchen.remaining(conn)[_order_id(row)])
+        message["facts"] = json.dumps(facts, ensure_ascii=False)
+    conn.execute("UPDATE proactive_messages SET status = 'writing', facts = ? WHERE id = ?", (message["facts"], row["id"]))
     conn.commit()
-    return dict(row)
+    return message
 
 
 def finish(conn: sqlite3.Connection, message_id: int, text: str, source: str, note: str | None, latency: float) -> str:
@@ -402,7 +434,7 @@ def finish(conn: sqlite3.Connection, message_id: int, text: str, source: str, no
     conn.execute("UPDATE proactive_messages SET status = 'sent', text = ?, source = ?, check_note = ?, latency_ms = ?, "
                  "sent_at = ? WHERE id = ?", (text, source, note, latency, clock.iso(conn), message_id))
     conn.commit()
-    label = {"lobby_wait": "wartet in der Lobby", "request_delayed": "Anfrage dauert", "room_change": "Zimmerwechsel", "make_up": "Entschuldigung"}
+    label = {"lobby_wait": "wartet in der Lobby", "request_delayed": "Anfrage dauert", "room_change": "Zimmerwechsel", "make_up": "Entschuldigung", "order_delayed": "Essen kommt später"}
     staff_sim._say(conn, f"Proaktiv an Zimmer {row['room_number']} ({label.get(row['trigger'], row['trigger'])}, "
                          f"{'KI' if source == 'llm' else 'Vorlage'})")
     changes.bump()

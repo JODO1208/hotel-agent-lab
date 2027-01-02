@@ -27,6 +27,7 @@ import {
   teamApi,
 } from '../lib/api'
 import { formatHotelTime, HotelClockContext, useHotelClockSource, useHotelNow } from '../lib/hotelClock'
+import { isLate } from '../lib/wait'
 import { isTyping, matchesFilter, neighbour } from '../lib/teamFilter'
 import { useTeamEvents } from '../lib/teamEvents'
 import { ForecastView } from './ForecastView'
@@ -835,6 +836,10 @@ function KitchenBoard({
   const next: Record<string, string> = { placed: 'In Zubereitung', preparing: 'Geliefert' }
   const label: Record<string, string> = { placed: 'Bestellt', preparing: 'In Zubereitung', delivered: 'Geliefert', cancelled: 'Storniert' }
   const { now } = useHotelNow()
+  const [kept, setKept] = useState<Awaited<ReturnType<typeof teamApi.orderPromises>> | null>(null)
+  useEffect(() => {
+    teamApi.orderPromises().then(setKept).catch(() => undefined)
+  }, [orders])
   const advance = async (id: number) => {
     onError(null)
     try {
@@ -849,6 +854,11 @@ function KitchenBoard({
       <h2 className="mb-3 flex items-center gap-2 text-sm font-medium">
         <ChefHat className="size-4 text-river" aria-hidden /> Room-Service-Bestellungen
       </h2>
+      {kept && kept.orders > 0 && (
+        <p className="mb-3 text-sm text-muted">
+          {kept.on_time} von {kept.orders} {kept.orders === 1 ? 'Lieferung' : 'Lieferungen'} zuletzt pünktlich, meist nach {kept.minutes} Minuten.
+        </p>
+      )}
       {orders.length === 0 && <p className="text-sm text-muted">Keine Bestellungen.</p>}
       <ul className="grid gap-3 md:grid-cols-2">
         {orders.map((o) => (
@@ -860,6 +870,11 @@ function KitchenBoard({
             </p>
             <p className="mt-1">{o.items.map((i) => `${i.quantity}× ${i.name_de}`).join(', ')}</p>
             {o.special_requests && <p className="text-xs text-muted">Sonderwunsch: {o.special_requests}</p>}
+            {o.minutes_left != null && (
+              <p className={`mt-1 text-xs ${isLate(o, now) ? 'font-medium text-alert' : 'text-muted'}`}>
+                {o.promised_until && `Zugesagt bis ${o.promised_until.slice(11, 16)} Uhr · `}noch etwa {o.minutes_left} Min.{isLate(o, now) && ' – kommt zu spät'}
+              </p>
+            )}
             {next[o.status] && (
               <button type="button" onClick={() => void advance(o.id)} className="mt-2 inline-flex items-center gap-1 rounded-lg bg-river px-2.5 py-1 text-xs text-onfill">
                 <Wrench className="size-3" aria-hidden /> → {next[o.status]}

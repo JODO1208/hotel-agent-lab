@@ -30,7 +30,7 @@ from app.agent.confirmations import Confirmation, Detail, ask_guest
 from app.agent.context import GuestContext
 from app.agent.wishes import lost_time, names_device, names_thing, needs_cleaning, on_but_useless, only_about_a_device, settled
 from app.db.connection import connect
-from app.hotel import allergies, appointments, big_plan, dayplan, room_control, stay, take_back
+from app.hotel import allergies, appointments, big_plan, dayplan, kitchen, room_control, stay, take_back
 from app.hotel import repository as repo
 from app.hotel.guest_service import ServiceError, room_service_hours
 from app.hotel.models import OrderLine, PreferenceCategory, ServiceRequestCreate
@@ -460,6 +460,11 @@ def search_hotel_knowledge(query: str, runtime: Runtime) -> str:
            "results": [{"source": r.source, "section": r.section, "score": r.score, "text": r.content} for r in hits]}
     if len(parts) > 1:
         out["searched"] = parts
+    if any(r.section == "Room Service" for r in hits):  # Version 17: the documents cannot know how busy the kitchen is
+        with _db(runtime) as conn:
+            wait = kitchen.wait_now(conn) if room_service_hours(conn)[1] else None
+        if wait:
+            out["room_service_delivery_right_now"] = f"about {wait[0]} to {wait[1]} minutes"
     return _json(out)
 
 
@@ -509,6 +514,15 @@ def _look_up_first(conn, runtime: Runtime, lines) -> None:
                                  "Never guess the id: call search_menu with the dish the guest named and use the id from its result.")
 
 
+def _wait_detail(wait: tuple[int, int] | None) -> list[Detail]:
+    """Version 17: what the kitchen can really do right now – or nothing, never a made-up time."""
+    return [Detail(label_de="Lieferzeit", label_en="Delivery time", value=f"{wait[0]}–{wait[1]} min")] if wait else []
+
+
+def _wait_result(wait: tuple[int, int] | None) -> dict:
+    return {"delivery_in_minutes": f"{wait[0]}-{wait[1]}"} if wait else {"delivery_note": "No time can be promised right now. Do not name one."}
+
+
 ALLERGY_DECLINED = " The order contained a dish that does not go with the guest's allergy. Offer a dish without it – search_menu lists only those."
 
 
@@ -547,6 +561,7 @@ def order_room_service(items: list[OrderLine], runtime: Runtime, special_request
         quote = repo.quote_room_service(conn, items)
         _look_up_first(conn, runtime, quote.lines)
         warning = allergies.check(conn, quote.lines, known_to(runtime))
+        wait = kitchen.wait_for(conn, quote.lines)
     allergens = sorted({a for line in quote.lines for a in line.allergens})
     approved = ask_guest(Confirmation(
         kind="room_service_order", title_de="Room-Service-Bestellung", title_en="Room service order",
@@ -554,26 +569,27 @@ def order_room_service(items: list[OrderLine], runtime: Runtime, special_request
                         value=f"{l.line_total:.2f} EUR") for l in quote.lines]
         + ([Detail(label_de="Sonderwunsch", label_en="Special request", value=special_requests)]
            if special_requests else [])
-        + ([Detail(label_de="Allergene", label_en="Allergens", value=", ".join(allergens))] if allergens else []),
+        + ([Detail(label_de="Allergene", label_en="Allergens", value=", ".join(allergens))] if allergens else []) + _wait_detail(wait),
         amount=quote.total, allergy=warning,
-        note_de=f"Lieferung in Zimmer {booking.room_number}, ca. 25–35 Minuten. Der Betrag kommt auf Ihre Zimmerrechnung (Simulation, keine echte Zahlung).",
-        note_en=f"Delivery to room {booking.room_number}, approx. 25–35 minutes. The amount goes on your room bill (simulation, no real payment).",
+        note_de=f"Lieferung in Zimmer {booking.room_number}. Der Betrag kommt auf Ihre Zimmerrechnung (Simulation, keine echte Zahlung).",
+        note_en=f"Delivery to room {booking.room_number}. The amount goes on your room bill (simulation, no real payment).",
     ))
     if not approved:
         return _json({"status": "cancelled_by_guest", "note": "Nothing was ordered." + (ALLERGY_DECLINED if warning else "")})
     with _db(runtime) as conn:
         order = repo.create_room_service_order(conn, _current_booking(conn, runtime), quote, special_requests)
-    return _json({"status": "placed", "order_id": order.id, "total": order.total, "eta_minutes": "25-35",
-                  "simulated": True})
+    return _json({"status": "placed", "order_id": order.id, "total": order.total, **_wait_result(order.wait_minutes), "simulated": True})
 
 
 @tool(parse_docstring=True)
 def get_my_orders(runtime: Runtime) -> str:
     """The guest's own room service orders with order_id, dishes (menu_item_id, quantity) and status: placed (can still be changed or
-    cancelled), preparing, delivered or cancelled."""
+    cancelled), preparing, delivered or cancelled. Use it for "Where is my food?" and "How much longer?": minutes_left is what the kitchen expects
+    right now – say "about", it is not a guarantee."""
     with _db(runtime) as conn:
         orders = repo.list_room_service_orders(conn, _current_booking(conn, runtime).id)[:5]
         return _json([{"order_id": o.id, "status": o.status, "total": o.total, "special_requests": o.special_requests,
+                       **({"minutes_left": o.minutes_left} if o.minutes_left is not None else {}),
                        "dishes": [{"menu_item_id": x.menu_item_id, "name": x.name_en, "quantity": x.quantity} for x in o.lines]} for o in orders])
 
 
@@ -597,10 +613,11 @@ def change_room_service_order(order_id: int, items: list[OrderLine], runtime: Ru
         _look_up_first(conn, runtime, quote.lines)
         guest = known_to(runtime)
         warning = allergies.check(conn, quote.lines, guest)
+        wait = kitchen.wait_for(conn, quote.lines, without=order_id)
     if not ask_guest(Confirmation(
         kind="room_service_order", title_de="Bestellung ändern", title_en="Change the order",
         details=[Detail(label_de=f"{l.quantity}× {l.name_de}", label_en=f"{l.quantity}× {l.name_en}", value=f"{l.line_total:.2f} EUR") for l in quote.lines]
-        + ([Detail(label_de="Sonderwunsch", label_en="Special request", value=old.special_requests)] if old.special_requests else []),
+        + ([Detail(label_de="Sonderwunsch", label_en="Special request", value=old.special_requests)] if old.special_requests else []) + _wait_detail(wait),
         amount=quote.total, allergy=warning, note_de="Ersetzt Ihre bisherige Bestellung. Bezahlt wird nur der neue Betrag.",
         note_en="Replaces your previous order. Only the new amount is charged.")):
         return _json({"status": "not_changed", "note": "The guest declined. The previous order stays as it was." + (ALLERGY_DECLINED if warning else "")})
@@ -609,7 +626,7 @@ def change_room_service_order(order_id: int, items: list[OrderLine], runtime: Ru
             order = take_back.change_order(conn, room, order_id, items, old.special_requests, quote.total, guest, allergy_ok=True)
         except ServiceError as exc:
             return _json({"status": exc.code, "note": f"NOTHING WAS CHANGED: {exc}. Tell the guest."})
-    return _json({"status": "changed", "order_id": order.id, "total": order.total, "simulated": True})
+    return _json({"status": "changed", "order_id": order.id, "total": order.total, **_wait_result(wait), "simulated": True})
 
 
 @tool(parse_docstring=True)

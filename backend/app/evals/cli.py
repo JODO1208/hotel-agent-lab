@@ -92,6 +92,7 @@ def main() -> None:
     fr = sub.add_parser("frozen", help="the sealed messages: only counts per kind, nobody may tune on them (Version 14)")
     fr.add_argument("--show", action="store_true", help="breaks the seal: list the failures. Afterwards write NEW messages")
     sub.add_parser("allergies", help="short conversations about allergies and room service with the real model (Version 16)")
+    sub.add_parser("waits", help="are the promised delivery times true? Simulated days, no model, about 30 seconds (Version 17)")
     r = sub.add_parser("retrieval")
     r.add_argument("--label", default="")
     r.add_argument("--chunk-size", type=int, default=700)
@@ -143,6 +144,9 @@ def main() -> None:
         return
     if args.kind == "allergies":
         _allergies(settings)
+        return
+    if args.kind == "waits":
+        _waits()
         return
     if args.kind == "judge":
         _judge(args, settings, store)
@@ -222,6 +226,14 @@ def _frozen(args, settings) -> None:
         for r in results:
             if r["outcome"] != "correct":
                 print(f"  {r['outcome']}: {r['text']}  → {r['tickets'] or 'no ticket'}")
+
+
+def _waits() -> None:
+    from app.evals.waits import compare
+
+    for name, s in compare(5, (11, 12, 13)).items():
+        print(f"{name:<13} {s['orders']:>4} orders · took {s['took'][0]}–{s['took'][2]} min (median {s['took'][1]}) · in time: always 25–35 → {s['old_kept']} %, calculated → {s['new_kept']} % "
+              f"(range {s['width']} min wide) · clearly late {s['late']}, told beforehand {s['late_told']}")
 
 
 def _allergies(settings) -> None:

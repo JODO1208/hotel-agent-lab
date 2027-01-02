@@ -195,7 +195,12 @@ CREATE TABLE IF NOT EXISTS room_service_orders (
     status              TEXT NOT NULL CHECK (status IN ('placed', 'preparing', 'delivered', 'cancelled')),
     special_requests    TEXT,
     total               REAL NOT NULL,
-    created_at          TEXT NOT NULL
+    created_at          TEXT NOT NULL,
+    started_at          TEXT,                -- Version 17: the kitchen began
+    delivered_at        TEXT,
+    promised_from       TEXT,                -- what the guest was told
+    promised_until      TEXT,
+    expected_minutes    REAL                 -- the estimate behind it, before the correction by the last deliveries
 );
 
 CREATE TABLE IF NOT EXISTS room_service_order_items (

@@ -131,6 +131,9 @@ class RoomServiceOrder(BaseModel):
     total: float
     created_at: str
     lines: list[QuotedLine]
+    wait_minutes: tuple[int, int] | None = None  # Version 17: told when the order was placed or changed
+    minutes_left: int | None = None  # still open: expected right now
+    late: bool = False  # will miss the promise
 
 
 class ExtensionQuote(BaseModel):

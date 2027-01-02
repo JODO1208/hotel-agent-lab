@@ -14,7 +14,7 @@ from pydantic import BaseModel, Field
 
 from app.api.hotel import Db
 from app.config import Settings, get_settings
-from app.hotel import changes, clock, dashboard, effect, forecast, guest_sim, handover, journey, prices, room_control, roster, satisfaction, shift_plan, staff_sim, stock, team
+from app.hotel import changes, clock, dashboard, effect, forecast, guest_sim, handover, journey, kitchen, prices, room_control, roster, satisfaction, shift_plan, staff_sim, stock, team
 from app.hotel.models import Priority
 from app.hotel.guest_service import ServiceError
 from app.hotel.repository import NotFoundError
@@ -133,6 +133,12 @@ def answer(conn: Db, request_id: RequestId, body: TextBody):
 @router.get("/orders")
 def orders(conn: Db):
     return team.list_kitchen_orders(conn)
+
+
+@router.get("/orders/promises")
+def order_promises(conn: Db):
+    """Version 17: were the last deliveries as quick as the guests were told?"""
+    return kitchen.record(conn)
 
 
 @router.post("/orders/{order_id}/advance")
